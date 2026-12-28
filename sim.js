@@ -533,9 +533,9 @@
       rv = Math.abs(rNoise - 0.50);
       const riverAllowed = inland * (1.0 - smoothstepCPU(0.68, 0.82, Math.abs(ny)));
       const valleyCarve = (1.0 - smoothstepCPU(0.0, 0.095, rv)) * riverAllowed;
-      const channelCarve = (1.0 - smoothstepCPU(0.0, 0.024, rv)) * riverAllowed;
+      const channelCarve = (1.0 - smoothstepCPU(0.0, 0.014, rv)) * riverAllowed;
       totalH = totalH * (1.0 - valleyCarve * 0.88) - channelCarve * 0.000028;
-      riverMask = 1.0 + (smoothstepCPU(0.015, 0.026, rv) - 1.0) * riverAllowed;
+      riverMask = 1.0 + (smoothstepCPU(0.008, 0.022, rv) - 1.0) * riverAllowed;
     }
     return { localH: totalH * innerAtmo, riverMask, rv };
   }
@@ -2210,9 +2210,9 @@
         rv = abs(rNoise - 0.50);
         float riverAllowed = inland * (1.0 - smoothstep(0.68, 0.82, abs(d.y)));
         float valleyCarve = (1.0 - smoothstep(0.0, 0.095, rv)) * riverAllowed;
-        float channelCarve = (1.0 - smoothstep(0.0, 0.024, rv)) * riverAllowed;
+        float channelCarve = (1.0 - smoothstep(0.0, 0.014, rv)) * riverAllowed;
         totalH = totalH * (1.0 - valleyCarve * 0.88) - channelCarve * 0.000028;
-        riverMask = mix(1.0, smoothstep(0.015, 0.026, rv), riverAllowed);
+        riverMask = mix(1.0, smoothstep(0.008, 0.022, rv), riverAllowed);
       }
       return vec3(totalH * innerAtmo, riverMask, rv);
     }
@@ -4516,9 +4516,9 @@
             float rN = fbm3(sDir * 145.0 + vec3(wX * 1.65, wZ * 1.65, -wX * 1.35));
             rv = abs(rN - 0.50);
             float rAllow = inlandMask * (1.0 - smoothstep(0.68, 0.82, lat)) * uInnerAtmo * (1.0 - scorch);
-            riverWater = (1.0 - smoothstep(0.015, 0.022, rv)) * rAllow;
-            riverBank  = smoothstep(0.015, 0.022, rv) * (1.0 - smoothstep(0.025, 0.042, rv)) * rAllow;
-            riparianLush = (1.0 - smoothstep(0.024, 0.098, rv)) * rAllow;
+            riverWater = (1.0 - smoothstep(0.007, 0.0115, rv)) * rAllow;
+            riverBank  = smoothstep(0.007, 0.0115, rv) * (1.0 - smoothstep(0.013, 0.024, rv)) * rAllow;
+            riparianLush = (1.0 - smoothstep(0.013, 0.068, rv)) * rAllow;
           }
 
           // Combine macro continent elevation with local 3D hills/mountains for snowlines & alpine strata!
@@ -4548,7 +4548,7 @@
           float strata  = 0.60 + 0.40 * sin((pixElev * 420.0 + vLocalH * 22000.0) + rockPBR.a * 5.5);
           vec3 cliffTint = mix(vec3(0.56, 0.53, 0.50), vec3(0.82, 0.58, 0.42), arid * 0.75);
           vec3 stoneCol = rockPBR.rgb * cliffTint * strata * (0.80 + 0.38 * boulderField);
-          vec3 iceCol   = mix(vec3(0.80, 0.88, 0.96), vec3(0.98, 0.99, 1.00), 0.42 + dirtPBR.a * 0.58);
+          vec3 iceCol   = mix(vec3(0.88, 0.91, 0.94), vec3(0.98, 0.99, 1.00), 0.42 + dirtPBR.a * 0.58);
 
           // Valley cavity ambient occlusion (gives sculpted 2002-era shadow depth in river canyons & mountain bowls!)
           float valleyAO = mix(1.0, 0.64 + 0.36 * smoothstep(-0.00002, 0.00026, vLocalH), uInnerAtmo);
@@ -4599,8 +4599,8 @@
             surfN = normalize(mix(surfN, rivN, riverWater));
             float fresR = pow(1.0 - max(0.0, dot(rivN, V)), 3.2);
             float termR = exp(-pow((dot(dir, L) - 0.02) / 0.15, 2.0));
-            vec3 rivDeep = vec3(0.025, 0.19, 0.32);
-            vec3 rivSky  = mix(vec3(0.32, 0.58, 0.84), vec3(0.98, 0.56, 0.28), termR * 0.72);
+            vec3 rivDeep = vec3(0.018, 0.12, 0.19);
+            vec3 rivSky  = mix(vec3(0.16, 0.34, 0.50), vec3(0.88, 0.50, 0.24), termR * 0.72);
             vec3 rivCol  = mix(rivDeep, rivSky, clamp(fresR * 0.82 + 0.14, 0.0, 0.90));
             col = mix(col, rivCol, riverWater * 0.96);
           }
@@ -4805,8 +4805,8 @@
         float mRidge = 1.0 - sqrt(rRaw * rRaw + 0.018);
         float mMask = smoothstep(seaLevel, seaLevel + 0.09, baseH);
         locRel = evalInnerRelief(dir, baseH, seaLevel, mRidge, uInnerAtmo, uCloseRelief, isEarth);
-        // Never render trees or buildings inside river channels!
-        if (isEarth && locRel.y < 0.86 && aInstCol.w != 1.0) {
+        // Never render trees or buildings inside ocean shorelines or river channels!
+        if (isEarth && (baseH <= seaLevel + 0.006 || locRel.y < 0.96) && aInstCol.w != 1.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           return;
         }
@@ -5184,7 +5184,7 @@
       vec3 dir = normalize(uPatchCenter + dirMinusCenter);
       float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
       float baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
-      if (isEarth && baseH <= seaLevel + 0.004) {
+      if (isEarth && baseH <= seaLevel + 0.006) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
       }
@@ -5195,8 +5195,8 @@
       float mMask = smoothstep(seaLevel, seaLevel + 0.09, baseH);
       vec3 locRel = evalInnerRelief(dir, baseH, seaLevel, mRidge, uInnerAtmo, uCloseRelief, isEarth);
 
-      // Keep Earth rivers & riverbanks strictly clear of trees!
-      if (isEarth && locRel.y < 0.72) {
+      // Keep Earth oceans, shorelines & river channels strictly clear of trees/boulders!
+      if (isEarth && (baseH <= seaLevel + 0.006 || locRel.y < 0.96)) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
       }
@@ -6748,6 +6748,8 @@
       this._lastNad = new Float64Array([0, 1, 0]);
       this.onBodyChange = null;
       this._warpCooldown = 0;
+      this.warpLockEnabled = false; // OFF by default — never forces automatic planet jumping!
+      this.showPlanetTags = false;  // OFF by default — toggled in Pause Preferences or auto-shown while warpLockEnabled is ON!
       this.shipWarpLockKey = '';
       this.shipWarpLockTimer = 0;
       this.shipSafetyAlert = '';
@@ -6823,6 +6825,7 @@
       this.shipState = 'landed'; // 'landed' | 'takeoff' | 'hover' | 'atmo' | 'space'
       this.shipSpeedMph = 0;
       this.shipTargetMph = 0;
+      this._lastCruiseMph = 240;
       this.shipVtolVel = 0; // vertical VTOL thrust speed (Earth-radii/sec)
       this.shipTakeoffSpool = 0; // 0..1 takeoff thruster spool-up
       this.shipGearCompress = 0; // damped touchdown gear spring compression
@@ -7430,7 +7433,7 @@
     // ---- Evaluate 3D Cloud Density at Craft Position (Strictly gated on body.hasClouds -> ZERO fog on Sun/Moon/Mercury!) ----
     getCloudImmersionAt(shipR, nad) {
       if (this.disintegrated || this.atmoHealth < 5 || !this.body || !this.body.hasClouds) return 0;
-      const rBot = 1.0034, rTop = 1.0046;
+      const rBot = 1.0135, rTop = 1.0153;
       const mid = (rBot + rTop) * 0.5;
       const halfThick = (rTop - rBot) * 0.5 + 0.00045;
       const dR = Math.abs(shipR - mid);
@@ -7718,9 +7721,15 @@
               else                pushProp(rPool, dx, dy, dz, surf.radius, sc, base * 0.96, base * 0.92, base * 0.88);
               continue;
             }
-            if (surf.baseH <= surf.seaLevel + 0.002) continue;
-            // Keep river channels clear of trees & buildings!
-            const inRiver = (surf.riverMask !== undefined && surf.riverMask < 0.86);
+            if (surf.baseH <= surf.seaLevel + 0.006) continue;
+            // Keep river channels strictly clear of trees & buildings (even if shipInnerAtmo is still ramping up!)
+            let inRiver = (surf.riverMask !== undefined && surf.riverMask < 0.96);
+            if (!inRiver && Math.abs(dy) < 0.82) {
+              const wX = noise3CPU(dx * 95.0 + 1.1, dy * 95.0 + 2.7, dz * 95.0 - 1.4) - 0.5;
+              const wZ = noise3CPU(dx * 95.0 - 2.4, dy * 95.0 + 1.3, dz * 95.0 + 3.8) - 0.5;
+              const rN = fbm3CPU(dx * 145.0 + wX * 1.65, dy * 145.0 + wZ * 1.65, dz * 145.0 - wX * 1.35);
+              if (Math.abs(rN - 0.50) < 0.024) inRiver = true;
+            }
 
             const pixElev = Math.max(0, surf.baseH - surf.seaLevel);
             const elevN = Math.min(1, pixElev / 0.20);
@@ -7941,9 +7950,22 @@
     throttleHalve()  { this.throttleStepDown(); }
 
     engageAirbrakeStop() {
+      if (this.shipTargetMph > 10) {
+        this._lastCruiseMph = Math.max(120, Math.min(20000, this.shipTargetMph));
+      }
       if (this.shipSpeedMph > 1.5 || this.shipTargetMph > 1.5) this.shipThrottlePulse = -1.0;
       this.shipTargetMph = 0;
       if (this.shipState !== 'landed') this.shipAutoLevel = true;
+      this.needsRender = true;
+    }
+
+    resumeFlightCruise() {
+      if (this.shipState === 'landed') {
+        this.initiateTakeOff();
+        return;
+      }
+      this.shipTargetMph = this._lastCruiseMph || 240;
+      this.shipThrottlePulse = 0.7;
       this.needsRender = true;
     }
 
@@ -8056,7 +8078,7 @@
       }
       const h = surf.baseH, seaLevel = surf.seaLevel;
       if (h <= seaLevel) return (seaLevel - h) < 0.012 ? 'Coastal Surf' : 'Ocean';
-      if (this.shipInnerAtmo > 0.15 && surf.rv < 0.024 && Math.abs(dir[1]) < 0.78) return 'River Valley';
+      if (this.shipInnerAtmo > 0.15 && surf.rv < 0.014 && Math.abs(dir[1]) < 0.78) return 'River Valley';
       const elev = h - seaLevel;
       const elevN = Math.min(1, elev / 0.18 + Math.min(0.55, (surf.localH || 0) * 1450) * 0.42);
       const latAbs = Math.abs(dir[1]);
@@ -8719,8 +8741,62 @@
       return Math.min(16.0, 0.86 * Math.pow(s / 100, 0.42));
     }
 
+    // ---- Exact Ballistic Horizon Parabola (Shared 1:1 by Preview Line & Launch!) ----
+    computeHorizonTrajectory(tx, ty, tz, angleDeg, visSpd) {
+      const G_HORIZ = 0.45;
+      const hx = Math.max(-1.90, Math.min(1.90, Number.isFinite(tx) ? tx : 0));
+      const hz = Math.max(-0.56, Math.min(0.56, Number.isFinite(tz) ? tz : 0.12));
+      const hy = 0.24 - 0.055 * hx * hx;
+      const rad = (angleDeg * Math.PI) / 180;
+      const travel = 1.45 / Math.max(0.28, Math.sin(rad));
+      const T = travel / Math.max(0.15, visSpd);
+      const sx = hx - Math.cos(rad) * travel;
+      const sy = hy + Math.sin(rad) * travel;
+      const vx = (hx - sx) / T;
+      const vy = (hy - sy + 0.5 * G_HORIZ * T * T) / T;
+      const pts = [];
+      for (let k = 0; k <= 16; k++) {
+        const t = (k / 16) * T;
+        pts.push([sx + vx * t, sy + vy * t - 0.5 * G_HORIZ * t * t, hz]);
+      }
+      return { hx, hy, hz, sx, sy, sz: hz, vx, vy, vz: 0, T, pts };
+    }
+
+    // ---- Exact Open-Octant Interior Cutaway / Slice Trajectory (Never Clips Solid Crust!) ----
+    computeCutawayTrajectory(tx, ty, tz, cutN, angleDeg, visSpd) {
+      const rad = (Math.max(12, Math.min(90, angleDeg)) * Math.PI) / 180;
+      const sinA = Math.sin(rad), cosA = Math.cos(rad);
+      let ax, ay, az;
+      if (this.mode === 'hemi') {
+        // Approach cleanly from open +Z hemisphere (always az > 0 so zero back-hemisphere clip!)
+        ax = cosA * 0.58;
+        ay = cosA * 0.81;
+        az = Math.max(0.24, sinA);
+      } else {
+        // Cutaway open +X/+Z octant bisector (0.707, 0.25, 0.707), tilted cleanly by entry angle
+        const ob = norm3([0.707, 0.25, 0.707]);
+        ax = ob[0] * sinA + 0.36 * cosA;
+        ay = ob[1] * sinA + 0.86 * cosA;
+        az = ob[2] * sinA + 0.36 * cosA;
+      }
+      const al = Math.hypot(ax, ay, az) || 1;
+      ax /= al; ay /= al; az /= al;
+      const dist = 1.72;
+      const sx = tx + ax * dist, sy = ty + ay * dist, sz = tz + az * dist;
+      const vx = -ax * visSpd, vy = -ay * visSpd, vz = -az * visSpd;
+      const pts = [];
+      for (let k = 0; k <= 14; k++) {
+        const f = k / 14;
+        pts.push([tx + (sx - tx) * f, ty + (sy - ty) * f, tz + (sz - tz) * f]);
+      }
+      let cnx = cutN ? cutN[0] : ax, cny = cutN ? cutN[1] : ay, cnz = cutN ? cutN[2] : az;
+      const cl = Math.hypot(cnx, cny, cnz) || 1;
+      cnx /= cl; cny /= cl; cnz /= cl;
+      return { tx, ty, tz, sx, sy, sz, vx, vy, vz, dist, cutN: [cnx, cny, cnz], pts };
+    }
+
     // ---- Compute Reverse-Integrated Curved Gravity Approach from Target & Entry Angle ----
-    computeApproachTrajectory(tx, ty, tz, angleDeg, visSpd, steps = 18) {
+    computeApproachTrajectory(tx, ty, tz, angleDeg, visSpd, steps = 28) {
       // Orthonormal tangent (downrange direction across local horizon)
       let ux = -tz, uy = 0.25, uz = tx;
       const d = tx * ux + ty * uy + tz * uz;
@@ -8730,17 +8806,18 @@
 
       const rad = (angleDeg * Math.PI) / 180;
       const sinA = Math.sin(rad), cosA = Math.cos(rad);
-      // Desired impact velocity vector at surface
+      // Desired impact velocity vector at exact local surface radius
       let vx = (-tx * sinA + ux * cosA) * visSpd;
       let vy = (-ty * sinA + uy * cosA) * visSpd;
       let vz = (-tz * sinA + uz * cosA) * visSpd;
-      let x = tx * 1.005, y = ty * 1.005, z = tz * 1.005;
+      const rSurf = this.getTerrainAndCraterAt(tx, ty, tz).radius;
+      let x = tx * rSurf, y = ty * rSurf, z = tz * rSurf;
 
-      // Speed-adaptive reverse RK2 gravity integration (keeps exact path curvature for slow 5 km/s AND 0.99c relativistic bolts!)
+      // Speed-adaptive reverse RK2 gravity integration (exact dual of forward RK2 in step() -> 1:1 hit at all angles & speeds!)
       const gBody = this.getBodyG();
       const pts = [[x, y, z]];
-      const dt = Math.min(0.11, 0.14 / Math.max(0.42, visSpd));
-      const maxSteps = Math.max(steps, 22);
+      const dt = Math.min(0.055, 0.08 / Math.max(0.42, visSpd));
+      const maxSteps = Math.max(steps, 44);
       for (let k = 0; k < maxSteps; k++) {
         const r = Math.hypot(x, y, z) || 1;
         const g = gBody / (r * r * r);
@@ -8757,11 +8834,11 @@
         pts.push([x, y, z]);
         if (Math.hypot(x, y, z) > 2.65) break;
       }
-      return { sx: x, sy: y, sz: z, vx, vy, vz, ux, uy, uz, pts };
+      return { sx: x, sy: y, sz: z, vx, vy, vz, ux, uy, uz, rSurf, pts };
     }
 
     // ---- Exact Predicted Impact Silhouette & Entry Trajectory (Matches launchImpactor & triggerImpact 1:1!) ----
-    getPredictedImpactSilhouette(tx, ty, tz, isSurveyMode = false, rightRef = null) {
+    getPredictedImpactSilhouette(tx, ty, tz, isSurveyMode = false, rightRef = null, isCutTarget = false, cutN = null) {
       const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon' } = this.cfg;
       const phys = computeImpactPhysics(diam, speed, angle, mat, shape, orient, this.body);
       const stretch = phys.craterStretch || 1.0;
@@ -8773,16 +8850,28 @@
         : Math.max(0.0045, globeCraterRad);
 
       if (this.mode === 'horizon') {
-        const rad = (angle * Math.PI) / 180;
         const visSpd = this.computeVisualSpeed(speed);
-        const travel = 1.45 / Math.max(0.28, Math.sin(rad));
-        const sx = tx - Math.cos(rad) * travel, sy = ty + Math.sin(rad) * travel, sz = tz;
-        const pts = [];
-        for (let k = 0; k <= 12; k++) {
-          const f = k / 12;
-          pts.push([tx + (sx - tx) * f, ty + (sy - ty) * f, tz]);
-        }
-        return { craterRad: craterRad * 1.45, stretch: 1.0, axX: 1, axY: 0, axZ: 0, sx, sy, sz, pts };
+        const hTraj = this.computeHorizonTrajectory(tx, ty, tz, angle, visSpd);
+        return {
+          craterRad: craterRad * 1.45, stretch: 1.0, axX: 1, axY: 0, axZ: 0,
+          hx: hTraj.hx, hy: hTraj.hy, hz: hTraj.hz,
+          sx: hTraj.sx, sy: hTraj.sy, sz: hTraj.sz,
+          vx: hTraj.vx, vy: hTraj.vy, vz: hTraj.vz,
+          pts: hTraj.pts
+        };
+      }
+
+      if (isCutTarget && !isSurveyMode && (this.mode === 'cutaway' || this.mode === 'hemi')) {
+        const visSpd = this.computeVisualSpeed(speed);
+        const cTraj = this.computeCutawayTrajectory(tx, ty, tz, cutN, angle, visSpd);
+        return {
+          craterRad, stretch, axX: 1, axY: 0, axZ: 0,
+          isCutTarget: true, cutN: cTraj.cutN, dist: cTraj.dist,
+          tx: cTraj.tx, ty: cTraj.ty, tz: cTraj.tz,
+          sx: cTraj.sx, sy: cTraj.sy, sz: cTraj.sz,
+          vx: cTraj.vx, vy: cTraj.vy, vz: cTraj.vz,
+          pts: cTraj.pts
+        };
       }
 
       const tl = Math.hypot(tx, ty, tz) || 1;
@@ -8906,8 +8995,8 @@
       return true;
     }
 
-    // ---- Launch 3D Impactor (Supports Shapes, Attitude/Rotation, Spherical Earth + 3D Horizon Slab!) ----
-    launchImpactor(targetDir, fromSurveyCountdown = false) {
+    // ---- Launch 3D Impactor (Supports Shapes, Attitude/Rotation, Spherical + Cutaway/Slice Interior + Exact Horizon!) ----
+    launchImpactor(targetDir, fromSurveyCountdown = false, isCutTarget = false, cutN = null) {
       if (this.disintegrated) {
         const bName = (this.body ? this.body.name : 'Earth').toUpperCase();
         if (this.onImpactEvent) this.onImpactEvent(`${bName} DISINTEGRATED · PRESS RESET (R) TO REBUILD`);
@@ -8942,22 +9031,42 @@
       else visR = Math.min(0.32, Math.max(0.032, trueRadUnits));
       const visSpd = this.computeVisualSpeed(speed);
 
-      // 3D Horizon Slab trajectory
+      // 3D Horizon Slab exact ballistic parabola trajectory (1:1 with preview dotted line!)
       if (this.mode === 'horizon') {
-        const hx = targetDir ? Math.max(-1.6, Math.min(1.6, targetDir[0])) : ((Math.random() - 0.5) * 1.4);
-        const hz = targetDir ? Math.max(-0.45, Math.min(0.45, targetDir[2])) : 0.15;
-        const hy = 0.24 - 0.055 * hx * hx;
-        const rad = (angle * Math.PI) / 180;
-        const vx = Math.cos(rad) * visSpd, vy = -Math.sin(rad) * visSpd, vz = 0;
-        const travel = 1.45 / Math.max(0.28, Math.sin(rad));
+        const rawX = targetDir ? targetDir[0] : ((Math.random() - 0.5) * 1.4);
+        const rawZ = targetDir ? targetDir[2] : 0.15;
+        const hTraj = this.computeHorizonTrajectory(rawX, 0, rawZ, angle, visSpd);
         this.projectiles.push({
-          x: hx - Math.cos(rad) * travel, y: hy + Math.sin(rad) * travel, z: hz,
-          vx, vy, vz, tx: hx, ty: hy, tz: hz,
+          x: hTraj.sx, y: hTraj.sy, z: hTraj.sz,
+          vx: hTraj.vx, vy: hTraj.vy, vz: 0,
+          tx: hTraj.hx, ty: hTraj.hy, tz: hTraj.hz,
           downX: 1, downY: 0, downZ: 0,
           angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
           airburstRisk: phys.isAirburst,
-          airburstR: hy + 0.16 + (phys.airburstKm / 60) * 0.25,
-          heat: 0, pierceMode: mat === 'exotic', piercedEntry: false, skipped: false, age: 0, isHorizon: true
+          airburstR: hTraj.hy + 0.16 + (phys.airburstKm / 60) * 0.25,
+          heat: 0, pierceMode: mat === 'exotic', piercedEntry: false, skipped: false, age: 0,
+          isHorizon: true, isCutTarget: false
+        });
+        this.impactCount++;
+        this.needsRender = true;
+        this.sound.playWhoosh();
+        return phys;
+      }
+
+      // Direct interior Cutaway / Slice wall strike (NEVER normalized out to r=1.0!)
+      if (isCutTarget && this.mode !== 'survey' && (this.mode === 'cutaway' || this.mode === 'hemi') && targetDir && Number.isFinite(targetDir[0])) {
+        const cTraj = this.computeCutawayTrajectory(targetDir[0], targetDir[1], targetDir[2], cutN, angle, visSpd);
+        this.projectiles.push({
+          x: cTraj.sx, y: cTraj.sy, z: cTraj.sz,
+          vx: cTraj.vx, vy: cTraj.vy, vz: cTraj.vz,
+          tx: cTraj.tx, ty: cTraj.ty, tz: cTraj.tz,
+          cutN: cTraj.cutN,
+          remDist: cTraj.dist,
+          downX: 1, downY: 0, downZ: 0,
+          angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
+          airburstRisk: false, airburstR: 0,
+          heat: 0, pierceMode: false, piercedEntry: false, skipped: false, age: 0,
+          isHorizon: false, isSurveyEntry: false, isCutTarget: true
         });
         this.impactCount++;
         this.needsRender = true;
@@ -9225,13 +9334,19 @@
       return best;
     }
 
-    // ---- Trigger 3D Impact / Airburst / Grazing Skip (Oblique Downrange Ejecta!) ----
+    // ---- Trigger 3D Impact / Airburst / Grazing Skip (Oblique Downrange Ejecta + Interior Cutaway Support!) ----
     triggerImpact(px, py, pz, proj, isAirburst, isAntipode = false, isSkip = false) {
       const isHoriz = !!proj.isHorizon;
+      const isCut = !!proj.isCutTarget;
       const len = Math.hypot(px, py, pz) || 1;
-      const nx = isHoriz ? 0 : px / len;
-      const ny = isHoriz ? 1 : py / len;
-      const nz = isHoriz ? 0 : pz / len;
+      let nx, ny, nz;
+      if (isHoriz) {
+        nx = 0; ny = 1; nz = 0;
+      } else if (isCut && proj.cutN) {
+        nx = proj.cutN[0]; ny = proj.cutN[1]; nz = proj.cutN[2];
+      } else {
+        nx = px / len; ny = py / len; nz = pz / len;
+      }
       const E = proj.logE;
       const sinA = Math.max(0.18, Math.sin((proj.angle * Math.PI) / 180));
       const obliquity = isAntipode ? 0 : Math.cos((proj.angle * Math.PI) / 180);
@@ -9270,30 +9385,32 @@
       else { const fallback = norm3([-nz, 0.1, nx]); axX = fallback[0]; axY = fallback[1]; axZ = fallback[2]; }
 
       // Record impact site for Survey landing spot picker (up to 100 deduplicated sites >= 10 miles apart!)
-      if (!isHoriz && !isSkip) {
+      if (!isHoriz && !isCut && !isSkip) {
         this.recordImpactSite(nx, ny, nz, proj.phys.craterKm, craterRad, proj.diam, proj.phys.tonsTNT, isOcean, isAirburst);
       }
 
-      // Smart eviction when > MAX_IMPACTS
-      if (this.impacts.length >= MAX_IMPACTS) {
-        let evictIdx = 0, lowestScore = 1e9;
-        for (let i = 0; i < this.impacts.length; i++) {
-          const im = this.impacts[i];
-          const score = im.craterRad * 4.0 + im.craterDepth * 8.0 + Math.exp(-im.age * 0.15);
-          if (score < lowestScore) { lowestScore = score; evictIdx = i; }
+      // Smart eviction when > MAX_IMPACTS (only carve surface/horizon craters for non-cutaway strikes)
+      if (!isCut) {
+        if (this.impacts.length >= MAX_IMPACTS) {
+          let evictIdx = 0, lowestScore = 1e9;
+          for (let i = 0; i < this.impacts.length; i++) {
+            const im = this.impacts[i];
+            const score = im.craterRad * 4.0 + im.craterDepth * 8.0 + Math.exp(-im.age * 0.15);
+            if (score < lowestScore) { lowestScore = score; evictIdx = i; }
+          }
+          this.impacts.splice(evictIdx, 1);
         }
-        this.impacts.splice(evictIdx, 1);
+        this.impacts.push({
+          nx: isHoriz ? px : nx,
+          ny: isHoriz ? py : ny,
+          nz: isHoriz ? pz : nz,
+          axX, axY, axZ, stretch,
+          craterRad, craterDepth, age: 0.01, heatLvl,
+          shockRad: hasGlobalShock ? 0.01 : 0.0, shockSpeed, maxShockRad,
+          shipHitShock: false
+        });
+        this.syncImpactUniforms();
       }
-      this.impacts.push({
-        nx: isHoriz ? px : nx,
-        ny: isHoriz ? py : ny,
-        nz: isHoriz ? pz : nz,
-        axX, axY, axZ, stretch,
-        craterRad, craterDepth, age: 0.01, heatLvl,
-        shockRad: hasGlobalShock ? 0.01 : 0.0, shockSpeed, maxShockRad,
-        shipHitShock: false
-      });
-      this.syncImpactUniforms();
 
       // Release locked Survey strike marker into a clean anti-spam cooldown once impactor hits!
       if (proj.isSurveyEntry || (this.mode === 'survey' && this.surveyStrikeState === 'inbound')) {
@@ -9382,7 +9499,7 @@
         else if (b.id === 2 || E >= 19.5 || craterDepth > 0.10) crownKind = 2.0;
         else crownKind = 1.0;
 
-        const surfR = isHoriz ? 1.0 : this.getTerrainAndCraterAt(nx, ny, nz).radius;
+        const surfR = (isHoriz || isCut) ? 1.0 : this.getTerrainAndCraterAt(nx, ny, nz).radius;
         const cBaseR = Math.max(proj.visR * 0.95, craterRad * (isSolidBody ? 0.46 : 0.56));
         const atmoCap = !isSolidBody
           ? Math.min(0.26, 0.12 + craterRad * 0.45)
@@ -9391,9 +9508,9 @@
         const cMaxH = Math.min(atmoCap, Math.max(craterRad * hMult, proj.visR * 1.05));
         if (this.crowns.length >= 6) this.crowns.shift();
         this.crowns.push({
-          ox: isHoriz ? px : nx * surfR,
-          oy: isHoriz ? py : ny * surfR,
-          oz: isHoriz ? pz : nz * surfR,
+          ox: (isHoriz || isCut) ? px : nx * surfR,
+          oy: (isHoriz || isCut) ? py : ny * surfR,
+          oz: (isHoriz || isCut) ? pz : nz * surfR,
           nx, ny, nz,
           dx: t1x, dy: t1y, dz: t1z,
           obliquity,
@@ -9401,7 +9518,7 @@
           maxH: cMaxH,
           age: 0,
           dur: Math.min(5.6, (isSolidBody ? 2.15 : 2.85) + craterRad * 3.4),
-          kind: crownKind,
+          kind: isCut ? 2.0 : crownKind,
           heatLvl,
           seed: Math.random() * 25.0
         });
@@ -9410,6 +9527,9 @@
       const velScale = Math.max(0.015, Math.min(1.0, Math.pow(fxScale, 0.72)));
       const szScale  = Math.max(0.008, fxScale);
       const liftR    = 1.0 + Math.min(0.012, Math.max(0.000005, craterRad * 0.25));
+      const baseX    = isCut ? (px + nx * 0.014) : px * liftR;
+      const baseY    = isCut ? (py + ny * 0.014) : py * liftR;
+      const baseZ    = isCut ? (pz + nz * 0.014) : pz * liftR;
 
       // 1. Impact Fireball Core Flash (Additive, scaled cleanly for cm-scale pebbles up to planetoids!)
       const nFlash = Math.max(3, Math.min(44, Math.floor(3 + Math.max(0, E - 10) * 2.0 * fxScale)));
@@ -9429,7 +9549,7 @@
         const fG = isRel ? 0.90 : (arch === 'ice' ? 0.94 : (arch === 'star' ? 0.92 : 0.72));
         const fB = (isRel || arch === 'ice') ? 1.0 : (arch === 'star' ? 0.62 : 0.34);
         this.spawnParticle(
-          px * liftR, py * liftR, pz * liftR, vx, vy, vz,
+          baseX, baseY, baseZ, vx, vy, vz,
           fR, fG, fB, 0.85,
           flashSz,
           2.0, (0.22 + Math.random() * 0.45) * (0.4 + 0.6 * fxScale), 6500, 0.15 * szScale
@@ -9454,9 +9574,9 @@
         const vz = (t1z * (Math.cos(a) + downKick) + t2z * Math.sin(a)) * sp + nz * up;
 
         const rOff = ringFrac * craterRad * 0.52;
-        const ox = px * liftR + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff;
-        const oy = py * liftR + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff;
-        const oz = pz * liftR + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff;
+        const ox = baseX + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff;
+        const oy = baseY + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff;
+        const oz = baseZ + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff;
 
         let cr, cg, cb, alpha;
         if (arch === 'star') {
@@ -9502,9 +9622,9 @@
         const vz = (t1z * (Math.cos(a) + downKick) + t2z * Math.sin(a)) * baseSpd * tangentialBoost + nz * baseSpd * coneElev;
 
         const rOff = Math.random() * craterRad * 0.42;
-        const ox = px * liftR + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff;
-        const oy = py * liftR + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff;
-        const oz = pz * liftR + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff;
+        const ox = baseX + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff;
+        const oy = baseY + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff;
+        const oz = baseZ + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff;
 
         const size = Math.max(0.000012, (0.006 + Math.pow(Math.random(), 2.4) * (0.015 + craterRad * 0.014)) * Math.max(0.02, szScale));
         const hot = Math.random() < 0.72; // predominantly glowing molten interior droplets + dark crispy crust chips
@@ -9530,7 +9650,7 @@
         const vz = (t1z * (Math.cos(a) + downKick) + t2z * Math.sin(a)) * sp + nz * up;
         const isSpray = isOcean && Math.random() < 0.45;
         this.spawnParticle(
-          px * liftR, py * liftR, pz * liftR, vx, vy, vz,
+          baseX, baseY, baseZ, vx, vy, vz,
           isSpray ? 0.55 : 1.0, isSpray ? 0.86 : (0.52 + Math.random() * 0.42), isSpray ? 1.0 : (0.14 + Math.random() * 0.28),
           0.88, Math.max(0.000015, (0.005 + Math.pow(Math.random(), 2.2) * 0.014) * Math.max(0.03, szScale)), 2.0, (0.8 + Math.random() * 2.8) * (0.35 + 0.65 * fxScale), isSpray ? 290 : 3400, 0.0
         );
@@ -10276,8 +10396,8 @@
       this.needsRender = true;
       if (this._warpCooldown > 0) this._warpCooldown = Math.max(0, this._warpCooldown - realDt);
 
-      // ---- 1. Continuous Physical Earth <-> Moon Fly-Through Hand-Off (Zero Clip, Zero Teleport!) ----
-      if (this.mode === 'survey' && !this.disintegrated && !this.warpState.active && this._warpCooldown <= 0) {
+      // ---- 1. Continuous Physical Earth <-> Moon Fly-Through Hand-Off (Guarded behind warpLockEnabled!) ----
+      if (this.warpLockEnabled && this.mode === 'survey' && !this.disintegrated && !this.warpState.active && this._warpCooldown <= 0) {
         const comp = this.getCompanionBody();
         if (comp) {
           const dx = this.shipPos[0] - comp.pos[0];
@@ -10309,8 +10429,8 @@
         }
       }
 
-      // ---- 2. Sustained 1.15s Nav-Beacon Warp Lock -> 5-Phase Continuous Supercruise Transit! ----
-      if (this.mode === 'survey' && !this.warpState.active && this._warpCooldown <= 0) {
+      // ---- 2. Sustained 1.15s Nav-Beacon Warp Lock -> 5-Phase Continuous Supercruise (Guarded behind warpLockEnabled!) ----
+      if (this.warpLockEnabled && this.mode === 'survey' && !this.warpState.active && this._warpCooldown <= 0) {
         const srW = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
         let bestKey = '';
         let bestAlign = 0.96;
@@ -10344,6 +10464,10 @@
             this.sound.updateWarpAudio('idle', 0, 0);
           }
         }
+      } else if (!this.warpLockEnabled && this.shipWarpLockTimer > 0) {
+        this.shipWarpLockTimer = 0;
+        this.shipWarpLockKey = '';
+        if (!this.warpState.active) this.sound.updateWarpAudio('idle', 0, 0);
       }
 
       if (this.breakage < Math.min(1.0, this.targetBreakage)) {
@@ -10426,8 +10550,11 @@
             if (pr.penAge >= pr.penDur) this.projectiles.splice(i, 1);
             continue;
           }
+          const oldVy = pr.vy;
           pr.vy -= 0.45 * dtImp;
-          pr.x += pr.vx * dtImp; pr.y += pr.vy * dtImp; pr.z += pr.vz * dtImp;
+          pr.x += pr.vx * dtImp;
+          pr.y += 0.5 * (oldVy + pr.vy) * dtImp;
+          pr.z += pr.vz * dtImp;
           const surfY = 0.24 - 0.055 * pr.x * pr.x;
           if (pr.y < surfY + 0.45) {
             pr.heat = Math.min(1.6, pr.heat + dtImp * 3.5);
@@ -10440,14 +10567,52 @@
               continue;
             }
           }
-          if (pr.y <= surfY + pr.visR * 0.55) {
-            this.triggerImpact(pr.x, surfY, pr.z, pr, false, false, false);
+          if (pr.y <= surfY + Math.min(0.03, pr.visR * 0.35)) {
+            this.triggerImpact(pr.tx, pr.ty, pr.tz, pr, false, false, false);
+            pr.x = pr.tx; pr.y = pr.ty; pr.z = pr.tz;
             pr.penetrating = true;
             pr.penAge = 0;
             pr.penDur = Math.min(1.05, 0.45 + pr.visR * 2.2);
             continue;
           }
           if (pr.age > 12 || pr.y < -1.5) this.projectiles.splice(i, 1);
+          continue;
+        }
+
+        // Direct interior Cutaway / Slice wall strike (constant velocity along exact open-octant line -> hits exact clicked mantle/core point!)
+        if (pr.isCutTarget) {
+          if (pr.penetrating) {
+            pr.age += dtImp;
+            pr.penAge += dtImp;
+            const brake = Math.exp(-dtImp * 5.2);
+            pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
+            pr.x += pr.vx * dtImp; pr.y += pr.vy * dtImp; pr.z += pr.vz * dtImp;
+            pr.heat = Math.min(2.15, pr.heat + dtImp * 6.5);
+            if (pr.penAge >= pr.penDur) this.projectiles.splice(i, 1);
+            continue;
+          }
+          const cDt = pr.remDist > 0.38 ? (Math.min(0.035, realDt) * this.timeScale * 0.90) : dtImp;
+          pr.age += cDt;
+          const spd = Math.hypot(pr.vx, pr.vy, pr.vz) || 0.1;
+          const stepDist = spd * cDt;
+          if (pr.remDist < 0.48) {
+            pr.heat = Math.min(1.85, pr.heat + cDt * 4.2);
+            if (this.showTrails) {
+              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.08, -pr.vy * 0.08, -pr.vz * 0.08, 1.0, 0.70, 0.28, 0.90, Math.max(0.016, pr.visR * 1.25), 2.0, 0.30, 5800, 0.02);
+            }
+          }
+          if (stepDist >= pr.remDist - pr.visR * 0.45) {
+            pr.x = pr.tx; pr.y = pr.ty; pr.z = pr.tz;
+            pr.remDist = 0;
+            this.triggerImpact(pr.tx, pr.ty, pr.tz, pr, false, false, false);
+            pr.penetrating = true;
+            pr.penAge = 0;
+            pr.penDur = Math.max(0.08, Math.min(0.75, (pr.visR * 2.2) / Math.max(0.25, spd)));
+            continue;
+          }
+          pr.x += pr.vx * cDt; pr.y += pr.vy * cDt; pr.z += pr.vz * cDt;
+          pr.remDist -= stepDist;
+          if (pr.age > 24) this.projectiles.splice(i, 1);
           continue;
         }
 
@@ -10489,12 +10654,23 @@
         for (let sub = 0; sub < nSub; sub++) {
           const r = Math.hypot(pr.x, pr.y, pr.z) || 0.001;
           if (!pr.piercedEntry && !this.disintegrated && !pr.isSurveyEntry) {
+            // Exact forward RK2 midpoint gravity (exact time-reversal dual of computeApproachTrajectory -> 1:1 hit at all angles/speeds!)
             const invR3 = gBody / (r * r * r);
-            pr.vx -= pr.x * invR3 * subDt;
-            pr.vy -= pr.y * invR3 * subDt;
-            pr.vz -= pr.z * invR3 * subDt;
+            const ax = -pr.x * invR3, ay = -pr.y * invR3, az = -pr.z * invR3;
+            const mx = pr.x + pr.vx * subDt * 0.5;
+            const my = pr.y + pr.vy * subDt * 0.5;
+            const mz = pr.z + pr.vz * subDt * 0.5;
+            const rm = Math.hypot(mx, my, mz) || 0.001;
+            const gm = gBody / (rm * rm * rm);
+            pr.x += (pr.vx + ax * subDt * 0.5) * subDt;
+            pr.y += (pr.vy + ay * subDt * 0.5) * subDt;
+            pr.z += (pr.vz + az * subDt * 0.5) * subDt;
+            pr.vx += -mx * gm * subDt;
+            pr.vy += -my * gm * subDt;
+            pr.vz += -mz * gm * subDt;
+          } else {
+            pr.x += pr.vx * subDt; pr.y += pr.vy * subDt; pr.z += pr.vz * subDt;
           }
-          pr.x += pr.vx * subDt; pr.y += pr.vy * subDt; pr.z += pr.vz * subDt;
           const rNew = Math.hypot(pr.x, pr.y, pr.z);
 
           // Atmospheric entry plasma, bolide ionization sheath, aerodynamic deceleration & angle-dependent airburst!
@@ -10635,8 +10811,9 @@
             this.pSize[i] += dtImp * 0.028;
           }
         } else {
+          const inOpenCutP = (this.mode === 'hemi' && z >= -0.02) || (this.mode === 'cutaway' && x >= -0.02 && z >= -0.02);
           const gEff = this.disintegrated ? gBodyP * 0.08 : gBodyP;
-          const g = gEff / (r * r * r + (this.disintegrated ? 0.3 : 0.0));
+          const g = gEff / (r * r * r + (this.disintegrated ? 0.3 : (inOpenCutP && r < 0.96 ? 0.55 : 0.0)));
           vx -= x * g * dtImp; vy -= y * g * dtImp; vz -= z * g * dtImp;
           if (!this.disintegrated && r < 1.10) {
             const drag = Math.max(0, 1 - dtImp * 0.30);
@@ -10671,7 +10848,8 @@
         x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
         const r2 = Math.hypot(x, y, z);
 
-        if (!this.disintegrated && r2 < 1.0 && kind < 1.5) {
+        const inOpenCut = (this.mode === 'hemi' && z >= -0.02) || (this.mode === 'cutaway' && x >= -0.02 && z >= -0.02);
+        if (!this.disintegrated && r2 < 1.0 && !inOpenCut && kind < 1.5) {
           // Clean ground impact burial (ZERO cartoonish rubber ping-pong bouncing!)
           this.removeParticleSwap(i);
           continue;
@@ -10848,7 +11026,7 @@
             }
             if (t > 0 && t < bestT) {
               const hx = ex + dx * t, hz = ez + dz * t;
-              if (Math.abs(hx) <= 1.95 && Math.abs(hz) <= 0.62) {
+              if (Math.abs(hx) <= 1.92 && Math.abs(hz) <= 0.58) {
                 bestT = t;
                 bestHit = { x: hx, y: 0.24 - 0.055 * hx * hx, z: hz, r: 1.0, onCut: false };
               }
@@ -10908,7 +11086,9 @@
           const tc = -b - Math.sqrt(dCore);
           if (tc > 0 && tc < bestT) {
             bestT = tc;
-            bestHit = { x: ex + dx * tc, y: ey + dy * tc, z: ez + dz * tc, r: coreR * 0.96, onCut: true };
+            const cx = ex + dx * tc, cy = ey + dy * tc, cz = ez + dz * tc;
+            const cl = Math.hypot(cx, cy, cz) || 1;
+            bestHit = { x: cx, y: cy, z: cz, r: coreR * 0.96, onCut: true, cutN: [cx / cl, cy / cl, cz / cl] };
           }
         }
       }
@@ -10917,7 +11097,7 @@
         if (tp > 0 && tp < bestT) {
           const px = ex + dx * tp, py = ey + dy * tp, pr = Math.hypot(px, py);
           if (pr <= 1.0 && (this.mode !== 'cutaway' || px >= 0)) {
-            bestT = tp; bestHit = { x: px, y: py, z: 0, r: pr, onCut: true };
+            bestT = tp; bestHit = { x: px, y: py, z: 0, r: pr, onCut: true, cutN: [0, 0, 1] };
           }
         }
       }
@@ -10926,7 +11106,7 @@
         if (tp > 0 && tp < bestT) {
           const py = ey + dy * tp, pz = ez + dz * tp, pr = Math.hypot(py, pz);
           if (pr <= 1.0 && pz >= 0) {
-            bestT = tp; bestHit = { x: 0, y: py, z: pz, r: pr, onCut: true };
+            bestT = tp; bestHit = { x: 0, y: py, z: pz, r: pr, onCut: true, cutN: [1, 0, 0] };
           }
         }
       }
@@ -11189,14 +11369,19 @@
           }
         } else if (this.hoverTarget && this.showTrails && !this.surveyPickMode) {
           const ht = this.hoverTarget;
-          const sil = this.getPredictedImpactSilhouette(ht.x, ht.y, ht.z, false);
+          const isCut = !!ht.onCut && !isHorizon;
+          const sil = this.getPredictedImpactSilhouette(ht.x, ht.y, ht.z, false, null, isCut, ht.cutN || null);
           this._frameSil = sil;
           if (isHorizon) {
-            tgtX = ht.x; tgtY = ht.y; tgtZ = ht.z;
+            tgtX = sil.hx; tgtY = sil.hy; tgtZ = sil.hz;
             tgtR = sil.craterRad;
             wallBaseR = 1.0;
             wallH = Math.max(0.08, Math.min(0.45, this.dist * 0.09));
-          } else {
+            wallStretch = sil.stretch;
+            wallAxX = sil.axX; wallAxY = sil.axY; wallAxZ = sil.axZ;
+            wallArmed = 0.0;
+            tgtActive = 1.0;
+          } else if (!isCut) {
             const tl = Math.hypot(ht.x, ht.y, ht.z) || 1;
             tgtX = ht.x / tl; tgtY = ht.y / tl; tgtZ = ht.z / tl;
             tgtR = sil.craterRad;
@@ -11204,11 +11389,11 @@
             const dCamTgtKm = Math.hypot(tgtX * wallBaseR - this.camPos[0], tgtY * wallBaseR - this.camPos[1], tgtZ * wallBaseR - this.camPos[2]) * rBodyKm;
             const wallMiles = Math.max(3.0, Math.min(250.0, dCamTgtKm * 0.042));
             wallH = (wallMiles * 1.60934) / rBodyKm;
+            wallStretch = sil.stretch;
+            wallAxX = sil.axX; wallAxY = sil.axY; wallAxZ = sil.axZ;
+            wallArmed = 0.0;
+            tgtActive = 1.0;
           }
-          wallStretch = sil.stretch;
-          wallAxX = sil.axX; wallAxY = sil.axY; wallAxZ = sil.axZ;
-          wallArmed = 0.0;
-          tgtActive = 1.0;
         }
       }
 
@@ -11603,11 +11788,11 @@
         gl.disable(gl.CULL_FACE);
       }
 
-      // 5B. Pass-Through Dual-Layer Tropospheric Cloud Deck (Fly under, THROUGH with whiteout mist, and above!)
+      // 5B. Pass-Through Dual-Layer Tropospheric Cloud Deck (Safely above ALL continental peaks!)
       if (isSurvey && !this.disintegrated && shipAlt < 0.075 && atmoHealth01 > 0.02 && b.hasClouds) {
         const deckFade = Math.max(0, Math.min(1, (0.075 - shipAlt) / 0.035));
-        const deckBaseR = 1.0034;
-        const deckGap = 0.0012;
+        const deckBaseR = 1.0135;
+        const deckGap = 0.0018;
         const deckSpan = Math.max(0.032, Math.min(0.26, surveyTotalSpan * 0.95));
         const pC = this._pCenter;
         this._deckAncRel[0] = pC[0] * deckBaseR - this.camPos[0];
@@ -11951,10 +12136,11 @@
         }
       }
 
-      // 1. Live 3D Pre-Launch Trajectory Preview (Exact gravity-curved dotted entry line matching launchImpactor 1:1!)
-      if (this.hoverTarget && !this.disintegrated && this.showTrails) {
-        const { x: tx, y: ty, z: tz } = this.hoverTarget;
-        const sil = this._frameSil || this.getPredictedImpactSilhouette(tx, ty, tz, false);
+      // 1. Live 3D Pre-Launch Trajectory Preview (Hidden during active strike so only physical plasma/smoke trail shows!)
+      if (this.hoverTarget && !this.disintegrated && this.showTrails && this.projectiles.length === 0) {
+        const ht = this.hoverTarget;
+        const isCut = !!ht.onCut && this.mode !== 'horizon';
+        const sil = this._frameSil || this.getPredictedImpactSilhouette(ht.x, ht.y, ht.z, false, null, isCut, ht.cutN || null);
         const pts = sil.pts || [];
 
         ctx.save();
@@ -11971,7 +12157,29 @@
         }
         ctx.stroke();
         ctx.setLineDash([]);
-        // Ground-hugging 3D topographic silhouette & glowing vertical curtain wall are rendered directly in WebGL2!
+
+        // Crisp glowing 2D amber target crosshair right on the interior Cutaway / Slice wall point!
+        if (isCut) {
+          const cp = project3D(this.vpMat, ht.x, ht.y, ht.z, w, h);
+          if (cp && cp[2] <= 1.0) {
+            const rx = cp[0], ry = cp[1], rOuter = 11 * dpr, rInner = 4 * dpr;
+            ctx.shadowColor = 'rgba(255, 148, 64, 0.85)';
+            ctx.shadowBlur = 8 * dpr;
+            ctx.strokeStyle = 'rgba(255, 206, 136, 0.94)';
+            ctx.lineWidth = 1.45 * dpr;
+            ctx.beginPath();
+            ctx.arc(rx, ry, rOuter, 0, Math.PI * 2);
+            ctx.moveTo(rx - rOuter - 4 * dpr, ry); ctx.lineTo(rx - rInner, ry);
+            ctx.moveTo(rx + rInner, ry); ctx.lineTo(rx + rOuter + 4 * dpr, ry);
+            ctx.moveTo(rx, ry - rOuter - 4 * dpr); ctx.lineTo(rx, ry - rInner);
+            ctx.moveTo(rx, ry + rInner); ctx.lineTo(rx, ry + rOuter + 4 * dpr);
+            ctx.stroke();
+            ctx.fillStyle = '#fff0d4';
+            ctx.beginPath();
+            ctx.arc(rx, ry, 2.2 * dpr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
         ctx.restore();
       }
     }
@@ -12213,8 +12421,9 @@
       }
 
       // 1. TOP-CENTER STARFIELD COMPASS TAPE + HEADING + COORDS + ATMOSPHERIC ZONE
-      const tapeY = (w / dpr <= 680 ? 64 : 26) * dpr;
-      const tapeHalfW = Math.min(w * (w / dpr <= 680 ? 0.34 : 0.22), 148 * dpr);
+      const isNarrowHud = w / dpr <= 680;
+      const tapeY = (isNarrowHud ? 28 : 26) * dpr;
+      const tapeHalfW = Math.min(w * (isNarrowHud ? 0.28 : 0.22), (isNarrowHud ? 138 : 148) * dpr);
       const pxPerDeg = 2.6 * dpr;
       ctx.save();
       ctx.beginPath();
@@ -12490,9 +12699,11 @@
         ctx.restore();
       }
 
-      // 5B. Minimal 3D Solar System Nav Beacons in Space (Aligned 1:1 with Live Sun & Companion Moon/Earth!)
+      // 5B. Minimal 3D Solar System Nav Beacons in Space (Only when showPlanetTags || warpLockEnabled, or active warp destination!)
       const shipAltHud = Math.max(0, rLen - 1.0);
-      if (!isLanded && !(ws && ws.active) && shipAltHud > 0.06) {
+      const showAnyTags = this.showPlanetTags || this.warpLockEnabled;
+      const showWarpDestTag = !!(ws && ws.active && !ws.swapped);
+      if (!isLanded && (showAnyTags || showWarpDestTag) && shipAltHud > 0.06) {
         const navAlpha = Math.min(1.0, (shipAltHud - 0.06) / 0.16);
         const beacons = this.getSolarNavBeacons();
         ctx.save();
@@ -12500,17 +12711,18 @@
         ctx.textBaseline = 'middle';
         for (let bi = 0; bi < beacons.length; bi++) {
           const bc = beacons[bi];
+          if (ws && ws.active && bc.key !== ws.toKey) continue;
           const bp = project3D(this.vpRelMat, bc.dir[0] * 10, bc.dir[1] * 10, bc.dir[2] * 10, w, h);
           if (!bp || bp[2] > 1.0) continue;
           if (bp[0] < 36 * dpr || bp[0] > w - 36 * dpr || bp[1] < 54 * dpr || bp[1] > h - 64 * dpr) continue;
           const align = this.shipFwd[0] * bc.dir[0] + this.shipFwd[1] * bc.dir[1] + this.shipFwd[2] * bc.dir[2];
-          const isLocking = this.shipWarpLockKey === bc.key && this.shipWarpLockTimer > 0.02;
+          const isLocking = this.warpLockEnabled && this.shipWarpLockKey === bc.key && this.shipWarpLockTimer > 0.02;
           const lockPct = isLocking ? Math.min(100, Math.round((this.shipWarpLockTimer / 1.15) * 100)) : 0;
           const alignedNav = align > 0.96;
-          ctx.globalAlpha = navAlpha * (isLocking ? 0.98 : (alignedNav ? 0.88 : 0.56));
+          ctx.globalAlpha = navAlpha * (isLocking || showWarpDestTag ? 0.98 : (alignedNav ? 0.88 : 0.56));
           ctx.strokeStyle = bc.color;
-          ctx.lineWidth = (isLocking ? 1.65 : (alignedNav ? 1.35 : 1.0)) * dpr;
-          const ds = (isLocking ? 6.2 : (alignedNav ? 5.0 : 3.8)) * dpr;
+          ctx.lineWidth = (isLocking || showWarpDestTag ? 1.65 : (alignedNav ? 1.35 : 1.0)) * dpr;
+          const ds = (isLocking || showWarpDestTag ? 6.2 : (alignedNav ? 5.0 : 3.8)) * dpr;
           ctx.beginPath();
           ctx.moveTo(bp[0], bp[1] - ds); ctx.lineTo(bp[0] + ds, bp[1]);
           ctx.lineTo(bp[0], bp[1] + ds); ctx.lineTo(bp[0] - ds, bp[1]);
@@ -12526,7 +12738,7 @@
           const distStr = bc.auDist < 0.01 ? '0.003 AU' : `${bc.auDist.toFixed(bc.auDist < 2 ? 2 : 1)} AU`;
           const labelStr = isLocking
             ? `WARP LOCK · ${bc.name.toUpperCase()} ${lockPct}%`
-            : (alignedNav && this.shipSpeedMph <= 65000 && shipAltHud > 0.35
+            : (this.warpLockEnabled && alignedNav && this.shipSpeedMph <= 65000 && shipAltHud > 0.35
               ? `${bc.name.toUpperCase()} · ACCEL > 65k MPH`
               : `${bc.name.toUpperCase()} · ${distStr}`);
           ctx.fillText(labelStr, bp[0] + (ds + 7 * dpr), bp[1]);
@@ -12534,8 +12746,8 @@
         ctx.restore();
       }
 
-      // 6. EXACT 3D DOTTED STRIKE ENTRY LINE + MINIMAL COUNTDOWN (03, 02, 01) IN SURVEY MODE (ONLY WHEN ARMED!)
-      if (!this.disintegrated && this.showTrails) {
+      // 6. EXACT 3D DOTTED STRIKE ENTRY LINE (Hidden during active strike or countdown!)
+      if (!this.disintegrated && this.showTrails && this.projectiles.length === 0 && this.surveyStrikeState !== 'countdown') {
         const lineTgt = this.lockedStrikeTarget || (this.surveyStrikeState === 'targeting' && !this.shipSteerDrag.active ? this.surveyAimTarget : null);
         if (lineTgt) {
           const sil = this._frameSil || this.getPredictedImpactSilhouette(lineTgt.x, lineTgt.y, lineTgt.z, true, lineTgt.rightRef || this.shipRight);
@@ -13114,8 +13326,9 @@
 
   document.getElementById('btnLaunch').addEventListener('click', () => sim.launchImpactor());
 
-  // Solar System Body Navigator (#bodySelect) + Dynamic Layer Legend Update!
+  // Solar System Body Navigator (#bodySelect & #pauseBodySelect) + Dynamic Layer Legend Update!
   const bodySelect = document.getElementById('bodySelect');
+  const pauseBodySelect = document.getElementById('pauseBodySelect');
   const layerLegendEl = document.getElementById('layerLegend');
   const btnResetEl = document.getElementById('btnReset');
   const surfaceAltBtn = document.querySelector('.spawn-alt-group .speed-btn[data-spawn-mi="0"]');
@@ -13135,6 +13348,7 @@
   function syncBodyUI(def = sim.body) {
     if (!def) return;
     if (bodySelect && bodySelect.value !== def.key) bodySelect.value = def.key;
+    if (pauseBodySelect && pauseBodySelect.value !== def.key) pauseBodySelect.value = def.key;
     if (btnResetEl) btnResetEl.title = `Rebuild ${def.name} (R)`;
     document.body.classList.toggle('bright-world', !!def.isBrightWorld);
     if (metricPrimaryLabel) {
@@ -13159,8 +13373,11 @@
     updateHUD();
   }
   sim.onBodyChange = syncBodyUI;
-  bodySelect?.addEventListener('change', () => {
-    const destKey = bodySelect.value;
+
+  function selectBodyByKey(destKey) {
+    if (!destKey) return;
+    if (bodySelect && bodySelect.value !== destKey) bodySelect.value = destKey;
+    if (pauseBodySelect && pauseBodySelect.value !== destKey) pauseBodySelect.value = destKey;
     if (sim.mode === 'survey' && destKey !== sim.bodyKey) {
       sim.startWarpTransit(destKey);
     } else {
@@ -13189,6 +13406,10 @@
       updateSpawnLabel();
       sim.needsRender = true;
     }
+  }
+
+  bodySelect?.addEventListener('change', () => {
+    selectBodyByKey(bodySelect.value);
   });
 
   // 3D View Mode Switcher + Interactive Survey Spawn Picker & Exit Confirmation Flow!
@@ -13421,17 +13642,36 @@
   });
   document.getElementById('btnStaySurvey')?.addEventListener('click', hideExitConfirm);
 
-  // Survey Flight Speed Pill Controls (+ / − Throttle, Airbrake/Hover Stop, Strike, Level Wings)
-  const surveyDockEl = document.getElementById('surveyDock');
-  const fltSpeedEl   = document.getElementById('fltSpeed');
-  const btnTakeOffEl = document.getElementById('btnTakeOff');
-  const btnAirbrakeEl = document.getElementById('btnAirbrake');
-  const btnLevelEl   = document.getElementById('btnLevelShip');
+  // Survey Flight Speed Pill Controls (Stop/Start, Speed#, - / +, Flatten Horizon, Strike, Exit)
+  const surveyDockEl      = document.getElementById('surveyDock');
+  const fltSpeedEl        = document.getElementById('fltSpeed');
+  const btnTakeOffEl      = document.getElementById('btnTakeOff');
+  const btnAirbrakeEl     = document.getElementById('btnAirbrake');
+  const iconAirbrakeStop  = document.getElementById('iconAirbrakeStop');
+  const iconAirbrakeStart = document.getElementById('iconAirbrakeStart');
+  const btnLevelEl        = document.getElementById('btnLevelShip');
+
+  function syncAirbrakeToggleUI() {
+    if (!btnAirbrakeEl) return;
+    const isStopped = sim.shipTargetMph <= 1 && sim.shipSpeedMph <= 2;
+    iconAirbrakeStop?.classList.toggle('hidden', isStopped);
+    iconAirbrakeStart?.classList.toggle('hidden', !isStopped);
+    btnAirbrakeEl.title = isStopped ? 'Resume Flight (W)' : 'Stop / Hover Brake (X)';
+    btnAirbrakeEl.setAttribute('aria-label', isStopped ? 'Resume Flight' : 'Stop or Hover Brake');
+  }
 
   btnTakeOffEl?.addEventListener('click', () => { sim.initiateTakeOff(); updateHUD(); });
   document.getElementById('btnThrottleUp')?.addEventListener('click', () => { sim.throttleStepUp(); updateHUD(); });
   document.getElementById('btnThrottleDown')?.addEventListener('click', () => { sim.throttleStepDown(); updateHUD(); });
-  btnAirbrakeEl?.addEventListener('click', () => { sim.engageAirbrakeStop(); updateHUD(); });
+  btnAirbrakeEl?.addEventListener('click', () => {
+    if (sim.shipTargetMph <= 1 && sim.shipSpeedMph <= 2) {
+      sim.resumeFlightCruise();
+    } else {
+      sim.engageAirbrakeStop();
+    }
+    syncAirbrakeToggleUI();
+    updateHUD();
+  });
   btnLevelEl?.addEventListener('click', () => { sim.shipAutoLevel = true; });
   // Survey Strike Standalone Controls Sync (Strike -> Open Options & Pick Spot -> Confirm + × to exit anytime -> 03/02/01!)
   const btnSurveyStrike    = document.getElementById('btnSurveyStrike');
@@ -13440,7 +13680,6 @@
   const iconStrikeCheck    = document.getElementById('iconStrikeCheck');
   const surveyStrikeLabel  = document.getElementById('surveyStrikeLabel');
   const leftPanelTitle     = document.getElementById('leftPanelTitle');
-  const strikeDrawerHint   = document.getElementById('strikeDrawerHint');
   let prevStrikeState      = 'idle';
 
   function syncSurveyStrikeUI(state = sim.surveyStrikeState, cd = sim.strikeCountdown) {
@@ -13455,18 +13694,11 @@
     document.body.classList.toggle('strike-panel-open', showOptions);
     document.body.classList.toggle('strike-targeting', showOptions);
     if (leftPanelTitle) leftPanelTitle.textContent = showOptions ? 'Strike Payload' : 'Impactor';
-    if (strikeDrawerHint) {
-      const hintTxt = strikeDrawerHint.querySelector('span:last-child');
-      if (hintTxt) {
-        hintTxt.textContent = isArmed
-          ? 'Target locked · Click Confirm or press F'
-          : 'Click surface to lock target · Confirm below';
-      }
-    }
     if (isTargeting && prevStrikeState === 'idle') {
       document.getElementById('leftPanel')?.classList.remove('collapsed');
     }
     prevStrikeState = state;
+    syncPanelFabs();
 
     btnSurveyStrike.classList.toggle('is-targeting', isTargeting);
     btnSurveyStrike.classList.toggle('is-armed', isArmed);
@@ -13492,20 +13724,56 @@
   });
   btnSurveyCancel?.addEventListener('click', () => { sim.cancelSurveyStrike(); });
 
-  // Top bar view toggles
-  const bindToggle = (id, prop) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.addEventListener('click', () => {
-      sim[prop] = !sim[prop];
-      el.classList.toggle('is-active', sim[prop]);
-      el.setAttribute('aria-pressed', sim[prop] ? 'true' : 'false');
-      sim.needsRender = true;
-    });
-  };
-  bindToggle('btnShock',   'showShockwaves');
-  bindToggle('btnThermal', 'showThermal');
-  bindToggle('btnTrails',  'showTrails');
+  // Top bar view toggles & Pause Screen Preferences
+  const btnThermal     = document.getElementById('btnThermal');
+  const btnWarpLock    = document.getElementById('btnWarpLock');
+  const btnPauseMenu   = document.getElementById('btnPauseMenu');
+  const pauseOverlay   = document.getElementById('pauseOverlay');
+  const btnPauseClose  = document.getElementById('btnPauseClose');
+  const btnPauseResume = document.getElementById('btnPauseResume');
+  const btnPauseReset  = document.getElementById('btnPauseReset');
+  const prefPlanetTags = document.getElementById('prefPlanetTags');
+  const prefWarpLock   = document.getElementById('prefWarpLock');
+  const prefThermal    = document.getElementById('prefThermal');
+  const prefSound      = document.getElementById('prefSound');
+  const prefCinema     = document.getElementById('prefCinema');
+  let pauseMenuOpen = false;
+  let wasPausedBeforeMenu = false;
+
+  function setWarpLock(on) {
+    sim.warpLockEnabled = !!on;
+    document.body.classList.toggle('warp-lock-on', sim.warpLockEnabled);
+    if (btnWarpLock) {
+      btnWarpLock.classList.toggle('is-active', sim.warpLockEnabled);
+      btnWarpLock.setAttribute('aria-pressed', sim.warpLockEnabled ? 'true' : 'false');
+    }
+    if (prefWarpLock) prefWarpLock.setAttribute('aria-checked', sim.warpLockEnabled ? 'true' : 'false');
+    if (!sim.warpLockEnabled) {
+      sim.shipWarpLockTimer = 0;
+      sim.shipWarpLockKey = '';
+      if (!(sim.warpState && sim.warpState.active)) sim.sound.updateWarpAudio('idle', 0, 0);
+    }
+    sim.needsRender = true;
+  }
+
+  function setPlanetTags(on) {
+    sim.showPlanetTags = !!on;
+    if (prefPlanetTags) prefPlanetTags.setAttribute('aria-checked', sim.showPlanetTags ? 'true' : 'false');
+    sim.needsRender = true;
+  }
+
+  function setThermalView(on) {
+    sim.showThermal = !!on;
+    if (btnThermal) {
+      btnThermal.classList.toggle('is-active', sim.showThermal);
+      btnThermal.setAttribute('aria-pressed', sim.showThermal ? 'true' : 'false');
+    }
+    if (prefThermal) prefThermal.setAttribute('aria-checked', sim.showThermal ? 'true' : 'false');
+    sim.needsRender = true;
+  }
+
+  btnThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
+  btnWarpLock?.addEventListener('click', () => setWarpLock(!sim.warpLockEnabled));
 
   // Living Starship Synth & Distant Impact Audio Toggle (M key or top-right speaker icon)
   const btnSound = document.getElementById('btnSound');
@@ -13525,6 +13793,7 @@
       btnSound.classList.toggle('is-active', on);
       btnSound.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    if (prefSound) prefSound.setAttribute('aria-checked', on ? 'true' : 'false');
     iconSoundOff?.classList.toggle('hidden', on);
     iconSoundOn?.classList.toggle('hidden', !on);
     syncAudioLifecycle();
@@ -13546,38 +13815,129 @@
   function toggleCinemaMode(force) {
     const hidden = force !== undefined ? force : !document.body.classList.contains('hud-hidden');
     document.body.classList.toggle('hud-hidden', hidden);
-    btnCinema.classList.toggle('is-active', hidden);
-    btnCinema.setAttribute('aria-pressed', hidden ? 'true' : 'false');
-    btnShowHud.classList.toggle('hidden', !hidden);
+    btnCinema?.classList.toggle('is-active', hidden);
+    btnCinema?.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    if (prefCinema) prefCinema.setAttribute('aria-checked', hidden ? 'true' : 'false');
+    btnShowHud?.classList.toggle('hidden', !hidden);
     if (hidden) probeTooltip.classList.add('hidden');
     sim.needsRender = true;
   }
-  btnCinema.addEventListener('click', () => toggleCinemaMode());
-  btnShowHud.addEventListener('click', () => toggleCinemaMode(false));
+  btnCinema?.addEventListener('click', () => toggleCinemaMode());
+  btnShowHud?.addEventListener('click', () => toggleCinemaMode(false));
 
-  // Collapsible Left & Right Panels + Folded Layer Reference (Auto-collapsed & mutually exclusive on phones <= 768px!)
-  const leftPanel  = document.getElementById('leftPanel');
-  const rightPanel = document.getElementById('rightPanel');
-  document.getElementById('btnCollapseLeft').addEventListener('click', () => {
+  // Glassed Pause Screen (#pauseOverlay) Lifecycle & Preference Switches
+  function syncPausePrefs() {
+    if (prefPlanetTags) prefPlanetTags.setAttribute('aria-checked', sim.showPlanetTags ? 'true' : 'false');
+    if (prefWarpLock)   prefWarpLock.setAttribute('aria-checked', sim.warpLockEnabled ? 'true' : 'false');
+    if (prefThermal)    prefThermal.setAttribute('aria-checked', sim.showThermal ? 'true' : 'false');
+    if (prefSound)      prefSound.setAttribute('aria-checked', sim.sound.enabled ? 'true' : 'false');
+    if (prefCinema)     prefCinema.setAttribute('aria-checked', document.body.classList.contains('hud-hidden') ? 'true' : 'false');
+    if (pauseBodySelect && sim.bodyKey) pauseBodySelect.value = sim.bodyKey;
+  }
+
+  function openPauseMenu() {
+    if (pauseMenuOpen) return;
+    pauseMenuOpen = true;
+    wasPausedBeforeMenu = sim.paused;
+    setPaused(true);
+    if (sim.mode === 'survey') sim.sound.silenceFlight();
+    sim.resetTouchControls();
+    clearCanvasPointers();
+    syncPausePrefs();
+    pauseOverlay?.classList.remove('hidden');
+    btnPauseMenu?.setAttribute('aria-expanded', 'true');
+    sim.needsRender = true;
+  }
+
+  function closePauseMenu(forceResume = false) {
+    if (!pauseMenuOpen) return;
+    pauseMenuOpen = false;
+    pauseOverlay?.classList.add('hidden');
+    btnPauseMenu?.setAttribute('aria-expanded', 'false');
+    setPaused(forceResume ? false : wasPausedBeforeMenu);
+    sim.needsRender = true;
+  }
+
+  btnPauseMenu?.addEventListener('click', () => {
+    if (pauseMenuOpen) closePauseMenu(true);
+    else openPauseMenu();
+  });
+  btnPauseClose?.addEventListener('click', () => closePauseMenu(true));
+  btnPauseResume?.addEventListener('click', () => closePauseMenu(true));
+  pauseOverlay?.addEventListener('click', (e) => {
+    if (e.target === pauseOverlay) closePauseMenu(true);
+  });
+  prefPlanetTags?.addEventListener('click', () => setPlanetTags(!sim.showPlanetTags));
+  prefWarpLock?.addEventListener('click', () => setWarpLock(!sim.warpLockEnabled));
+  prefThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
+  prefSound?.addEventListener('click', () => { toggleAudio(); syncPausePrefs(); });
+  prefCinema?.addEventListener('click', () => {
+    const next = !document.body.classList.contains('hud-hidden');
+    toggleCinemaMode(next);
+    syncPausePrefs();
+    if (next) closePauseMenu(true);
+  });
+  pauseBodySelect?.addEventListener('change', () => {
+    const destKey = pauseBodySelect.value;
+    closePauseMenu(true);
+    selectBodyByKey(destKey);
+  });
+  btnPauseReset?.addEventListener('click', () => {
+    sim.resetEarth();
+    updateHUD();
+    closePauseMenu(true);
+  });
+
+  // True Hide-to-Menu-Button Side Panels (#leftPanel/#btnOpenLeft & #rightPanel/#btnOpenRight)
+  const leftPanel    = document.getElementById('leftPanel');
+  const rightPanel   = document.getElementById('rightPanel');
+  const btnOpenLeft  = document.getElementById('btnOpenLeft');
+  const btnOpenRight = document.getElementById('btnOpenRight');
+
+  function syncPanelFabs() {
+    if (btnOpenLeft && leftPanel) {
+      btnOpenLeft.classList.toggle('hidden', !leftPanel.classList.contains('collapsed'));
+    }
+    if (btnOpenRight && rightPanel) {
+      btnOpenRight.classList.toggle('hidden', !rightPanel.classList.contains('collapsed'));
+    }
+  }
+
+  document.getElementById('btnCollapseLeft')?.addEventListener('click', () => {
     const willOpen = leftPanel.classList.contains('collapsed');
     leftPanel.classList.toggle('collapsed');
     if (willOpen && window.innerWidth <= 768) rightPanel.classList.add('collapsed');
+    syncPanelFabs();
     sim.needsRender = true;
   });
-  document.getElementById('btnCollapseRight').addEventListener('click', () => {
+  document.getElementById('btnCollapseRight')?.addEventListener('click', () => {
     const willOpen = rightPanel.classList.contains('collapsed');
     rightPanel.classList.toggle('collapsed');
     if (willOpen && window.innerWidth <= 768) leftPanel.classList.add('collapsed');
+    syncPanelFabs();
+    sim.needsRender = true;
+  });
+  btnOpenLeft?.addEventListener('click', () => {
+    leftPanel?.classList.remove('collapsed');
+    if (window.innerWidth <= 768) rightPanel?.classList.add('collapsed');
+    syncPanelFabs();
+    sim.needsRender = true;
+  });
+  btnOpenRight?.addEventListener('click', () => {
+    rightPanel?.classList.remove('collapsed');
+    if (window.innerWidth <= 768) leftPanel?.classList.add('collapsed');
+    syncPanelFabs();
     sim.needsRender = true;
   });
   if (window.innerWidth <= 768) {
-    leftPanel.classList.add('collapsed');
-    rightPanel.classList.add('collapsed');
+    leftPanel?.classList.add('collapsed');
+    rightPanel?.classList.add('collapsed');
   }
+  syncPanelFabs();
 
   const btnLegendToggle = document.getElementById('btnLegendToggle');
   const layerLegend = document.getElementById('layerLegend');
-  btnLegendToggle.addEventListener('click', () => {
+  btnLegendToggle?.addEventListener('click', () => {
     const open = layerLegend.classList.toggle('hidden') === false;
     btnLegendToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
@@ -13588,15 +13948,15 @@
   const playPauseLabel = document.getElementById('playPauseLabel');
   function setPaused(p) {
     sim.paused = p;
-    iconPause.classList.toggle('hidden', p);
-    iconPlay.classList.toggle('hidden', !p);
-    playPauseLabel.textContent = p ? 'Play' : 'Pause';
+    iconPause?.classList.toggle('hidden', p);
+    iconPlay?.classList.toggle('hidden', !p);
+    if (playPauseLabel) playPauseLabel.textContent = p ? 'Play' : 'Pause';
     syncAudioLifecycle();
     sim.needsRender = true;
     updateHUD();
   }
-  document.getElementById('btnPlayPause').addEventListener('click', () => setPaused(!sim.paused));
-  document.getElementById('btnStep').addEventListener('click', () => {
+  document.getElementById('btnPlayPause')?.addEventListener('click', () => setPaused(!sim.paused));
+  document.getElementById('btnStep')?.addEventListener('click', () => {
     sim.paused = false; sim.step(0.018); sim.render(); setPaused(true);
   });
   document.querySelectorAll('.speed-group .speed-btn').forEach(btn => {
@@ -13608,7 +13968,7 @@
     });
   });
 
-  document.getElementById('btnSunStep').addEventListener('click', () => {
+  document.getElementById('btnSunStep')?.addEventListener('click', () => {
     // Cycle through scenic lighting angles including dramatic limb eclipse & backlighting!
     sim.sunAz = (sim.sunAz + Math.PI * 0.42) % (Math.PI * 2);
     sim.sunEl = 0.24 + 0.22 * Math.sin(sim.sunAz * 1.5);
@@ -13616,25 +13976,55 @@
   });
 
   const btnResetCam = document.getElementById('btnResetCam');
-  function updateZoomLabel() { btnResetCam.textContent = `${Math.round((3.35 / sim.targetDist) * 100)}%`; }
-  document.getElementById('btnZoomIn').addEventListener('click', () => {
+  function updateZoomLabel() { if (btnResetCam) btnResetCam.textContent = `${Math.round((3.35 / sim.targetDist) * 100)}%`; }
+  document.getElementById('btnZoomIn')?.addEventListener('click', () => {
     sim.targetDist = Math.max(1.55, sim.targetDist / 1.2); updateZoomLabel(); sim.needsRender = true;
   });
-  document.getElementById('btnZoomOut').addEventListener('click', () => {
+  document.getElementById('btnZoomOut')?.addEventListener('click', () => {
     sim.targetDist = Math.min(7.5, sim.targetDist * 1.2); updateZoomLabel(); sim.needsRender = true;
   });
-  btnResetCam.addEventListener('click', () => {
+  btnResetCam?.addEventListener('click', () => {
     sim.targetDist = 3.35;
     sim.targetYaw = sim.mode === 'hemi' ? Math.PI * 0.5 : 0.72;
     sim.targetPitch = sim.mode === 'hemi' ? 0.08 : 0.34;
     sim.sunAz = 0.58; sim.sunEl = 0.42; sim.updateSunDir();
     updateZoomLabel();
   });
-  document.getElementById('btnReset').addEventListener('click', () => { sim.resetEarth(); updateHUD(); });
+  document.getElementById('btnReset')?.addEventListener('click', () => { sim.resetEarth(); updateHUD(); });
 
   // Safe Keyboard Shortcuts + Continuous Hybrid Survey Craft Controls!
   window.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select')) return;
+
+    // Global P key toggles Pause Menu in all modes
+    if (e.code === 'KeyP') {
+      e.preventDefault();
+      if (pauseMenuOpen) closePauseMenu(true);
+      else openPauseMenu();
+      return;
+    }
+
+    // Escape key priority: Close Pause -> Cancel Spawn Picker / Armed Strike / Exit Confirm -> Open Pause Menu!
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (pauseMenuOpen) { closePauseMenu(true); return; }
+      if (sim.surveyPickMode) { cancelSurveyPickMode(); return; }
+      if (sim.mode === 'survey') {
+        if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown') {
+          sim.cancelSurveyStrike();
+          return;
+        }
+        if (surveyExitConfirm && !surveyExitConfirm.classList.contains('hidden')) {
+          hideExitConfirm();
+          return;
+        }
+      }
+      openPauseMenu();
+      return;
+    }
+
+    // Block flight/launch keys while Pause Menu modal is open
+    if (pauseMenuOpen) return;
 
     // Hybrid Aerospace Flight Controls in Survey Mode (Space = Takeoff/VTOL/Boost, W/S = Continuous Throttle, X = Airbrake/Hover!)
     if (sim.mode === 'survey') {
@@ -13660,24 +14050,6 @@
           if (aim) sim.pickSurveyStrikeTarget(aim);
         }
         else if (sim.surveyStrikeState === 'armed') sim.confirmSurveyStrike();
-        return;
-      }
-      if (code === 'KeyP') {
-        e.preventDefault();
-        setPaused(!sim.paused);
-        return;
-      }
-    }
-
-    if (e.key === 'Escape') {
-      if (sim.surveyPickMode) { cancelSurveyPickMode(); return; }
-      if (sim.mode === 'survey') {
-        if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown') {
-          sim.cancelSurveyStrike();
-          return;
-        }
-        if (surveyExitConfirm && !surveyExitConfirm.classList.contains('hidden')) hideExitConfirm();
-        else promptExitSurvey(sim.prevNonSurveyMode || 'globe');
         return;
       }
     }
@@ -14080,7 +14452,7 @@
       probeTooltip.style.left = `${Math.min(window.innerWidth - 185, e.clientX + 16)}px`;
       probeTooltip.style.top  = `${Math.min(window.innerHeight - 98, e.clientY + 16)}px`;
       probeTooltip.classList.remove('hidden');
-      sim.hoverTarget = info.hit.onCut ? null : info.hit;
+      sim.hoverTarget = info.hit;
       sim.needsRender = true;
     } else {
       probeTooltip.classList.add('hidden');
@@ -14182,7 +14554,7 @@
         }
         return;
       }
-      if (hit) sim.launchImpactor([hit.x, hit.y, hit.z]);
+      if (hit) sim.launchImpactor([hit.x, hit.y, hit.z], false, !!hit.onCut, hit.cutN || null);
       else if (sim.disintegrated) sim.launchImpactor(); // shows helpful Reset toast
     }
   };
@@ -14267,6 +14639,7 @@
       btnTakeOffEl?.classList.toggle('hidden', !isLanded);
       btnAirbrakeEl?.classList.toggle('hidden', isLanded);
       btnLevelEl?.classList.toggle('hidden', isLanded);
+      if (!isLanded) syncAirbrakeToggleUI();
       const altStr = formatAltitude(agl, isLanded, sim.getBodyRadiusKm());
       const biomeStr = sim.getShipBiome(dir);
       const hullK = Math.round(Number.isFinite(sim.shipHullK) ? sim.shipHullK : 288);
@@ -14288,8 +14661,12 @@
   }
 
   let lastSpeedText = '';
+  let lastAirbrakeStopped = null;
   applyPreset('chicxulub');
   syncBodyUI(sim.body);
+  setWarpLock(sim.warpLockEnabled);
+  setPlanetTags(sim.showPlanetTags);
+  syncPausePrefs();
   updateHUD();
 
   // ---- Adaptive Thermal-Friendly Frame Loop (0 FPS Paused / 30 FPS Eco / 60 FPS Active) ----
@@ -14317,12 +14694,17 @@
     sim.step(dt);
     sim.render();
 
-    // Sync live Survey speed readout smoothly every frame (only touches DOM when changed!)
+    // Sync live Survey speed readout & Stop/Start icon smoothly every frame (only touches DOM when changed!)
     if (sim.mode === 'survey' && fltSpeedEl) {
       const spdText = formatShipSpeed(sim.shipSpeedMph);
       if (spdText !== lastSpeedText) {
         fltSpeedEl.textContent = spdText;
         lastSpeedText = spdText;
+      }
+      const stoppedNow = sim.shipTargetMph <= 1 && sim.shipSpeedMph <= 2;
+      if (stoppedNow !== lastAirbrakeStopped) {
+        lastAirbrakeStopped = stoppedNow;
+        syncAirbrakeToggleUI();
       }
     }
 
