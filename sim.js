@@ -2341,14 +2341,14 @@
           float cDepth = uImpData[i].x * 1.15;
           float age = uImpData[i].y;
           if (cRad <= 0.001 || cDepth <= 0.001) continue;
-          // Realtime animated crater excavation + transient overshoot + heavy damped elastic ringing + central peak!
-          float tExc = clamp(0.65 + cRad * 1.50, 0.65, 1.85);
+          // Heavy critically-damped crater excavation (one crisp slump, zero trampoline wobbling!)
+          float tExc = clamp(0.42 + cRad * 1.15, 0.42, 1.15);
           float uE = clamp(age / tExc, 0.0, 1.0);
-          float curRad = cRad * (0.14 + 0.86 * (1.0 - pow(1.0 - uE, 2.6)));
-          float ringT = max(0.0, age - tExc * 0.60);
-          float ring = age > tExc * 0.60 ? sin(ringT * 8.5) * exp(-ringT * 1.6) * 0.14 : 0.0;
-          float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.24 + ring);
-          float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.32 * sin(uE * 3.14159) + ring * 0.6);
+          float curRad = cRad * (0.16 + 0.84 * (1.0 - pow(1.0 - uE, 2.6)));
+          float ringT = max(0.0, age - tExc * 0.65);
+          float ring = age > tExc * 0.65 ? sin(ringT * 6.5) * exp(-ringT * 5.2) * 0.025 : 0.0;
+          float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.08 + ring);
+          float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.10 * sin(uE * 3.14159) + ring * 0.2);
 
           float dXZ = length(pos.xz - impP.xz);
           if (dXZ < curRad * 1.48) {
@@ -2427,7 +2427,7 @@
           // Fast chord-squared early reject (saves expensive trig on 90%+ of vertices!)
           vec3 dChord = dir - impDir;
           float ch2 = dot(dChord, dChord);
-          bool shockActive = (uShowShock > 0.5 && aFaceType < 0.5 && shockR > 0.008 && age < 26.0);
+          bool shockActive = (uShowShock > 0.5 && aFaceType < 0.5 && shockR > 0.008 && age < 10.5);
           float stressRange = max(0.24, cRad * 4.8);
           float needAng = max(cRad * stretch * 1.52, (uBreakage > 0.03 || uCrustDamage > 0.03) ? stressRange : 0.0);
           if (!shockActive && ch2 > needAng * needAng * 1.06) continue;
@@ -2439,16 +2439,16 @@
           }
 
           if (isSolid && cRad > 1e-7 && cDepth > 1e-7) {
-            float tExc = clamp(0.65 + cRad * 1.95, 0.65, 1.85);
+            // Critically-damped heavy plastic-rock excavation (slumps once decisively and locks dead-solid!)
+            float tExc = clamp(0.42 + cRad * 1.15, 0.42, 1.15);
             float uE = clamp(age / tExc, 0.0, 1.0);
-            float curRad = cRad * (0.14 + 0.86 * (1.0 - pow(1.0 - uE, 2.6)));
-            float ringT = max(0.0, age - tExc * 0.60);
-            // Scale- & rheology-dependent elastic ringing (faster on small craters, damped on brittle dry regolith!)
-            float ringFreq = clamp(11.5 / sqrt(max(0.001, cRad * 25.0)), 3.0, 14.0);
-            float ringAmp = isBrittleReg ? 0.055 : 0.145;
-            float ring = age > tExc * 0.60 ? sin(ringT * ringFreq) * exp(-ringT * 1.65) * ringAmp : 0.0;
-            float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.24 + ring);
-            float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.32 * sin(uE * 3.14159) + ring * 0.6);
+            float curRad = cRad * (0.16 + 0.84 * (1.0 - pow(1.0 - uE, 2.6)));
+            float ringT = max(0.0, age - tExc * 0.65);
+            float ringFreq = clamp(10.5 / sqrt(max(0.001, cRad * 25.0)), 3.0, 12.0);
+            float ringAmp = isBrittleReg ? 0.012 : 0.028;
+            float ring = age > tExc * 0.65 ? sin(ringT * ringFreq) * exp(-ringT * 5.2) * ringAmp : 0.0;
+            float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.08 + ring);
+            float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.10 * sin(uE * 3.14159) + ring * 0.2);
 
             float maxAng = curRad * stretch * 1.48;
             if (ang < maxAng) {
@@ -2483,22 +2483,17 @@
             }
           }
 
-          // Dispersive P-wave precursor + chirped Rayleigh rolling surface wave + antipodal convergence focusing (ang -> pi)!
+          // Crisp solitary compression wave pulse (single passing ridge, fast decay -> zero lingering jello ground!)
           if (shockActive) {
-            float waveFade = exp(-age * 0.13) * smoothstep(0.0, 0.08, age) * smoothstep(26.0, 22.0, age);
-            float antipodeAmp = 1.0 + 1.8 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
+            float waveFade = exp(-age * 0.38) * smoothstep(0.0, 0.06, age) * smoothstep(10.5, 8.2, age);
+            float antipodeAmp = 1.0 + 0.45 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
             float dAng = ang - shockR;
-            float bandW = 0.042 + shockR * 0.022;
-            if (abs(dAng) < bandW * 3.2) {
-              float env = exp(-(dAng * dAng) / (2.0 * bandW * bandW)) * waveFade;
-              float amp = min(0.024, 0.0055 + heatLvl * 0.0065) * (isSolid ? 1.0 : 0.65) * antipodeAmp;
-              float dispFreq = 65.0 + clamp(-dAng, 0.0, 0.12) * 360.0;
-              shockHeave += sin(dAng * dispFreq) * env * amp;
-            }
-            // Fast leading P-wave precursor shimmer (1.45x Rayleigh speed)
-            float dP = ang - shockR * 1.45;
-            if (isSolid && abs(dP) < 0.075) {
-              shockHeave += sin(dP * 110.0) * exp(-(dP * dP) / 0.0008) * waveFade * min(0.007, 0.002 + heatLvl * 0.002) * antipodeAmp;
+            float bandW = 0.018 + shockR * 0.009;
+            if (abs(dAng) < bandW * 2.6) {
+              float q = dAng / bandW;
+              float pulse = exp(-0.5 * q * q) * (1.0 - 0.32 * q) * waveFade;
+              float amp = min(0.0034, 0.0010 + heatLvl * 0.0011) * (isSolid ? 1.0 : 0.75) * antipodeAmp;
+              shockHeave += pulse * amp;
             }
           }
         }
@@ -2755,7 +2750,7 @@
                 if (rRatioH < 1.65) {
                   float f = max(0.0, 1.0 - rRatioH / 1.65);
                   scorch = max(scorch, smoothstep(0.0, 0.72, f) * depthFade);
-                  impactHeat = max(impactHeat, f * f * heatLvl * (0.20 + 0.80 * cooling) * depthFade);
+                  impactHeat = max(impactHeat, f * f * heatLvl * (0.03 + 0.97 * cooling) * depthFade);
                 }
                 // Branching radial fissures & concentric terrace slumps on Horizon slab!
                 if (vFaceType < 0.5 && rRatioH > 0.52 && rRatioH < 2.55 && dXZ > 1e-5) {
@@ -2801,16 +2796,14 @@
               plumeGlow = max(plumeGlow, f * f * heatLvl * exp(-age * 0.24) * depthFade);
             }
           }
-          if (uShowShock > 0.5 && shockR > 0.005 && age < 26.0) {
-            float waveFade = exp(-age * 0.13) * smoothstep(0.0, 0.08, age) * smoothstep(26.0, 22.0, age);
+          if (uShowShock > 0.5 && shockR > 0.005 && age < 10.5) {
+            float waveFade = exp(-age * 0.38) * smoothstep(0.0, 0.06, age) * smoothstep(10.5, 8.2, age);
             if (vFaceType < 0.5) {
               float dW = dXZ - shockR * 1.35;
-              float band = exp(-pow(dW / 0.055, 2.0));
-              float rip = sin(dW * 68.0) * band * waveFade * min(1.5, heatLvl * 0.65);
+              float band = exp(-pow(dW / 0.032, 2.0));
               vec2 rDirXZ = dXZ > 0.001 ? (vPos.xz - impDir.xz) / dXZ : vec2(1.0, 0.0);
-              shockDisp += vec3(rDirXZ.x, 0.0, rDirXZ.y) * (rip * 0.048);
-              shockNormPush += vec3(rDirXZ.x, 0.0, rDirXZ.y) * (cos(dW * 68.0) * band * waveFade * min(0.75, heatLvl * 0.35));
-              shockRing = max(shockRing, abs(rip) * 0.72 + band * waveFade * 0.25);
+              shockNormPush += vec3(rDirXZ.x, 0.0, rDirXZ.y) * (band * waveFade * min(0.16, heatLvl * 0.08));
+              shockRing = max(shockRing, band * waveFade * min(1.3, 0.45 + heatLvl * 0.45));
             } else {
               float pSpeed = (isSolid && r < outerCoreR && r > coreR) ? 0.78 : 1.0;
               // Synced 1.35 front with surface shockwave so P-wave connects seamlessly at the top cutaway rim!
@@ -2921,7 +2914,7 @@
               if (rRatio < 1.65) {
                 float f = max(0.0, 1.0 - rRatio / 1.65);
                 scorch = max(scorch, smoothstep(0.0, 0.72, f));
-                impactHeat = max(impactHeat, f * f * heatLvl * (0.20 + 0.80 * cooling));
+                impactHeat = max(impactHeat, f * f * heatLvl * (0.03 + 0.97 * cooling));
               }
               // Analytic fragment-level 3D crater bowl & rim normal perturbation for sub-vertex small/medium craters on Globe!
               if (vFaceType < 0.5 && curRadS < 0.055 && curRadS > 1e-6 && tLen > 1e-5 && rRatio < 1.48) {
@@ -2993,30 +2986,23 @@
           }
         }
 
-        if (uShowShock > 0.5 && shockR > 0.005 && age < 26.0) {
-          float waveFade = exp(-age * 0.13) * smoothstep(0.0, 0.08, age) * smoothstep(26.0, 22.0, age);
+        if (uShowShock > 0.5 && shockR > 0.005 && age < 10.5) {
+          float waveFade = exp(-age * 0.38) * smoothstep(0.0, 0.06, age) * smoothstep(10.5, 8.2, age);
           if (vFaceType < 0.5) {
-            float antipodeAmp = 1.0 + 1.8 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
+            float antipodeAmp = 1.0 + 0.45 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
             float dW = ang - shockR;
-            float bandW = max(0.032, 0.044 + shockR * 0.022);
-            if (abs(dW) < bandW * 3.2) {
-              float env = exp(-(dW * dW) / (2.0 * bandW * bandW)) * waveFade * min(1.6, 0.45 + heatLvl * 0.55) * antipodeAmp;
+            float bandW = max(0.018, 0.020 + shockR * 0.010);
+            if (abs(dW) < bandW * 2.8) {
+              float q = dW / bandW;
+              float pulse = exp(-0.5 * q * q);
+              float env = pulse * waveFade * min(1.4, 0.45 + heatLvl * 0.50) * antipodeAmp;
               vec3 wTang = dir - impDir * cosA;
               float wLen = length(wTang);
               vec3 wDir = wLen > 0.0001 ? wTang / wLen : vec3(0.0, 1.0, 0.0);
-              // Dispersive Rayleigh trailing ripple train (higher frequency behind the main crest!)
-              float dispF = 65.0 + clamp(-dW, 0.0, 0.12) * 380.0;
-              float waveSin = sin(dW * dispF);
-              float waveCos = cos(dW * dispF);
-              shockDisp += wDir * (waveSin * env * 0.028);
-              shockNormPush += wDir * (waveCos * env * 0.42);
-              shockRing = max(shockRing, (0.35 + 0.65 * max(0.0, waveSin)) * env * 0.72);
-            }
-            // Fast leading P-wave precursor shimmer (1.45x Rayleigh speed)
-            float dP = ang - shockR * 1.45;
-            if (isSolid && abs(dP) < 0.075) {
-              float pEnv = exp(-(dP * dP) / 0.0007) * waveFade * min(1.2, 0.35 + heatLvl * 0.4) * antipodeAmp;
-              shockRing = max(shockRing, pEnv * 0.42);
+              // Zero lateral UV sliding on solid rock (prevents jello continents!); subtle shear only on fluid gas/ice giants!
+              if (!isSolid) shockDisp += wDir * (env * 0.0045);
+              shockNormPush += wDir * (cos(clamp(q, -2.2, 2.2) * 1.4) * env * 0.10);
+              shockRing = max(shockRing, env * 0.78);
             }
           } else {
             vec3 impPt = impDir * 1.0;
@@ -3668,15 +3654,16 @@
         float hole = smoothstep(clearR * 0.65, clearR * 1.15, ang);
         holeMask *= mix(1.0, hole, exp(-age * 0.04));
 
-        if (uShowShock > 0.5 && atmoShockR > 0.006 && age < 26.0) {
-          float fade = exp(-age * 0.12) * smoothstep(0.0, 0.08, age) * smoothstep(26.0, 22.0, age);
+        if (uShowShock > 0.5 && atmoShockR > 0.006 && age < 10.5) {
+          float fade = exp(-age * 0.34) * smoothstep(0.0, 0.06, age) * smoothstep(10.5, 8.2, age);
           float dW = ang - atmoShockR;
-          float env = exp(-pow(dW / 0.046, 2.0)) * fade;
+          float env = exp(-pow(dW / 0.028, 2.0)) * fade;
           vec3 wTang = dir - impDir * cosA;
           float wLen = length(wTang);
           vec3 wDir = wLen > 0.0001 ? wTang / wLen : vec3(0.0, 1.0, 0.0);
-          cloudDisp += wDir * (sin(dW * 78.0) * env * 0.055 * min(1.5, 0.5 + heat * 0.5));
-          shockCollar = max(shockCollar, env * (0.45 + 0.55 * max(0.0, sin(dW * 78.0))) * min(1.4, heat * 0.65));
+          // Single crisp outward atmospheric push + white Wilson condensation collar (zero multi-ripple sloshing!)
+          cloudDisp += wDir * (env * 0.016 * min(1.4, 0.5 + heat * 0.45));
+          shockCollar = max(shockCollar, env * 0.85 * min(1.3, 0.4 + heat * 0.55));
         }
         if (ang < cRad * 2.4) {
           float f = 1.0 - ang / (cRad * 2.4);
@@ -4550,7 +4537,7 @@
           float stretch = max(1.0, uImpAxis[i].w);
           vec3 dCh = dir - impDir;
           float ch2 = dot(dCh, dCh);
-          bool shockActS = (uShowShock > 0.5 && shockR > 0.008 && age < 26.0);
+          bool shockActS = (uShowShock > 0.5 && shockR > 0.008 && age < 10.5);
           float needAngS = max(isEarthOceanV ? (cRad * 4.6) : (cRad * stretch * 1.52), (uBreakage > 0.03 || uCrustDamage > 0.03) ? max(0.24, cRad * 4.8) : 0.0);
           if (!shockActS && ch2 > needAngS * needAngS * 1.06) continue;
 
@@ -4561,15 +4548,15 @@
           }
 
           if (uBodyId >= 1 && uBodyId <= 5 && cRad > 1e-7 && cDepth > 1e-7) {
-            float tExc = clamp(0.65 + cRad * 1.95, 0.65, 1.85);
+            float tExc = clamp(0.42 + cRad * 1.15, 0.42, 1.15);
             float uE = clamp(age / tExc, 0.0, 1.0);
-            float curRad = cRad * (0.14 + 0.86 * (1.0 - pow(1.0 - uE, 2.6)));
-            float ringT = max(0.0, age - tExc * 0.60);
-            float ringFreq = clamp(11.5 / sqrt(max(0.001, cRad * 25.0)), 3.0, 14.0);
-            float ringAmp = isBrittleRegS ? 0.055 : 0.145;
-            float ring = age > tExc * 0.60 ? sin(ringT * ringFreq) * exp(-ringT * 1.65) * ringAmp : 0.0;
-            float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.24 + ring);
-            float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.32 * sin(uE * 3.14159) + ring * 0.6);
+            float curRad = cRad * (0.16 + 0.84 * (1.0 - pow(1.0 - uE, 2.6)));
+            float ringT = max(0.0, age - tExc * 0.65);
+            float ringFreq = clamp(10.5 / sqrt(max(0.001, cRad * 25.0)), 3.0, 12.0);
+            float ringAmp = isBrittleRegS ? 0.012 : 0.028;
+            float ring = age > tExc * 0.65 ? sin(ringT * ringFreq) * exp(-ringT * 5.2) * ringAmp : 0.0;
+            float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.08 + ring);
+            float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.10 * sin(uE * 3.14159) + ring * 0.2);
 
             if (ang < curRad * stretch * 1.48) {
               float effAng = ang;
@@ -4599,22 +4586,22 @@
                 craterR = max(craterR, sin((1.0 - t) * 3.14159) * cDepth * 0.28 * rimAnim * waterDamp);
               }
             }
-            // Concentric tsunami swell ripples expanding outward across Earth deep ocean calderas!
-            if (isEarthOceanV && ang < curRad * 4.5 && age > 0.25) {
-              float tsFreq = clamp(28.0 / max(curRad, 0.0002), 30.0, 220.0);
-              float tsEnv = smoothstep(curRad * 0.55, curRad * 1.05, ang) * (1.0 - smoothstep(curRad * 1.5, curRad * 4.5, ang)) * exp(-age * 0.16);
-              shockHeave += sin((ang - curRad * (1.0 + age * 0.55)) * tsFreq) * tsEnv * min(0.0038, curRad * 0.14);
+            // Crisp ocean tsunami swell (capped cleanly and settles promptly!)
+            if (isEarthOceanV && ang < curRad * 3.8 && age > 0.25 && age < 10.5) {
+              float tsFreq = clamp(24.0 / max(curRad, 0.0002), 26.0, 180.0);
+              float tsEnv = smoothstep(curRad * 0.55, curRad * 1.05, ang) * (1.0 - smoothstep(curRad * 1.4, curRad * 3.8, ang)) * exp(-age * 0.34);
+              shockHeave += sin((ang - curRad * (1.0 + age * 0.55)) * tsFreq) * tsEnv * min(0.0008, curRad * 0.045);
             }
           }
           if (shockActS) {
-            float waveFade = exp(-age * 0.13) * smoothstep(0.0, 0.08, age) * smoothstep(26.0, 22.0, age);
-            float antipodeAmp = 1.0 + 1.8 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
+            float waveFade = exp(-age * 0.38) * smoothstep(0.0, 0.06, age) * smoothstep(10.5, 8.2, age);
+            float antipodeAmp = 1.0 + 0.45 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
             float dAng = ang - shockR;
-            float bandW = 0.042 + shockR * 0.022;
-            if (abs(dAng) < bandW * 3.2) {
-              float env = exp(-(dAng * dAng) / (2.0 * bandW * bandW)) * waveFade;
-              float dispFreq = 65.0 + clamp(-dAng, 0.0, 0.12) * 360.0;
-              shockHeave += sin(dAng * dispFreq) * env * min(0.020, 0.005 + heatLvl * 0.0055) * antipodeAmp;
+            float bandW = 0.018 + shockR * 0.009;
+            if (abs(dAng) < bandW * 2.6) {
+              float q = dAng / bandW;
+              float pulse = exp(-0.5 * q * q) * (1.0 - 0.32 * q) * waveFade;
+              shockHeave += pulse * min(0.0014, 0.0004 + heatLvl * 0.0005) * antipodeAmp;
             }
           }
         }
@@ -4893,7 +4880,7 @@
                 if (rRatio < 1.65) {
                   float f = max(0.0, 1.0 - rRatio / 1.65);
                   scorch = max(scorch, smoothstep(0.0, 0.72, f));
-                  impactHeat = max(impactHeat, f * f * heatLvl * (0.20 + 0.80 * cooling));
+                  impactHeat = max(impactHeat, f * f * heatLvl * (0.03 + 0.97 * cooling));
                 }
                 // Land Rupture: razor-jagged branching radial fault fissures (0.78..2.45 R) + scalloped concentric terrace slumps (skip on Earth ocean!)
                 if (!likelyOcean && rRatio > 0.52 && rRatio < 2.55 && tLen > 1e-6) {
@@ -4929,7 +4916,7 @@
                   float wRefill = smoothstep(1.2, 7.5, age);
                   float cald = (1.0 - smoothstep(0.65, 1.38, rRatio)) * (0.28 + 0.72 * wRefill) * exp(-age * 0.016);
                   float fRing = exp(-pow((rRatio - (0.95 + wRefill * 0.35)) / 0.28, 2.0)) * exp(-age * 0.042);
-                  float rWave = sin((rRatio - (1.0 + age * 0.52)) * 18.0) * smoothstep(0.6, 1.1, rRatio) * (1.0 - smoothstep(0.85, 3.6, rRatio)) * exp(-age * 0.14);
+                  float rWave = sin((rRatio - (1.0 + age * 0.52)) * 18.0) * smoothstep(0.6, 1.1, rRatio) * (1.0 - smoothstep(0.85, 3.4, rRatio)) * exp(-age * 0.34);
                   oceanCaldera = max(oceanCaldera, cald);
                   oceanFoam = max(oceanFoam, clamp(fRing + max(0.0, rWave) * 0.45, 0.0, 1.0));
                   oceanRipple += rWave;
@@ -4954,19 +4941,20 @@
               }
             }
           }
-          if (uShowShock > 0.5 && shockR > 0.005 && age < 26.0) {
-            float antipodeAmpS = 1.0 + 1.8 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
+          if (uShowShock > 0.5 && shockR > 0.005 && age < 10.5) {
+            float antipodeAmpS = 1.0 + 0.45 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
             float dW = ang - shockR;
-            float bandW = max(0.032, 0.044 + shockR * 0.022);
-            if (abs(dW) < bandW * 3.2) {
-              float env = exp(-(dW * dW) / (2.0 * bandW * bandW)) * exp(-age * 0.13) * smoothstep(0.0, 0.08, age) * smoothstep(26.0, 22.0, age) * min(1.5, 0.45 + heatLvl * 0.55) * antipodeAmpS;
+            float bandW = max(0.018, 0.020 + shockR * 0.010);
+            if (abs(dW) < bandW * 2.8) {
+              float q = dW / bandW;
+              float env = exp(-0.5 * q * q) * exp(-age * 0.38) * smoothstep(0.0, 0.06, age) * smoothstep(10.5, 8.2, age) * min(1.4, 0.45 + heatLvl * 0.50) * antipodeAmpS;
               vec3 wTang = dir - impDir * cosA;
               float wLen = length(wTang);
               vec3 wDir = wLen > 0.0001 ? wTang / wLen : vec3(0.0, 1.0, 0.0);
-              float dispFS = 65.0 + clamp(-dW, 0.0, 0.12) * 380.0;
-              shockDisp += wDir * (sin(dW * dispFS) * env * 0.024);
-              shockNormPush += wDir * (cos(dW * dispFS) * env * 0.40);
-              shockGlow = max(shockGlow, (0.35 + 0.65 * max(0.0, sin(dW * dispFS))) * env * 0.55);
+              // Zero lateral UV sliding on solid terrain (keeps rivers, coastlines & forests 100% world-locked!)
+              if (!isSolid) shockDisp += wDir * (env * 0.004);
+              shockNormPush += wDir * (cos(clamp(q, -2.2, 2.2) * 1.4) * env * 0.09);
+              shockGlow = max(shockGlow, env * 0.62);
             }
           }
         }
@@ -9169,19 +9157,25 @@
         elev = Math.max(0, (baseH - seaLevel) * 0.0072) + mSmooth * mRidgeSq * 0.0024 + loc.localH;
       }
       let craterD = 0, craterR = 0;
+      const isBrittleCPU = (bId === 1 || bId === 4);
+      const dscRCPU = Math.max(0.0002, ((this.body && this.body.dSC_m) ? this.body.dSC_m : 3200) / 2000 / this.getBodyRadiusKm());
       if (isSolid) for (let i = 0; i < this.impacts.length; i++) {
         const im = this.impacts[i];
+        if (im.stretch < 0) continue;
         const cRad = im.craterRad, cDepth = im.craterDepth;
         if (cRad <= 1e-7 || cDepth <= 1e-7) continue;
         const age = im.age || 0.01;
-        const tExc = Math.max(0.65, Math.min(1.85, 0.65 + cRad * 1.95));
+        // Exact 1:1 mirror of SURVEY_VS critically-damped crater excavation & dSC central peak -> ZERO CPU/GPU anchor beat!
+        const tExc = Math.max(0.42, Math.min(1.15, 0.42 + cRad * 1.15));
         const uE = Math.max(0, Math.min(1, age / tExc));
-        const curRad = cRad * (0.14 + 0.86 * (1 - Math.pow(1 - uE, 2.6)));
-        const ringT = Math.max(0, age - tExc * 0.60);
-        const ring = age > tExc * 0.60 ? Math.sin(ringT * 8.5) * Math.exp(-ringT * 1.6) * 0.14 : 0;
-        const curDepth = cDepth * Math.max(0, (1 - Math.pow(1 - uE, 2.4)) + Math.sin(uE * Math.PI) * 0.24 + ring);
+        const curRad = cRad * (0.16 + 0.84 * (1 - Math.pow(1 - uE, 2.6)));
+        const ringT = Math.max(0, age - tExc * 0.65);
+        const ringFreq = Math.max(3.0, Math.min(12.0, 10.5 / Math.sqrt(Math.max(0.001, cRad * 25.0))));
+        const ringAmp = isBrittleCPU ? 0.012 : 0.028;
+        const ring = age > tExc * 0.65 ? Math.sin(ringT * ringFreq) * Math.exp(-ringT * 5.2) * ringAmp : 0;
+        const curDepth = cDepth * Math.max(0, (1 - Math.pow(1 - uE, 2.4)) + Math.sin(uE * Math.PI) * 0.08 + ring);
         const rimT0 = Math.max(0, Math.min(1, (uE - 0.04) / 0.68));
-        const rimAnim = rimT0 * rimT0 * (3 - 2 * rimT0) * (1 + 0.32 * Math.sin(uE * Math.PI) + ring * 0.6);
+        const rimAnim = rimT0 * rimT0 * (3 - 2 * rimT0) * (1 + 0.10 * Math.sin(uE * Math.PI) + ring * 0.2);
 
         const stretch = im.stretch || 1.0;
         const maxAng = curRad * stretch * 1.48;
@@ -9204,10 +9198,14 @@
           const bowl = (1 - t * t) * (1 - t * t) * curDepth;
           const p0 = Math.max(0, Math.min(1, (age / tExc - 0.55) / 0.80));
           const peakProg = p0 * p0 * (3 - 2 * p0);
+          const cm0 = Math.max(0, Math.min(1, (cRad - dscRCPU * 1.2) / (dscRCPU * 2.3)));
+          const complexM = cm0 * cm0 * (3 - 2 * cm0);
+          const rm0 = Math.max(0, Math.min(1, (cRad - dscRCPU * 10.0) / (dscRCPU * 12.0)));
+          const ringMorph = rm0 * rm0 * (3 - 2 * rm0);
           const ps0 = Math.max(0, Math.min(1, t / 0.36));
-          const peakShape = 1 - ps0 * ps0 * (3 - 2 * ps0);
-          const pm0 = Math.max(0, Math.min(1, (cRad - 0.05) / 0.09));
-          const peakLift = peakProg * peakShape * peakShape * cDepth * 0.32 * (pm0 * pm0 * (3 - 2 * pm0));
+          const cPeak = Math.pow(1 - ps0 * ps0 * (3 - 2 * ps0), 2);
+          const pRing = Math.exp(-Math.pow((t - 0.42) / 0.10, 2));
+          const peakLift = peakProg * (cPeak + (pRing * 0.85 + cPeak * 0.22 - cPeak) * ringMorph) * cDepth * 0.34 * complexM;
           craterD += Math.max(0, bowl - peakLift);
         } else if (effAng < curRad * 1.48) {
           const t = (effAng - curRad) / (curRad * 0.48);
@@ -10741,7 +10739,7 @@
           baseR: cBaseR,
           maxH: cMaxH,
           age: 0,
-          dur: Math.min(4.2, (isSolidBody ? 1.6 : 2.35) + craterRad * 2.5),
+          dur: Math.min(2.6, (isSolidBody ? 0.95 : 1.75) + craterRad * 1.6),
           kind: isCut ? 2.0 : crownKind,
           heatLvl,
           seed: Math.random() * 25.0
@@ -15316,6 +15314,13 @@
 
   document.getElementById('btnLaunch').addEventListener('click', () => sim.launchImpactor());
 
+  const btnMoreImpactor  = document.getElementById('btnMoreImpactor');
+  const moreImpactorOpts = document.getElementById('moreImpactorOpts');
+  btnMoreImpactor?.addEventListener('click', () => {
+    const open = moreImpactorOpts?.classList.toggle('hidden') === false;
+    btnMoreImpactor.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
   // Solar System Body Navigator (#bodySelect & #pauseBodySelect) + Dynamic Layer Legend Update!
   const bodySelect = document.getElementById('bodySelect');
   const pauseBodySelect = document.getElementById('pauseBodySelect');
@@ -15388,7 +15393,7 @@
         const latest = sim.impactSites[sim.impactSites.length - 1];
         sim.spawnBeaconDir = [latest.dir[0], latest.dir[1], latest.dir[2]];
         sim.spawnSelectedSiteId = latest.id;
-        if (sim.spawnAltMiles >= 500) setSpawnAltMiles(1);
+        if (sim.spawnAltMiles >= 500) setSpawnAltMiles(0);
         sim.focusGlobeOnDir(latest.dir);
       } else {
         const defSpawn = sim.findScenicCoastalSpawn();
@@ -15636,7 +15641,18 @@
   document.getElementById('btnCancelSpawn')?.addEventListener('click', () => cancelSurveyPickMode());
 
   // Exit Survey Confirmation Buttons
-  document.getElementById('btnExitSurvey')?.addEventListener('click', () => promptExitSurvey(sim.prevNonSurveyMode || 'globe'));
+  document.getElementById('btnExitSurvey')?.addEventListener('click', () => {
+    const dest = sim.prevNonSurveyMode || 'globe';
+    if (sim.surveyStrikeState === 'countdown') {
+      promptExitSurvey(dest);
+      return;
+    }
+    hideExitConfirm();
+    setModePills(dest);
+    sim.setMode(dest);
+    updateZoomLabel();
+    updateHUD();
+  });
   document.getElementById('btnConfirmExitSurvey')?.addEventListener('click', () => {
     const dest = pendingExitMode || 'globe';
     hideExitConfirm();

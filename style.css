@@ -482,9 +482,72 @@ body.survey-mode .top-bar {
 }
 
 body.survey-mode .brand-mark,
+body.survey-mode .flow-nav-wrap,
 body.survey-mode .mode-switch,
 body.survey-mode .top-actions {
   display: none;
+}
+
+.flow-nav-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.survey-flow-pill {
+  background: linear-gradient(180deg, rgba(44, 128, 186, 0.34), rgba(14, 48, 86, 0.56));
+  border: 1px solid rgba(154, 224, 255, 0.34);
+  color: #e4f6ff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(225, 248, 255, 0.24);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  padding: 6px 12px;
+}
+
+.survey-flow-pill:hover {
+  background: linear-gradient(180deg, rgba(66, 158, 220, 0.46), rgba(22, 68, 118, 0.68));
+  border-color: rgba(186, 238, 255, 0.52);
+  color: #ffffff;
+}
+
+.more-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(220, 240, 255, 0.10);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.more-toggle-btn:hover {
+  background: rgba(220, 242, 255, 0.08);
+  color: var(--text-primary);
+  border-color: rgba(220, 240, 255, 0.20);
+}
+
+.more-toggle-btn[aria-expanded="true"] .legend-chev {
+  transform: rotate(180deg);
+}
+
+.more-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* During Survey Strike targeting, subtly dim flight buttons so Pick Spot / Confirm / Cancel lead the eye */
+body.survey-mode.strike-targeting .survey-dock-inner > :not(.strike-pill-btn):not(.strike-cancel-btn) {
+  opacity: 0.42;
+  transition: opacity 0.18s ease;
 }
 
 body.survey-mode .left-panel,
@@ -1845,7 +1908,7 @@ body.bright-world .touch-roll-cluster {
 }
 
 .speed-cycle-btn {
-  display: none;
+  display: inline-flex;
   min-width: 42px;
   justify-content: center;
 }
@@ -1855,10 +1918,26 @@ body.bright-world .touch-roll-cluster {
 }
 
 @media (max-width: 540px) {
-  .mode-switch {
+  .flow-nav-wrap {
     order: 3;
     width: 100%;
+    gap: 5px;
+  }
+
+  .mode-switch {
+    flex: 1;
     justify-content: space-between;
+  }
+
+  .survey-flow-pill {
+    padding: 6px 10px;
+    font-size: 10.5px;
+    flex-shrink: 0;
+  }
+
+  .survey-flow-pill .icon {
+    width: 12px;
+    height: 12px;
   }
 
   .mode-switch .g-pill {
