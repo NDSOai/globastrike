@@ -7896,6 +7896,14 @@
       return Math.max(0.12, Math.min(8.5, G_EARTH * Math.sqrt(Math.max(0.01, ratio))));
     }
 
+    // Time-dilated hyperbolic gravity for incoming interplanetary impactors (strictly v > v_esc so projectiles
+    // curve naturally around high-gravity worlds without ever stalling below escape speed & hitting the wrong side!)
+    getProjectileG(visSpd, speedKms = 20) {
+      const vEscKms = Math.sqrt(2 * this.getBodyGravity() * this.getBodyRadiusKm() * 1000) / 1000;
+      const muRatio = Math.min(0.28, 0.5 * Math.pow(vEscKms / Math.max(vEscKms * 1.35, speedKms || 20), 2));
+      return muRatio * visSpd * visSpd;
+    }
+
     getMinSurveyAgl() {
       return Math.max(4.5e-8, MIN_SURVEY_AGL * (R_EARTH_KM / this.getBodyRadiusKm()));
     }
@@ -9671,8 +9679,8 @@
       return { tx, ty, tz, sx, sy, sz, vx, vy, vz, dist, cutN: [cnx, cny, cnz], pts };
     }
 
-    // ---- Compute Reverse-Integrated Curved Gravity Approach from Target & Entry Angle ----
-    computeApproachTrajectory(tx, ty, tz, angleDeg, visSpd, steps = 28) {
+    // ---- Compute Reverse-Integrated Curved Hyperbolic Approach from Target & Entry Angle ----
+    computeApproachTrajectory(tx, ty, tz, angleDeg, visSpd, speedKms = 20, steps = 28) {
       // Orthonormal tangent (downrange direction across local horizon)
       let ux = -tz, uy = 0.25, uz = tx;
       const d = tx * ux + ty * uy + tz * uz;
@@ -9689,18 +9697,18 @@
       const rSurf = this.getTerrainAndCraterAt(tx, ty, tz).radius;
       let x = tx * rSurf, y = ty * rSurf, z = tz * rSurf;
 
-      // Speed-adaptive reverse RK2 gravity integration (exact dual of forward RK2 in step() -> 1:1 hit at all angles & speeds!)
-      const gBody = this.getBodyG();
+      // Speed-adaptive reverse RK2 hyperbolic gravity integration (exact dual of forward RK2 in step() -> 0.0° hit at all angles & speeds!)
+      const gProj = this.getProjectileG(visSpd, speedKms);
       const pts = [[x, y, z]];
-      const dt = Math.min(0.055, 0.08 / Math.max(0.42, visSpd));
-      const maxSteps = Math.max(steps, 44);
+      const dt = Math.min(0.22, 0.075 / Math.max(0.12, visSpd));
+      const maxSteps = Math.max(steps, 140);
       for (let k = 0; k < maxSteps; k++) {
         const r = Math.hypot(x, y, z) || 1;
-        const g = gBody / (r * r * r);
+        const g = gProj / (r * r * r);
         const ax = -x * g, ay = -y * g, az = -z * g;
         const mx = x - vx * dt * 0.5, my = y - vy * dt * 0.5, mz = z - vz * dt * 0.5;
         const rm = Math.hypot(mx, my, mz) || 1;
-        const gm = gBody / (rm * rm * rm);
+        const gm = gProj / (rm * rm * rm);
         x -= (vx - ax * dt * 0.5) * dt;
         y -= (vy - ay * dt * 0.5) * dt;
         z -= (vz - az * dt * 0.5) * dt;
@@ -9708,9 +9716,9 @@
         vy -= -my * gm * dt;
         vz -= -mz * gm * dt;
         pts.push([x, y, z]);
-        if (Math.hypot(x, y, z) > 2.65) break;
+        if (Math.hypot(x, y, z) > 2.55) break;
       }
-      return { sx: x, sy: y, sz: z, vx, vy, vz, ux, uy, uz, rSurf, pts };
+      return { sx: x, sy: y, sz: z, vx, vy, vz, ux, uy, uz, rSurf, gProj, pts };
     }
 
     // ---- Exact Predicted Impact Silhouette & Entry Trajectory (Matches launchImpactor & triggerImpact 1:1!) ----
@@ -9802,7 +9810,7 @@
         return { craterRad, stretch, axX: ux, axY: uy, axZ: uz, sx, sy, sz, vx, vy, vz, rT, entryDist, pts };
       } else {
         const visSpd = this.computeVisualSpeed(speed);
-        const traj = this.computeApproachTrajectory(nx, ny, nz, angle, visSpd, 18);
+        const traj = this.computeApproachTrajectory(nx, ny, nz, angle, visSpd, speed, 28);
         return { craterRad, stretch, axX: traj.ux, axY: traj.uy, axZ: traj.uz, sx: traj.sx, sy: traj.sy, sz: traj.sz, vx: traj.vx, vy: traj.vy, vz: traj.vz, pts: traj.pts };
       }
     }
@@ -9969,6 +9977,7 @@
       let isSurveyEntry = false;
       let entryDist = 0.25;
       let rSurf = 1.0;
+      let gProj = this.getProjectileG(visSpd, speed);
       let airburstR = phys.isAirburst ? Math.min(1.11, 1.025 + (phys.airburstKm / 60) * 0.075) : 0;
       if (this.mode === 'survey') {
         // Recompute exact trajectory using the locked target & rightRef so any option tweaked in the panel matches 1:1!
@@ -9984,11 +9993,12 @@
         rSurf = sil.rT || 1.0;
         if (phys.isAirburst) airburstR = rSurf + (phys.airburstKm / rBodyKmL);
       } else {
-        const traj = this.computeApproachTrajectory(tx, ty, tz, angle, visSpd, 18);
+        const traj = this.computeApproachTrajectory(tx, ty, tz, angle, visSpd, speed, 28);
         sx = traj.sx; sy = traj.sy; sz = traj.sz;
         vx = traj.vx; vy = traj.vy; vz = traj.vz;
         ux = traj.ux; uy = traj.uy; uz = traj.uz;
         rSurf = traj.rSurf || 1.0;
+        gProj = traj.gProj;
       }
 
       this.projectiles.push({
@@ -9996,6 +10006,7 @@
         vx, vy, vz,
         tx, ty, tz,
         rSurf,
+        gProj,
         downX: ux, downY: uy, downZ: uz,
         angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
         airburstRisk: phys.isAirburst,
@@ -11769,12 +11780,12 @@
 
         // Adaptive sub-stepping so fast/relativistic OR meter-scale Survey impactors leave continuous wakes & NEVER tunnel!
         const stepSpd = Math.hypot(pr.vx, pr.vy, pr.vz);
-        const maxSubStep = pr.isSurveyEntry ? Math.max(0.0004, Math.min(0.025, (pr.entryDist || 0.02) * 0.08)) : 0.036;
-        const nSub = Math.min(24, Math.max(1, Math.ceil((stepSpd * prDt) / maxSubStep)));
+        const maxSubStep = pr.isSurveyEntry ? Math.max(0.0004, Math.min(0.025, (pr.entryDist || 0.02) * 0.08)) : 0.018;
+        const nSub = Math.min(40, Math.max(1, Math.ceil((stepSpd * prDt) / maxSubStep)));
         const subDt = prDt / nSub;
         let removedProj = false;
 
-        const gBody = this.getBodyG();
+        const gProj = (pr.gProj !== undefined) ? pr.gProj : this.getBodyG();
         const bCur = this.body || SOLAR_BODIES.earth;
         const rBodyKmP = this.getBodyRadiusKm();
         const hasAirP = !!(bCur.hasAtmo && bCur.atmoDens > 0.12);
@@ -11782,16 +11793,17 @@
         const atmoEntryR = pr.isSurveyEntry ? (1.0 + Math.min(0.18, atmoTopKm / rBodyKmP)) : 1.18;
 
         for (let sub = 0; sub < nSub; sub++) {
-          const r = Math.hypot(pr.x, pr.y, pr.z) || 0.001;
+          const prevX = pr.x, prevY = pr.y, prevZ = pr.z;
+          const r = Math.hypot(prevX, prevY, prevZ) || 0.001;
           if (!pr.piercedEntry && !this.disintegrated && !pr.isSurveyEntry) {
-            // Exact forward RK2 midpoint gravity (exact time-reversal dual of computeApproachTrajectory -> 1:1 hit at all angles/speeds!)
-            const invR3 = gBody / (r * r * r);
+            // Exact forward RK2 midpoint hyperbolic gravity (exact time-reversal dual of computeApproachTrajectory -> 0.0° hit at all angles/speeds!)
+            const invR3 = gProj / (r * r * r);
             const ax = -pr.x * invR3, ay = -pr.y * invR3, az = -pr.z * invR3;
             const mx = pr.x + pr.vx * subDt * 0.5;
             const my = pr.y + pr.vy * subDt * 0.5;
             const mz = pr.z + pr.vz * subDt * 0.5;
             const rm = Math.hypot(mx, my, mz) || 0.001;
-            const gm = gBody / (rm * rm * rm);
+            const gm = gProj / (rm * rm * rm);
             pr.x += (pr.vx + ax * subDt * 0.5) * subDt;
             pr.y += (pr.vy + ay * subDt * 0.5) * subDt;
             pr.z += (pr.vz + az * subDt * 0.5) * subDt;
@@ -11868,17 +11880,25 @@
             const prSurfR = pr.rSurf || 1.0;
             const hitSurfaceR = pr.isSurveyEntry
               ? this.getTerrainAndCraterAt(pr.x / rNew, pr.y / rNew, pr.z / rNew).radius + pr.visR * 0.45
-              : (prSurfR + Math.min(0.012, pr.visR * 0.12));
+              : (prSurfR + 0.002);
             if (!pr.piercedEntry && rNew <= hitSurfaceR) {
-              let hitX = pr.x, hitY = pr.y, hitZ = pr.z;
+              // Interpolate exact sub-step surface crossing so even shallow 15° or 0.9c impacts land dead-center!
+              const frac = (r > hitSurfaceR && r > rNew + 1e-7)
+                ? Math.max(0, Math.min(1, (r - hitSurfaceR) / (r - rNew)))
+                : 1.0;
+              let hitX = prevX + (pr.x - prevX) * frac;
+              let hitY = prevY + (pr.y - prevY) * frac;
+              let hitZ = prevZ + (pr.z - prevZ) * frac;
+              const rHit = Math.hypot(hitX, hitY, hitZ) || 1.0;
               if (!pr.isSurveyEntry && !pr.pierceMode && Number.isFinite(pr.tx)) {
-                const pNx = pr.x / rNew, pNy = pr.y / rNew, pNz = pr.z / rNew;
-                if (pNx * pr.tx + pNy * pr.ty + pNz * pr.tz > 0.96) {
+                const pNx = hitX / rHit, pNy = hitY / rHit, pNz = hitZ / rHit;
+                if (pNx * pr.tx + pNy * pr.ty + pNz * pr.tz > 0.985) {
                   hitX = pr.tx * prSurfR;
                   hitY = pr.ty * prSurfR;
                   hitZ = pr.tz * prSurfR;
                 }
               }
+              pr.x = hitX; pr.y = hitY; pr.z = hitZ;
               if (pr.pierceMode && !pr.isSurveyEntry) {
                 pr.piercedEntry = true;
                 this.triggerImpact(hitX, hitY, hitZ, pr, false, false, false);
