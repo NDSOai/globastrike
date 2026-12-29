@@ -379,21 +379,6 @@
     return `${(tons / Math.pow(10, exp)).toFixed(1)}×10^${exp} t`;
   }
 
-  function energyComparison(tons, bodyDef = SOLAR_BODIES.earth, bindPct = 0) {
-    const bName = (bodyDef && bodyDef.name) || 'Earth';
-    if (bindPct >= 100) return `Exceeds ${bName} gravitational binding`;
-    if (tons < 0.01) return 'Tiny meteoroid — local flash & pit';
-    if (tons < 15) return 'Small meteor — local shockwave';
-    if (tons < 1e4) return `≈ ${(tons / 15).toFixed(0)}× Hiroshima bomb`;
-    if (tons < 5e7) return `≈ ${(tons / 5e5).toFixed(1)}× Chelyabinsk airburst`;
-    if (tons < 5e9) return `≈ ${(tons / 5e7).toFixed(1)}× Tsar Bomba`;
-    if (tons < 1e13) return 'Continental devastation & tsunami';
-    if (tons < 2e15) return `≈ ${(tons / 1e14).toFixed(1)}× Chicxulub extinction`;
-    if (tons < 5e19) return 'Global crust melt & ocean boil-off';
-    if (tons < 5e22) return 'Mantle-exposing cataclysm';
-    return `Exceeds ${bName} gravitational binding`;
-  }
-
   // ---- Zero-Allocation 3D Math Helpers ----
   function mat4Perspective(out, fovy, aspect, near, far) {
     const f = 1.0 / Math.tan(fovy * 0.5);
@@ -5586,302 +5571,7 @@
     }
   `;
 
-  // 7. INSTANCED 3D GROWING SURFACE PROPS SHADER (100% GPU-Height-Locked to SURVEY_VS -> ZERO Floating Ever!)
-  const PROP_VS = `#version 300 es
-    precision highp float;
-    precision highp int;
-    layout(location = 0) in vec3 aPos;
-    layout(location = 1) in vec3 aNorm;
-    layout(location = 2) in vec4 aInstPos;  // xyz = exact 64-bit (dir - uPatchCenter), w = scale
-    layout(location = 3) in vec4 aInstCol;  // rgb = base tint, w = kind (0=tree, 1=rock, 2=city tower)
-    layout(location = 4) in vec3 aInstUp;   // local planet radial unit vector
-
-    uniform mat4 uVPRel;
-    uniform float uLogC;
-    uniform float uLogF;
-    uniform float uFadeDist;
-    uniform vec3 uAnchorRel;
-    uniform float uAnchorCraterNet;
-    uniform vec3 uPatchCenter;
-    uniform float uOceanHealth;
-    uniform int uBodyId;
-    uniform float uInnerAtmo;
-    uniform float uCloseRelief;
-    uniform vec4 uImpPos[${MAX_IMPACTS}];
-    uniform vec4 uImpData[${MAX_IMPACTS}];
-    uniform vec4 uImpAxis[${MAX_IMPACTS}];
-    uniform int uImpCount;
-
-    out vec3 vNorm;
-    out vec3 vRelPos;
-    out vec4 vCol;
-    out vec3 vLocal;
-    out vec3 vUp;
-    out float vSnow;
-    out float vAlpha;
-
-    ${NOISE_GLSL}
-
-    void main() {
-      vec3 dirMinusCenter = aInstPos.xyz;
-      vec3 dir = normalize(aInstUp);
-
-      // Evaluate EXACT same GPU elevation + inner-atmosphere 3D hills/valleys/rivers as SURVEY_VS -> ZERO floating!
-      bool isEarth = (uBodyId == 3);
-      float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
-      float baseH = 0.5;
-      vec3 locRel = vec3(0.0, 1.0, 1.0);
-      float elev = 0.0;
-      float cElevGPU = 0.0;
-      if (uBodyId >= 1 && uBodyId <= 5) {
-        baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
-        float nMacro = fbm3(dir * 9.5 + vec3(-1.4, 2.1, 0.7));
-        float rRaw = nMacro * 2.0 - 1.0;
-        float mRidge = 1.0 - sqrt(rRaw * rRaw + 0.018);
-        float mMask = smoothstep(seaLevel, seaLevel + 0.09, baseH);
-        locRel = evalInnerRelief(dir, baseH, seaLevel, mRidge, uInnerAtmo, uCloseRelief, isEarth);
-        // Never render trees or buildings inside ocean shorelines or river channels!
-        if (isEarth && (baseH <= seaLevel + 0.006 || locRel.y < 0.96) && aInstCol.w != 1.0) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          return;
-        }
-        elev = max(0.0, (baseH - seaLevel) * 0.0072) + mMask * (mRidge * mRidge) * 0.0024 + locRel.x;
-
-        float cBaseH = fbm4(uPatchCenter * 2.15 + vec3(1.3, -0.7, 2.1));
-        float cRRaw = fbm3(uPatchCenter * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0;
-        float cMRidge = 1.0 - sqrt(cRRaw * cRRaw + 0.018);
-        float cMMask = smoothstep(seaLevel, seaLevel + 0.09, cBaseH);
-        vec3 cLocRel = evalInnerRelief(uPatchCenter, cBaseH, seaLevel, cMRidge, uInnerAtmo, uCloseRelief, isEarth);
-        cElevGPU = max(0.0, (cBaseH - seaLevel) * 0.0072) + cMMask * (cMRidge * cMRidge) * 0.0024 + cLocRel.x;
-      }
-
-      float craterD = 0.0;
-      float craterR = 0.0;
-      if (uImpCount > 0 && uBodyId >= 1 && uBodyId <= 5) {
-        for (int i = 0; i < ${MAX_IMPACTS}; i++) {
-          if (i >= uImpCount) break;
-          vec3 impDir = uImpPos[i].xyz;
-          float cRad = uImpPos[i].w;
-          float cDepth = uImpData[i].x;
-          float age = uImpData[i].y;
-          if (cRad <= 1e-7 || cDepth <= 1e-7) continue;
-          float cosA = dot(dir, impDir);
-          float ang = 2.0 * asin(clamp(length(dir - impDir) * 0.5, 0.0, 1.0));
-          float tExc = clamp(0.65 + cRad * 1.95, 0.65, 1.85);
-          float uE = clamp(age / tExc, 0.0, 1.0);
-          float curRad = cRad * (0.14 + 0.86 * (1.0 - pow(1.0 - uE, 2.6)));
-          float ringT = max(0.0, age - tExc * 0.60);
-          float ring = age > tExc * 0.60 ? sin(ringT * 8.5) * exp(-ringT * 1.6) * 0.14 : 0.0;
-          float curDepth = cDepth * max(0.0, (1.0 - pow(1.0 - uE, 2.4)) + sin(uE * 3.14159) * 0.24 + ring);
-          float rimAnim = smoothstep(0.04, 0.72, uE) * (1.0 + 0.32 * sin(uE * 3.14159) + ring * 0.6);
-          float stretch = max(1.0, uImpAxis[i].w);
-          if (ang < curRad * stretch * 1.48) {
-            float effAng = ang;
-            if (stretch > 1.04 && ang > 0.0001) {
-              vec3 tV = dir - impDir * cosA;
-              float tLen = length(tV);
-              if (tLen > 0.0001) {
-                vec3 tUnit = tV / tLen;
-                float along = dot(tUnit, uImpAxis[i].xyz);
-                float perp = sqrt(max(0.0, 1.0 - along * along));
-                effAng = ang * sqrt((along * along) / (stretch * stretch) + perp * perp * (stretch * 0.72));
-              }
-            }
-            if (effAng < curRad) {
-              float t = effAng / curRad;
-              float bowl = (1.0 - t * t) * (1.0 - t * t) * curDepth;
-              float peakProg = smoothstep(0.55, 1.35, age / tExc);
-              float peakShape = 1.0 - smoothstep(0.0, 0.36, t);
-              float peakLift = peakProg * peakShape * peakShape * cDepth * 0.32 * smoothstep(0.05, 0.14, cRad);
-              craterD += max(0.0, bowl - peakLift);
-            } else if (effAng < curRad * 1.48) {
-              float t = (effAng - curRad) / (curRad * 0.48);
-              craterR = max(craterR, sin((1.0 - t) * 3.14159) * cDepth * 0.28 * rimAnim);
-            }
-          }
-        }
-      }
-      craterD = min(0.72, craterD);
-      // Cull props obliterated inside an active crater bowl
-      if (craterD > 0.08 && aInstCol.w < 0.5 || craterD > 0.24) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        return;
-      }
-
-      float netH = max(-0.76, elev + craterR - craterD);
-      float anchorRefH = cElevGPU + uAnchorCraterNet;
-      vec3 baseRel = uAnchorRel + dirMinusCenter * (1.0 + netH) + uPatchCenter * (netH - anchorRefH);
-
-      float dist = length(baseRel);
-      // Smooth wide alpha dissolve strictly inside the emitted grid -> ZERO tree pop-in ever!
-      float alphaFade = 1.0 - smoothstep(uFadeDist * 0.34, uFadeDist * 0.96, dist);
-      if (alphaFade < 0.015) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        return;
-      }
-
-      vec3 up = dir;
-      vec3 ref = abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-      vec3 t1Base = normalize(cross(ref, up));
-      vec3 t2Base = cross(up, t1Base);
-
-      // Per-instance random yaw rotation & subtle organic aspect variation (zero extra VBO bytes!)
-      float pHash = hash3(floor(dir * 24000.0) * 0.13 + vec3(1.7, 3.1, 5.3));
-      float yawA = pHash * 6.2831853;
-      float cy = cos(yawA), sy = sin(yawA);
-      vec3 t1 = t1Base * cy + t2Base * sy;
-      vec3 t2 = -t1Base * sy + t2Base * cy;
-      float hStretch = aInstCol.w < 0.5 ? (0.84 + fract(pHash * 7.3) * 0.42) : (0.78 + fract(pHash * 5.7) * 0.46);
-
-      // Keep natural full silhouette while fading in smoothly via Bayer dissolve (gentle 0.80 -> 1.0 settle)
-      float sGrow = aInstPos.w * (0.80 + 0.20 * smoothstep(0.0, 0.50, alphaFade));
-      float chordSink = sGrow * 0.12 + min(0.000018, dist * dist * 0.09);
-      vec3 worldOff = t1 * (aPos.x * sGrow) + up * (aPos.y * sGrow * hStretch - chordSink) + t2 * (aPos.z * sGrow);
-      vec3 relPos = baseRel + worldOff;
-
-      float elevNorm = clamp((baseH - seaLevel) / 0.20 + clamp(locRel.x * 1450.0, 0.0, 0.55) * 0.42, 0.0, 1.0);
-      // Gate alpine boulder/tree snow strictly to wet Earth (ZERO snow on 737 K Venus, 440 K Mercury, or Moon!)
-      vSnow = (uBodyId == 3 && uOceanHealth > 0.25)
-        ? clamp(smoothstep(0.56, 0.80, elevNorm) + smoothstep(0.72, 0.86, abs(dir.y)), 0.0, 1.0)
-        : 0.0;
-
-      vNorm = normalize(t1 * aNorm.x + up * aNorm.y + t2 * aNorm.z);
-      vRelPos = relPos;
-      vCol = aInstCol;
-      vLocal = aPos;
-      vUp = up;
-      vAlpha = alphaFade;
-      gl_Position = applyLogDepth(uVPRel * vec4(relPos, 1.0), uLogC, uLogF);
-    }
-  `;
-
-  const PROP_FS = `#version 300 es
-    precision highp float;
-    precision highp int;
-    in vec3 vNorm;
-    in vec3 vRelPos;
-    in vec4 vCol;
-    in vec3 vLocal;
-    in vec3 vUp;
-    in float vSnow;
-    in float vAlpha;
-
-    uniform vec3 uSunDir;
-    uniform float uTrueAltKm;
-    uniform float uAtmoHealth;
-    uniform float uCloudFog;
-    uniform float uThermal;
-    uniform float uExposure;
-    uniform float uTime;
-    uniform vec3 uAtmoDay;
-    uniform int uBodyId;
-
-    out vec4 fragColor;
-
-    ${NOISE_GLSL}
-
-    // Fast 4x4 Ordered Bayer Dither for silky-smooth zero-pop, depth-accurate tree fade-in!
-    float bayer4(vec2 p) {
-      vec2 q = mod(floor(p), 4.0);
-      int x = int(q.x), y = int(q.y);
-      int idx = y * 4 + x;
-      const float m[16] = float[16](
-        0.0625, 0.5625, 0.1875, 0.6875,
-        0.8125, 0.3125, 0.9375, 0.4375,
-        0.2500, 0.7500, 0.1250, 0.6250,
-        1.0000, 0.5000, 0.8750, 0.3750
-      );
-      return m[idx];
-    }
-
-    void main() {
-      if (vAlpha < 0.99 && vAlpha < bayer4(gl_FragCoord.xy)) discard;
-      if (uThermal > 0.5) {
-        fragColor = vec4(thermalFLIR(vCol.w > 1.5 ? 305.0 : 288.0), 1.0);
-        return;
-      }
-      vec3 N = normalize(vNorm);
-      vec3 L = normalize(uSunDir);
-      vec3 V = normalize(-vRelPos);
-      vec3 upDir = normalize(vUp);
-      float ndlRaw = dot(upDir, L);
-      float day = smoothstep(-0.16, 0.22, ndlRaw);
-      float diff = max(0.0, dot(N, L));
-
-      vec3 col = vCol.rgb;
-      vec3 em = vec3(0.0);
-      float treeBacklit = 0.0;
-      // Ground-contact AO: anchors every tree, rock & tower visually onto the soil (eliminates floating illusion!)
-      float contactAO = mix(0.42, 1.0, smoothstep(-0.08, 0.34, vLocal.y));
-      if (vCol.w < 0.5) {
-        if (vLocal.y < 0.045) {
-          // Grounded dark root-shadow skirt hugging terrain around trunk base
-          col = vec3(0.05, 0.09, 0.05);
-          contactAO = 0.48;
-        } else {
-          float isTrunk = 1.0 - smoothstep(0.16, 0.22, vLocal.y);
-          // 2002-era pine needle bough shading: darker inner tier crevices, sunlit warm-green outer tips + alpine frost!
-          float needleTex = 0.80 + 0.36 * noise3(vLocal * 18.0 + vUp * 11.0);
-          float tierAO = 0.74 + 0.34 * smoothstep(0.20, 0.96, vLocal.y);
-          vec3 foliage = col * needleTex * tierAO;
-          float snowTip = (uBodyId == 3 ? vSnow : 0.0) * smoothstep(0.42, 0.86, vLocal.y) * smoothstep(0.15, 0.65, dot(N, upDir));
-          foliage = mix(foliage, vec3(0.86, 0.91, 0.96), snowTip * 0.85);
-          col = mix(foliage, vec3(0.19, 0.13, 0.08) * needleTex, isTrunk);
-          treeBacklit = (1.0 - isTrunk) * (1.0 - snowTip * 0.8);
-        }
-      } else if (vCol.w < 1.5) {
-        // Craggy 2002-era boulder micro-grain & Earth-only alpine snow dusting on flat upper facets
-        float rGrain = 0.76 + 0.44 * noise3(vLocal * 14.0 + vUp * 7.0);
-        col *= rGrain;
-        if (uBodyId == 3 && vSnow > 0.01) {
-          float rSnow = vSnow * smoothstep(0.35, 0.78, dot(N, upDir));
-          col = mix(col, vec3(0.84, 0.89, 0.95), rSnow * 0.72);
-        }
-      } else if (vCol.w > 1.5) {
-        float isWall = step(abs(vLocal.y - 1.0), 0.98) * (1.0 - step(0.97, vLocal.y));
-        float winRow = step(0.42, fract(vLocal.y * 14.0));
-        float winCol = step(0.32, fract((vLocal.x + vLocal.z) * 6.0));
-        float win = isWall * winRow * winCol;
-        col = mix(col, col * 0.58 + vec3(0.10, 0.16, 0.24), win * 0.65);
-        float nightM = 1.0 - smoothstep(-0.14, 0.10, ndlRaw);
-        em = vec3(1.15, 0.85, 0.42) * win * nightM * 0.95;
-      }
-
-      float terminator = exp(-pow((ndlRaw - 0.02) / 0.14, 2.0));
-      vec3 sunTint = mix(vec3(1.06, 1.02, 0.98), vec3(1.28, 0.58, 0.24), terminator * 0.65);
-      vec3 ambient = col * mix(vec3(0.04, 0.06, 0.10), vec3(0.22, 0.30, 0.42), day);
-      vec3 lit = (ambient + col * diff * sunTint * 1.15) * contactAO + em;
-      if (treeBacklit > 0.01) {
-        // Subtle forward-scatter warm sun translucency through pine needle silhouettes
-        float sss = pow(max(0.0, dot(-V, L)), 3.2) * treeBacklit * day;
-        lit += vec3(0.20, 0.34, 0.11) * sunTint * sss * contactAO;
-      }
-
-      // Exact same strong physical Atmospheric Perspective as SURVEY_FS -> trees & rocks fade organically into misty depth!
-      float camDist = length(vRelPos);
-      float hazeDens = exp(-max(0.0, uTrueAltKm) / 7.8) * uAtmoHealth;
-      float lowMist  = exp(-max(0.0, uTrueAltKm) / 2.8) * uAtmoHealth;
-      float grazingAir = 1.0 + 2.35 * pow(1.0 - clamp(dot(upDir, V), 0.0, 1.0), 1.85);
-      float hazeStartDist = max(0.0, camDist - 0.00005);
-      float optDepth = hazeStartDist * ((165.0 * hazeDens + 65.0 * lowMist) * grazingAir + 0.55 * uAtmoHealth);
-      float hazeDist = 1.0 - exp(-optDepth);
-      float sunFwd = pow(max(0.0, dot(-V, L)), 4.5);
-      vec3 atmoTint = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.22);
-      float luma = dot(lit, vec3(0.299, 0.587, 0.114));
-      lit = mix(lit, vec3(luma * 0.78 + 0.14) * mix(vec3(0.88), atmoTint * 1.15, 0.65), clamp(hazeDist * 0.68 * hazeDens, 0.0, 0.68));
-      vec3 dayHorizon = mix(mix(uAtmoDay * 0.88, vec3(0.82, 0.88, 0.94), 0.18), mix(atmoTint, vec3(0.94, 0.95, 0.97), 0.34), clamp(grazingAir * 0.34, 0.0, 1.0));
-      vec3 horizonCol = mix(vec3(0.014, 0.030, 0.072), mix(dayHorizon, vec3(1.04, 0.58, 0.28), terminator * 0.74), day);
-      horizonCol += vec3(0.60, 0.48, 0.34) * sunFwd * day * (0.28 + 0.30 * hazeDens);
-      lit = mix(lit, horizonCol, clamp(hazeDist * 0.98 * uAtmoHealth, 0.0, 0.98));
-      if (uCloudFog > 0.005) {
-        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), terminator * 0.55), day);
-        lit = mix(lit, mistCol, clamp(uCloudFog * 0.92, 0.0, 0.92));
-      }
-      fragColor = vec4(filmicTonemap(lit, uExposure), 1.0);
-    }
-  `;
-
-  // 7B. 100,000-INSTANCE GPU-PROCEDURAL WORLD-LOCKED MULTI-BIOME SUPER-POPULATION (gl_InstanceID, ZERO JS Loops, ZERO VBO Uploads!)
+  // 7. 100,000-INSTANCE GPU-PROCEDURAL WORLD-LOCKED MULTI-BIOME SUPER-POPULATION (gl_InstanceID, ZERO JS Loops, ZERO VBO Uploads!)
   // Single authoritative grid from 1 ft to 15 km: Pines(0), Broadleaf(1), Saguaro/Scrub(2), Boulders/Crags(3), Ice Seracs(4), Skyline Towers(5)!
   const FOREST_VS = `#version 300 es
     precision highp float;
@@ -7485,104 +7175,6 @@
     return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
-  // ---- Compact 3D Instanced Growing Surface Prop Meshes (Trees, Craggy Boulders, City Skyscrapers) ----
-  function buildTreeMesh() {
-    const verts = [], indices = [];
-    let vc = 0;
-    const pushTri = (p0, p1, p2) => {
-      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
-      const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      nx /= nl; ny /= nl; nz /= nl;
-      const b = vc;
-      verts.push(p0[0], p0[1], p0[2], nx, ny, nz, p1[0], p1[1], p1[2], nx, ny, nz, p2[0], p2[1], p2[2], nx, ny, nz);
-      vc += 3;
-      indices.push(b, b + 1, b + 2);
-    };
-    const addFrustum = (segs, rBot, yBot, rTop, yTop, phase = 0, wobble = 0) => {
-      for (let i = 0; i < segs; i++) {
-        const a0 = phase + (i / segs) * Math.PI * 2, a1 = phase + ((i + 1) / segs) * Math.PI * 2;
-        const w0 = 1.0 + wobble * Math.sin(i * 2.7 + phase * 3.0);
-        const w1 = 1.0 + wobble * Math.sin(((i + 1) % segs) * 2.7 + phase * 3.0);
-        const p00 = [Math.cos(a0) * rBot * w0, yBot, Math.sin(a0) * rBot * w0];
-        const p10 = [Math.cos(a1) * rBot * w1, yBot, Math.sin(a1) * rBot * w1];
-        const p11 = [Math.cos(a1) * rTop, yTop, Math.sin(a1) * rTop];
-        const p01 = [Math.cos(a0) * rTop, yTop, Math.sin(a0) * rTop];
-        if (rTop > 0.001) {
-          pushTri(p00, p01, p11);
-          pushTri(p00, p11, p10);
-        } else {
-          pushTri(p00, [0, yTop, 0], p10);
-        }
-      }
-    };
-    // 2002-Era Staggered 3-Tier Organic Spruce/Pine (~54 tris, rotated irregular boughs + deep root & contact skirt!)
-    addFrustum(6, 0.36, -0.06, 0.06, 0.032, 0.0, 0.0);
-    addFrustum(4, 0.078, -0.45, 0.048, 0.28, 0.2, 0.0);
-    addFrustum(6, 0.39, 0.18, 0.13, 0.50, 0.0, 0.16);
-    addFrustum(6, 0.31, 0.41, 0.09, 0.74, 0.52, 0.15);
-    addFrustum(5, 0.21, 0.65, 0.00, 1.04, 1.05, 0.12);
-    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
-  }
-
-  function buildRockMesh() {
-    const verts = [], indices = [];
-    let vc = 0;
-    const pushTri = (p0, p1, p2) => {
-      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
-      const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      nx /= nl; ny /= nl; nz /= nl;
-      const b = vc;
-      verts.push(p0[0], p0[1], p0[2], nx, ny, nz, p1[0], p1[1], p1[2], nx, ny, nz, p2[0], p2[1], p2[2], nx, ny, nz);
-      vc += 3;
-      indices.push(b, b + 1, b + 2);
-    };
-    // Crisp low-poly 5-sided boulder embedded deeply (-0.34) into ground so rocks never float on hillsides!
-    const segs = 5;
-    const basePts = [], midPts = [];
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      const rB = 0.56 + 0.14 * Math.sin(i * 2.3 + 0.5);
-      const rM = 0.38 + 0.12 * Math.cos(i * 1.9 + 1.1);
-      const yM = 0.28 + 0.12 * Math.sin(i * 2.7);
-      basePts.push([Math.cos(a) * rB, -0.34, Math.sin(a) * rB]);
-      midPts.push([Math.cos(a + 0.20) * rM, yM, Math.sin(a + 0.20) * rM]);
-    }
-    const apex = [0.05, 0.58, -0.04];
-    for (let i = 0; i < segs; i++) {
-      const j = (i + 1) % segs;
-      pushTri(basePts[i], midPts[i], midPts[j]);
-      pushTri(basePts[i], midPts[j], basePts[j]);
-      pushTri(midPts[i], apex, midPts[j]);
-    }
-    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
-  }
-
-  function buildBuildingMesh() {
-    const verts = [], indices = [];
-    let vc = 0;
-    const addBox = (w, y0, y1, d) => {
-      const faces = [
-        [[ 0, 0, 1], [[-w, y0, d],[ w, y0, d],[ w, y1, d],[-w, y1, d]]],
-        [[ 0, 0,-1], [[ w, y0,-d],[-w, y0,-d],[-w, y1,-d],[ w, y1,-d]]],
-        [[ 1, 0, 0], [[ w, y0, d],[ w, y0,-d],[ w, y1,-d],[ w, y1, d]]],
-        [[-1, 0, 0], [[-w, y0,-d],[-w, y0, d],[-w, y1, d],[-w, y1,-d]]],
-        [[ 0, 1, 0], [[-w, y1, d],[ w, y1, d],[ w, y1,-d],[-w, y1,-d]]]
-      ];
-      for (const [n, pts] of faces) {
-        const b = vc;
-        for (const p of pts) { verts.push(p[0], p[1], p[2], n[0], n[1], n[2]); vc++; }
-        indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
-      }
-    };
-    addBox(0.24, -0.06, 1.00, 0.24);
-    addBox(0.14,  1.00, 1.08, 0.14);
-    return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
-  }
-
   // ---- Tiny 2-Quad Cross-Card Mesh for 100,000-Instance GPU-Procedural Forest & Boulder Field (8 verts, 4 tris!) ----
   function buildForestCardMesh() {
     // Interleaved: aPos (3 floats) + aUV (2 floats) = 5 floats / vertex
@@ -7858,20 +7450,7 @@
     return z > 0 ? { face: 4, u: x / az, v: y / az } : { face: 5, u: -x / az, v: y / az };
   }
 
-  function cubeSphereToDir(face, u, v) {
-    let x, y, z;
-    if (face === 0)      { x =  1; y =  v; z = -u; }
-    else if (face === 1) { x = -1; y =  v; z =  u; }
-    else if (face === 2) { x =  u; y =  1; z = -v; }
-    else if (face === 3) { x =  u; y = -1; z =  v; }
-    else if (face === 4) { x =  u; y =  v; z =  1; }
-    else                 { x = -u; y =  v; z = -1; }
-    const l = Math.hypot(x, y, z) || 1;
-    return [x / l, y / l, z / l];
-  }
-
   const MAX_PARTICLES = IS_MOBILE ? 2400 : 5500;
-  const MAX_PROPS_PER_TYPE = 512;
   const MIN_SURVEY_AGL = 4.78e-8; // ~1.00 ft above terrain / ocean / crater floor!
   const GEAR_EYE_AGL = 1.65e-7;   // ~3.4 ft parked cockpit eye height on landing gear
   const NUM_STARS = 1800;
@@ -8056,9 +7635,6 @@
       this._deckAncRel = new Float32Array(3);
       this._camNad32  = new Float32Array(3);
       this._lookTgt   = [0, 0, 0];
-      // Deterministic cube-sphere dual-ring 3D growing surface props cache (Trees, Boulders, City Skyscrapers)
-      this._propGridKey = '';
-      this._propMaxStep = 0.00005;
       // 100,000-Instance GPU-Procedural Forest & Boulder Field budget (316^2 = 99,856 desktop / 180^2 = 32,400 mobile)
       this.forestGridN = IS_MOBILE ? 180 : 316;
       this._forestOriginP0 = new Float32Array(3);
@@ -8081,7 +7657,6 @@
       this._biomeCacheBody = '';
       this._vigGrad        = null;
       this._vigKey         = '';
-      this.propPools       = null; // Retired in favor of single world-locked GPU FOREST_VS/FOREST_FS super-population field
 
       // Impacts, projectiles & free-flying disintegrated 3D slabs
       this.impacts = [];
@@ -8211,7 +7786,6 @@
       this.progBody     = createProgram(gl, BODY_VS, BODY_FS);
       this.progParticle  = createProgram(gl, PARTICLE_VS, PARTICLE_FS);
       this.progSurvey    = createProgram(gl, SURVEY_VS, SURVEY_FS);
-      this.progProp      = null; // Retired in favor of single-draw GPU FOREST_VS/FOREST_FS super-population field
       this.progForest    = createProgram(gl, FOREST_VS, FOREST_FS);
       this.progSky       = createProgram(gl, SKY_VS, SKY_FS);
       this.progCloudDeck = createProgram(gl, CLOUD_DECK_VS, CLOUD_DECK_FS);
@@ -8231,7 +7805,6 @@
       this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uViscous', 'uTime', 'uExposure', 'uStarVis']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoDay', 'uExposure', 'uBodyId']);
       this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uBodyId', 'uAtmoDay', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
-      this.uProp   = null;
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
       this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
@@ -8285,9 +7858,6 @@
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, dGeo.indices, gl.STATIC_DRAW);
       this.deckIdxCount = dGeo.indices.length;
       gl.bindVertexArray(null);
-
-      // Legacy CPU prop VAOs retired in favor of single-draw GPU FOREST_VS/FOREST_FS super-population field
-      this.propVaos = null;
 
       // Tiny 2-Quad Cross-Card VAO for 100,000-Instance GPU-Procedural Forest & Boulder Field (1 draw call!)
       const fGeo = buildForestCardMesh();
@@ -8801,192 +8371,7 @@
       this.shipBlastFlash = 0; // blinding white-gold thermal flash on nearby ground strike
       this.shipBlastDust = 0;  // engulfing pyroclastic whiteout cloud (stays until settled or flown out of!)
       this.shipThrottlePulse = 0;
-      this._propGridKey = '';
       this.sound.resetFlightState(this.shipSpeedMph);
-    }
-
-    // ---- Camera-Invariant Cube-Sphere Dual-Ring 3D Growing Props (Zero Sliding, Zero Tier Pops, Zero Dead Bands!) ----
-    updateSurveyProps(nad, shipAgl) {
-      if (!this.propPools) return;
-      const bId = this.body ? this.body.id : 3;
-      const lod = Math.max(0, Math.min(3.99, Math.log2(Math.max(1e-7, shipAgl) / 0.000018)));
-      const L0 = Math.floor(lod);
-      const L1 = Math.min(4, L0 + 1);
-      const step0 = 0.0000075 * Math.pow(2, L0);
-      const step1 = 0.0000075 * Math.pow(2, L1);
-      this._propMaxStep = step1;
-
-      const cs = dirToCubeSphere(nad[0], nad[1], nad[2]);
-      const iu0 = Math.round(cs.u / step0), iv0 = Math.round(cs.v / step0);
-      const iu1 = Math.round(cs.u / step1), iv1 = Math.round(cs.v / step1);
-      const gridKey = `${bId}:${cs.face}:${L0}:${iu0}:${iv0}:${iu1}:${iv1}:${this.impacts.length}:${Math.round(this.oceanLiquid)}`;
-      if (this._propGridKey === gridKey) return;
-      this._propGridKey = gridKey;
-
-      const tPool = this.propPools.tree;
-      const rPool = this.propPools.rock;
-      const bPool = this.propPools.bldg;
-      tPool.count = 0; rPool.count = 0; bPool.count = 0;
-
-      const pushProp = (pool, dx, dy, dz, rad, sc, r, g, b) => {
-        const idx = pool.count;
-        if (idx >= MAX_PROPS_PER_TYPE) return;
-        pool.wx[idx] = dx * rad;
-        pool.wy[idx] = dy * rad;
-        pool.wz[idx] = dz * rad;
-        pool.ux[idx] = dx;
-        pool.uy[idx] = dy;
-        pool.uz[idx] = dz;
-        pool.sc[idx] = sc;
-        pool.r[idx]  = r;
-        pool.g[idx]  = g;
-        pool.b[idx]  = b;
-        pool.count = idx + 1;
-      };
-
-      const isEarth = bId === 3;
-      const emitRing = (L, step, iuC, ivC, halfG, skipInner) => {
-        // True physical scales up close; gentle visibility floor only on very coarse high-altitude ring
-        const macroFloor = L >= 2 ? Math.pow(1.45, L - 1) : 1.0;
-        const face = cs.face;
-        for (let dv = -halfG; dv <= halfG; dv++) {
-          const iv = ivC + dv;
-          for (let du = -halfG; du <= halfG; du++) {
-            if (skipInner && Math.abs(du) <= 3 && Math.abs(dv) <= 3) continue;
-            const iu = iuC + du;
-            // World-locked hash independent of LOD tier!
-            const wxKey = (iu * Math.pow(2, L)) | 0;
-            const wyKey = (iv * Math.pow(2, L)) | 0;
-            const h1 = hash3(wxKey * 0.73 + face * 31.7, wyKey * 1.19, 4.3);
-            const h2 = hash3(wxKey * 1.91, wyKey * 0.67 + face * 17.3, 11.7);
-            const h3 = hash3(wxKey * 0.53 + face * 13.1, wyKey * 1.63, 21.9);
-            if (h1 > (isEarth ? 0.70 : 0.44)) continue;
-
-            const u = (iu + (h2 - 0.5) * 0.84) * step;
-            const v = (iv + (h3 - 0.5) * 0.84) * step;
-            if (Math.abs(u) > 1.0 || Math.abs(v) > 1.0) continue;
-            const d = cubeSphereToDir(face, u, v);
-            const dx = d[0], dy = d[1], dz = d[2];
-
-            const surf = this.getTerrainAndCraterAt(dx, dy, dz);
-            if (surf.craterD > 0.24) continue;
-            if (!isEarth) {
-              // Fast non-Earth rocky body path (Moon/Mercury/Venus/Mars): zero Earth city/tree noise & zero bald holes!
-              const sc = (0.00000038 + h3 * h3 * 0.00000165) * macroFloor;
-              const base = 0.28 + h2 * 0.26;
-              if (bId === 5)      pushProp(rPool, dx, dy, dz, surf.radius, sc, base * 1.24, base * 0.74, base * 0.54);
-              else if (bId === 2) pushProp(rPool, dx, dy, dz, surf.radius, sc, base * 1.16, base * 0.84, base * 0.48);
-              else if (bId === 4) pushProp(rPool, dx, dy, dz, surf.radius, sc, base * 1.02, base * 1.03, base * 1.06);
-              else                pushProp(rPool, dx, dy, dz, surf.radius, sc, base * 0.96, base * 0.92, base * 0.88);
-              continue;
-            }
-            if (surf.baseH <= surf.seaLevel + 0.006) continue;
-            // Keep river channels strictly clear of trees & buildings (even if shipInnerAtmo is still ramping up!)
-            let inRiver = (surf.riverMask !== undefined && surf.riverMask < 0.96);
-            if (!inRiver && Math.abs(dy) < 0.82) {
-              const wX = noise3CPU(dx * 95.0 + 1.1, dy * 95.0 + 2.7, dz * 95.0 - 1.4) - 0.5;
-              const wZ = noise3CPU(dx * 95.0 - 2.4, dy * 95.0 + 1.3, dz * 95.0 + 3.8) - 0.5;
-              const rN = fbm3CPU(dx * 145.0 + wX * 1.65, dy * 145.0 + wZ * 1.65, dz * 145.0 - wX * 1.35);
-              if (Math.abs(rN - 0.50) < 0.024) inRiver = true;
-            }
-
-            const pixElev = Math.max(0, surf.baseH - surf.seaLevel);
-            const elevN = Math.min(1, pixElev / 0.20);
-            const latAbs = Math.abs(dy);
-            const nMacro = fbm3CPU(dx * 9.5 - 1.4, dy * 9.5 + 2.1, dz * 9.5 + 0.7);
-            const arid = (1.0 - Math.min(1, Math.max(0, (latAbs - 0.08) / 0.38))) * Math.min(1, Math.max(0, (nMacro - 0.40) / 0.28));
-            const rockyWaste = Math.min(1, Math.max(0, (nMacro - 0.48) / 0.24)) * Math.min(1, Math.max(0, (elevN - 0.12) / 0.33));
-            const cityVal = fbm3CPU(dx * 26.0 + 3.1, dy * 26.0 + 3.1, dz * 26.0 + 3.1);
-
-            if (!inRiver && cityVal > 0.57 && elevN > 0.012 && elevN < 0.34 && latAbs < 0.70 && this.breakage < 0.45 && surf.craterD < 0.01) {
-              const sc = (0.0000035 + h3 * h3 * 0.0000145) * macroFloor;
-              const shade = 0.34 + h2 * 0.28;
-              pushProp(bPool, dx, dy, dz, surf.radius, sc, shade * 0.96, shade * 0.99, shade * 1.08);
-            } else if (surf.craterD > 0.01 || surf.craterR > 0.002 || elevN > 0.46 || rockyWaste > 0.28 || arid > 0.42 || h1 > 0.58) {
-              const sc = (0.00000034 + h3 * h3 * 0.00000145) * macroFloor * (elevN > 0.45 ? 1.5 : 1.0);
-              const warm = arid > 0.32 ? 1.22 : 0.92;
-              const base = 0.26 + h2 * 0.24;
-              pushProp(rPool, dx, dy, dz, surf.radius, sc, base * warm, base * (0.86 + (warm - 1) * 0.35), base * 0.76);
-            } else if (!inRiver && latAbs < 0.78 && elevN > 0.008) {
-              // Rich natural 2002 spruce/pine & olive-green forest canopy palette
-              const sc = (0.0000013 + h3 * 0.0000023) * macroFloor;
-              const gVar = 0.18 + h2 * 0.18;
-              pushProp(tPool, dx, dy, dz, surf.radius, sc, gVar * 0.56, gVar * 0.98, gVar * 0.42);
-            }
-          }
-        }
-      };
-
-      emitRing(L0, step0, iu0, iv0, 7, false);
-      if (L1 !== L0) emitRing(L1, step1, iu1, iv1, 7, true);
-    }
-
-    renderSurveyProps(nad, shipAgl, totalSpan, logC, logF, trueAltKm, cloudFog, anchorRel, anchorCraterNet, pCenter) {
-      if (!this.progProp || !this.propVaos || !this.propPools) return;
-      // Only solid rocky bodies get surface boulders; only Earth gets pine trees & cities!
-      const bId = this.body ? this.body.id : 3;
-      if (bId === 0 || bId >= 6) return;
-      this.updateSurveyProps(nad, shipAgl);
-      const gl = this.gl;
-      const pcx = pCenter[0], pcy = pCenter[1], pcz = pCenter[2];
-      // Strictly inside the emitted +-7 grid edge -> EVERY tree enters at alpha=0 and dissolves in smoothly (ZERO pop-in!)
-      const fadeDist = Math.min(totalSpan * 0.44, this._propMaxStep * 6.0);
-
-      gl.useProgram(this.progProp);
-      gl.uniformMatrix4fv(this.uProp.uVPRel, false, this.vpRelMat);
-      gl.uniform1f(this.uProp.uLogC, logC);
-      gl.uniform1f(this.uProp.uLogF, logF);
-      gl.uniform1f(this.uProp.uFadeDist, fadeDist);
-      gl.uniform3fv(this.uProp.uAnchorRel, anchorRel);
-      gl.uniform1f(this.uProp.uAnchorCraterNet, anchorCraterNet);
-      gl.uniform3fv(this.uProp.uPatchCenter, this._pCenter32);
-      gl.uniform1f(this.uProp.uOceanHealth, this.oceanLiquid / 100.0);
-      gl.uniform1i(this.uProp.uBodyId, bId);
-      gl.uniform1f(this.uProp.uInnerAtmo, this.shipInnerAtmo || 0.0);
-      gl.uniform1f(this.uProp.uCloseRelief, this.shipCloseRelief || 0.0);
-      if (this.impacts.length > 0) {
-        gl.uniform4fv(this.uProp.uImpPos, this.impPosBuf);
-        gl.uniform4fv(this.uProp.uImpData, this.impDataBuf);
-        gl.uniform4fv(this.uProp.uImpAxis, this.impAxisBuf);
-      }
-      gl.uniform1i(this.uProp.uImpCount, this.impacts.length);
-      gl.uniform3fv(this.uProp.uSunDir, this.sunDir);
-      gl.uniform1f(this.uProp.uTrueAltKm, trueAltKm);
-      gl.uniform1f(this.uProp.uAtmoHealth, this.atmoHealth / 100.0);
-      gl.uniform1f(this.uProp.uCloudFog, cloudFog);
-      gl.uniform1f(this.uProp.uThermal, this.showThermal ? 1.0 : 0.0);
-      gl.uniform1f(this.uProp.uExposure, this.camExposure);
-      gl.uniform3fv(this.uProp.uAtmoDay, (this.body && this.body.atmoDay) || DEFAULT_ATMO_DAY);
-
-      const types = bId === 3 ? ['tree', 'rock', 'bldg'] : ['rock'];
-      for (let t = 0; t < types.length; t++) {
-        const key = types[t];
-        const pool = this.propPools[key];
-        if (pool.count === 0) continue;
-        const buf = pool.gpuBuf;
-        const n = pool.count;
-        for (let i = 0; i < n; i++) {
-          const o = i * 11;
-          // Exact 64-bit spherical offset from pCenter -> GPU computes exact SURVEY_VS height -> ZERO floating ever!
-          buf[o]      = pool.ux[i] - pcx;
-          buf[o + 1]  = pool.uy[i] - pcy;
-          buf[o + 2]  = pool.uz[i] - pcz;
-          buf[o + 3]  = pool.sc[i];
-          buf[o + 4]  = pool.r[i];
-          buf[o + 5]  = pool.g[i];
-          buf[o + 6]  = pool.b[i];
-          buf[o + 7]  = pool.kind;
-          buf[o + 8]  = pool.ux[i];
-          buf[o + 9]  = pool.uy[i];
-          buf[o + 10] = pool.uz[i];
-        }
-        const pVao = this.propVaos[key];
-        gl.bindVertexArray(pVao.vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, pVao.instVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf.subarray(0, n * 11));
-        gl.drawElementsInstanced(gl.TRIANGLES, pVao.idxCount, gl.UNSIGNED_SHORT, 0, n);
-      }
-      gl.bindVertexArray(null);
     }
 
     // ---- 100,000-Instance GPU-Procedural Forest & Boulder Field (1 Draw Call, ZERO JS Loop, ZERO Buffer Uploads!) ----
@@ -9441,7 +8826,6 @@
       this._horizonSavedState = null;
       this._navBeaconsKey = '';
       this._frameSil = null;
-      this._propGridKey = '';
 
       const saved = this.bodyStates[key];
       this.projectiles.length = 0;
@@ -15193,7 +14577,6 @@
   const previewEnergy   = document.getElementById('previewEnergy');
   const previewTnt      = document.getElementById('previewTnt');
   const previewMeta     = document.getElementById('previewMeta');
-  const previewComp     = document.getElementById('previewComp');
   const impactToast     = document.getElementById('impactToast');
   const probeTooltip    = document.getElementById('probeTooltip');
   const probeLayerEl    = document.getElementById('probeLayer');
@@ -15238,7 +14621,6 @@
     else if (p.bindPct >= 0.01) parts.push(`${p.bindPct >= 100 ? p.bindPct.toFixed(0) : p.bindPct.toFixed(2)}% E_bind`);
     else if (p.subEscape) parts.push('Sub-escape');
     previewMeta.textContent = parts.join(' · ');
-    previewComp.textContent = energyComparison(p.tonsTNT, sim.body, p.bindPct);
   }
 
   function setCustomPreset() {
@@ -15424,8 +14806,6 @@
   const spawnZoneLabel    = document.getElementById('spawnZoneLabel');
   const spawnImpactWrap   = document.getElementById('spawnImpactWrap');
   const spawnImpactSelect = document.getElementById('spawnImpactSelect');
-  const surveyExitConfirm = document.getElementById('surveyExitConfirm');
-  let pendingExitMode = null;
 
   function setModePills(activeKey) {
     Object.entries(modeBtns).forEach(([k, b]) => {
@@ -15589,19 +14969,13 @@
     updateHUD();
   }
 
-  function promptExitSurvey(targetMode) {
-    pendingExitMode = targetMode || sim.prevNonSurveyMode || 'globe';
-    const btn = document.getElementById('btnConfirmExitSurvey');
-    if (btn) {
-      const names = { cutaway: 'Cutaway', hemi: 'Slice', horizon: 'Horizon', globe: 'Globe' };
-      btn.textContent = `Exit to ${names[pendingExitMode] || 'Globe'}`;
-    }
-    surveyExitConfirm?.classList.remove('hidden');
-  }
-
-  function hideExitConfirm() {
-    pendingExitMode = null;
-    surveyExitConfirm?.classList.add('hidden');
+  function exitSurveyToMode(targetMode) {
+    const dest = targetMode || sim.prevNonSurveyMode || 'globe';
+    sim.cancelSurveyStrike(true);
+    setModePills(dest);
+    sim.setMode(dest);
+    updateZoomLabel();
+    updateHUD();
   }
 
   Object.entries(modeBtns).forEach(([key, btn]) => {
@@ -15617,7 +14991,7 @@
         return;
       }
       if (sim.mode === 'survey') {
-        promptExitSurvey(key);
+        exitSurveyToMode(key);
         return;
       }
       setModePills(key);
@@ -15640,28 +15014,10 @@
   document.getElementById('btnConfirmSpawn')?.addEventListener('click', confirmLaunchSurvey);
   document.getElementById('btnCancelSpawn')?.addEventListener('click', () => cancelSurveyPickMode());
 
-  // Exit Survey Confirmation Buttons
+  // Exit Survey Button (Returns straight to Overview cleanly)
   document.getElementById('btnExitSurvey')?.addEventListener('click', () => {
-    const dest = sim.prevNonSurveyMode || 'globe';
-    if (sim.surveyStrikeState === 'countdown') {
-      promptExitSurvey(dest);
-      return;
-    }
-    hideExitConfirm();
-    setModePills(dest);
-    sim.setMode(dest);
-    updateZoomLabel();
-    updateHUD();
+    exitSurveyToMode(sim.prevNonSurveyMode || 'globe');
   });
-  document.getElementById('btnConfirmExitSurvey')?.addEventListener('click', () => {
-    const dest = pendingExitMode || 'globe';
-    hideExitConfirm();
-    setModePills(dest);
-    sim.setMode(dest);
-    updateZoomLabel();
-    updateHUD();
-  });
-  document.getElementById('btnStaySurvey')?.addEventListener('click', hideExitConfirm);
 
   // Survey Flight Speed Pill Controls (Stop/Start, Speed#, - / +, Flatten Horizon, Strike, Exit)
   const surveyDockEl      = document.getElementById('surveyDock');
@@ -15819,14 +15175,6 @@
     sim.needsRender = true;
   }
 
-  function setWarpLock(on) {
-    setSpaceNavMode(on ? 'warp' : (sim.showPlanetTags ? 'tags' : 'off'));
-  }
-
-  function setPlanetTags(on) {
-    setSpaceNavMode(on ? (sim.warpLockEnabled ? 'warp' : 'tags') : 'off');
-  }
-
   function setActiveControlTab(tabKey) {
     controlsTabs?.querySelectorAll('.ctrl-tab').forEach(btn => {
       const act = btn.dataset.ctrlTab === tabKey;
@@ -15918,7 +15266,11 @@
     if (pauseMenuOpen) return;
     pauseMenuOpen = true;
     wasPausedBeforeMenu = sim.paused;
+    const prePauseLabel = wasPausedBeforeMenu
+      ? 'Paused · 0 fps'
+      : `${sim.isActiveWork() ? 'Active' : 'Eco Idle'} · ${fpsVal} fps`;
     setPaused(true);
+    setTxt(statPerf, 'spf', prePauseLabel);
     if (sim.mode === 'survey') sim.sound.silenceFlight();
     sim.resetTouchControls();
     clearCanvasPointers();
@@ -16042,9 +15394,6 @@
 
   function setSimTimeScale(s) {
     sim.timeScale = s;
-    document.querySelectorAll('.speed-group .speed-btn').forEach(b => {
-      b.classList.toggle('is-active', Math.abs(parseFloat(b.dataset.scale) - s) < 0.01);
-    });
     if (btnSpeedCycle) btnSpeedCycle.textContent = `${s === 1 ? '1' : s}×`;
   }
 
@@ -16061,12 +15410,6 @@
   document.getElementById('btnPlayPause')?.addEventListener('click', () => setPaused(!sim.paused));
   btnStepEl?.addEventListener('click', () => {
     sim.paused = false; sim.step(0.018); sim.render(); setPaused(true);
-  });
-  document.querySelectorAll('.speed-group .speed-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const s = parseFloat(btn.dataset.scale);
-      if (Number.isFinite(s)) setSimTimeScale(s);
-    });
   });
   btnSpeedCycle?.addEventListener('click', () => {
     const idx = SPEED_STEPS.findIndex(v => Math.abs(v - sim.timeScale) < 0.02);
@@ -16095,12 +15438,6 @@
     btnResetCam.textContent = `${pct}%`;
     btnResetCam.classList.toggle('hidden', Math.abs(pct - 100) <= 3);
   }
-  document.getElementById('btnZoomIn')?.addEventListener('click', () => {
-    sim.targetDist = Math.max(1.55, sim.targetDist / 1.2); updateZoomLabel(); sim.needsRender = true;
-  });
-  document.getElementById('btnZoomOut')?.addEventListener('click', () => {
-    sim.targetDist = Math.min(9.5, sim.targetDist * 1.2); updateZoomLabel(); sim.needsRender = true;
-  });
   btnResetCam?.addEventListener('click', () => {
     sim.targetDist = sim.getDefaultCamDist();
     sim.targetYaw = sim.mode === 'hemi' ? Math.PI * 0.5 : 0.72;
@@ -16122,7 +15459,7 @@
       return;
     }
 
-    // Escape key priority: Close Pause -> Cancel Spawn Picker / Armed Strike / Exit Confirm -> Open Pause Menu!
+    // Escape key priority: Close Pause -> Cancel Spawn Picker / Armed Strike -> Open Pause Menu!
     if (e.key === 'Escape') {
       e.preventDefault();
       if (pauseMenuOpen) { closePauseMenu(false); return; }
@@ -16130,10 +15467,6 @@
       if (sim.mode === 'survey') {
         if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown') {
           sim.cancelSurveyStrike();
-          return;
-        }
-        if (surveyExitConfirm && !surveyExitConfirm.classList.contains('hidden')) {
-          hideExitConfirm();
           return;
         }
       }
@@ -16753,8 +16086,10 @@
     setTxt(statBinding, 'sb', bindStr);
     setTxt(statOrbital, 'sor', `${sim.orbitalCount} / ${sim.escapedCount}`);
 
-    const stateStr = sim.paused ? 'Paused' : (sim.isActiveWork() ? 'Active' : 'Eco Idle');
-    setTxt(statPerf, 'spf', sim.paused ? 'Paused · 0 fps' : `${stateStr} · ${fpsVal} fps`);
+    if (!pauseMenuOpen) {
+      const stateStr = sim.paused ? 'Paused' : (sim.isActiveWork() ? 'Active' : 'Eco Idle');
+      setTxt(statPerf, 'spf', sim.paused ? 'Paused · 0 fps' : `${stateStr} · ${fpsVal} fps`);
+    }
 
     setTxt(catBadge, 'cb', t.status);
     const badgeCls = 'status-badge' + (t.level === 'crit' ? ' crit' : t.level === 'warn' ? ' warn' : '');
@@ -16795,8 +16130,7 @@
   let lastAirbrakeStopped = null;
   applyPreset('chicxulub');
   syncBodyUI(sim.body);
-  setWarpLock(sim.warpLockEnabled);
-  setPlanetTags(sim.showPlanetTags);
+  setSpaceNavMode('off');
   syncPausePrefs();
   updateHUD();
 

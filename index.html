@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=24" />
+  <link rel="stylesheet" href="style.css?v=25" />
 </head>
 <body>
   <div id="app">
@@ -186,6 +186,8 @@
             </div>
           </div>
 
+          <div class="divider world-row"></div>
+
           <div class="control-group preset-row">
             <div class="control-row">
               <label for="presetSelect">Scenario</label>
@@ -207,8 +209,6 @@
               </svg>
             </div>
           </div>
-
-          <div class="divider"></div>
 
           <div class="control-group">
             <div class="control-row">
@@ -300,7 +300,6 @@
               <span id="previewEnergy">&mdash;</span>
             </div>
             <div class="es-meta" id="previewMeta">&mdash;</div>
-            <div class="es-sub hidden" id="previewComp">&mdash;</div>
           </div>
 
           <button id="btnLaunch" class="g-btn g-btn-launch">
@@ -342,13 +341,13 @@
               <span class="m-val" id="statOcean">100%</span>
               <div class="m-bar"><div class="m-fill ocean" id="barOcean" style="width:100%"></div></div>
             </div>
-            <div class="metric-card" id="metricAtmoCard">
-              <span class="m-label" id="metricAtmoLabel">Atmosphere</span>
+            <div class="metric-card">
+              <span class="m-label">Atmosphere</span>
               <span class="m-val" id="statAtmo">100%</span>
               <div class="m-bar"><div class="m-fill atmo" id="barAtmo" style="width:100%"></div></div>
             </div>
-            <div class="metric-card" id="metricCoreCard">
-              <span class="m-label" id="metricCoreLabel">Core</span>
+            <div class="metric-card">
+              <span class="m-label">Core</span>
               <span class="m-val" id="statCore">100%</span>
               <div class="m-bar"><div class="m-fill core" id="barCore" style="width:100%"></div></div>
             </div>
@@ -413,16 +412,6 @@
           <span>Fly</span>
         </button>
         <button id="btnCancelSpawn" class="dock-btn" title="Cancel Survey Selection (Esc)">Cancel</button>
-      </div>
-    </div>
-
-    <!-- Inline Exit Survey Confirmation Pill -->
-    <div id="surveyExitConfirm" class="glass-pane survey-exit-confirm hidden" role="dialog" aria-label="Exit Survey Confirmation">
-      <div class="pane-surface"></div>
-      <div class="pane-content exit-confirm-inner">
-        <span>Exit Survey Mode?</span>
-        <button id="btnConfirmExitSurvey" class="dock-btn danger-btn">Exit to Globe</button>
-        <button id="btnStaySurvey" class="dock-btn">Keep Flying</button>
       </div>
     </div>
 
@@ -546,8 +535,6 @@
           </svg>
         </button>
 
-        <span class="dock-divider" aria-hidden="true"></span>
-
         <button id="btnSpeedCycle" class="dock-btn mono-btn speed-cycle-btn" title="Cycle Simulation Speed (0.15× – 2×)" aria-label="Cycle Simulation Speed">1&times;</button>
 
         <span class="dock-divider" aria-hidden="true"></span>
@@ -620,20 +607,8 @@
             </button>
 
             <div class="pause-section">
-              <h3 class="pause-section-title">UI Preferences</h3>
+              <h3 class="pause-section-title">View &amp; Audio</h3>
               <div class="pref-list">
-                <div class="pref-row">
-                  <div class="pref-copy">
-                    <strong>Space Nav</strong>
-                    <span>Planet markers &amp; interplanetary warp lock</span>
-                  </div>
-                  <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
-                    <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
-                    <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
-                    <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
-                  </div>
-                </div>
-
                 <div class="pref-row">
                   <div class="pref-copy">
                     <strong>Thermal FLIR View</strong>
@@ -663,7 +638,12 @@
                     <span class="pref-thumb"></span>
                   </button>
                 </div>
+              </div>
+            </div>
 
+            <div class="pause-section">
+              <h3 class="pause-section-title">Navigation</h3>
+              <div class="pref-list">
                 <div class="pref-row pref-world-row">
                   <div class="pref-copy">
                     <label for="pauseBodySelect"><strong>Target World</strong></label>
@@ -687,6 +667,18 @@
                     </svg>
                   </div>
                 </div>
+
+                <div class="pref-row">
+                  <div class="pref-copy">
+                    <strong>Space Nav</strong>
+                    <span>Survey planet markers &amp; interplanetary warp lock</span>
+                  </div>
+                  <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
+                    <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
+                    <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
+                    <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -701,7 +693,7 @@
               </div>
               <div class="controls-grid">
                 <div class="control-ref-card" data-ctrl-pane="orbital">
-                  <p>Drag to orbit &middot; Scroll / Pinch to zoom &middot; Click surface to strike &middot; <kbd>Shift</kbd>+Drag / 2-Finger drag for Sun &middot; <kbd>Space</kbd> Pause &middot; <kbd>R</kbd> Rebuild</p>
+                  <p>Drag to orbit &middot; Scroll / Pinch to zoom &middot; Click surface to strike &middot; <kbd>Shift</kbd>+Drag / 2-Finger drag for Sun &middot; <kbd>Space</kbd> Pause &middot; <kbd>R</kbd> Rebuild &middot; <kbd>H</kbd> HUD &middot; <kbd>M</kbd> Audio</p>
                 </div>
                 <div class="control-ref-card hidden" data-ctrl-pane="survey">
                   <p><kbd>W</kbd>/<kbd>S</kbd> Throttle &middot; <kbd>Space</kbd> Launch/Boost &middot; <kbd>A</kbd>/<kbd>D</kbd> Nose Yaw &middot; <kbd>Arrows</kbd> Pitch &amp; Roll &middot; <kbd>X</kbd> Hover Brake &middot; <kbd>L</kbd> Level &middot; <kbd>F</kbd> Arm Strike &middot; <kbd>P</kbd>/<kbd>Esc</kbd> Menu</p>
@@ -731,6 +723,6 @@
     <div id="impactToast" class="impact-toast hidden"></div>
   </div>
 
-  <script src="sim.js?v=69"></script>
+  <script src="sim.js?v=70"></script>
 </body>
 </html>

@@ -255,8 +255,8 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
 }
 
 .g-btn:focus-visible, .g-pill:focus-visible, .g-icon-btn:focus-visible, .dock-btn:focus-visible,
-.preset-chip:focus-visible, .mat-btn:focus-visible, .speed-btn:focus-visible, .legend-toggle:focus-visible,
-input[type="range"]:focus-visible {
+.mat-btn:focus-visible, .shape-btn:focus-visible, .speed-btn:focus-visible, .legend-toggle:focus-visible,
+.more-toggle-btn:focus-visible, input[type="range"]:focus-visible {
   outline: 2px solid rgba(160, 220, 255, 0.85);
   outline-offset: 2px;
 }
@@ -483,7 +483,6 @@ body.survey-mode .top-bar {
 
 body.survey-mode .brand-mark,
 body.survey-mode .flow-nav-wrap,
-body.survey-mode .mode-switch,
 body.survey-mode .top-actions {
   display: none;
 }
@@ -681,26 +680,6 @@ body.survey-pick-mode #simCanvas {
 .confirm-btn:hover {
   background: linear-gradient(180deg, rgba(150, 232, 255, 0.44), rgba(65, 165, 240, 0.34));
   color: #ffffff;
-}
-
-.survey-exit-confirm {
-  position: fixed;
-  top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 48;
-  border-radius: 999px;
-}
-
-.exit-confirm-inner {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  font-size: 12px;
-  font-weight: 560;
-  color: var(--text-primary);
-  white-space: nowrap;
 }
 
 .survey-dock-wrap {
@@ -1191,15 +1170,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   margin-top: 2px;
 }
 
-.es-sub {
-  font-size: 9.5px;
-  color: var(--text-muted);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Gel-Bubble Launch Button */
 .g-btn-launch {
   width: 100%;
@@ -1453,11 +1423,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   margin: 0 3px;
 }
 
-.speed-group {
-  display: flex;
-  gap: 2px;
-}
-
 .speed-btn {
   border: 1px solid transparent;
   background: transparent;
@@ -1564,17 +1529,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
     padding: 4.5px 8.5px;
     font-size: 11px;
     gap: 4px;
-  }
-
-  /* Keep Survey top-right actions sleek so they never crowd the top-center compass tape */
-  body.survey-mode .top-actions .g-pill {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-  }
-
-  body.survey-mode .top-actions .g-pill span {
-    display: none;
   }
 
   .survey-spawn-bar {
@@ -1973,14 +1927,8 @@ body.bright-world .touch-roll-cluster {
   }
 
   #btnStep,
-  #btnResetCam,
-  .speed-group,
-  .intent-dock .dock-divider:first-of-type {
+  #btnResetCam {
     display: none;
-  }
-
-  .speed-cycle-btn {
-    display: inline-flex;
   }
 
   .spawn-bar-inner {
