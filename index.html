@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=22" />
+  <link rel="stylesheet" href="style.css?v=23" />
 </head>
 <body>
   <div id="app">
@@ -30,7 +30,7 @@
     <!-- Whisper-Minimal Floating Top Bar -->
     <header class="top-bar hud-el">
       <div class="top-left-cluster">
-        <button id="btnPauseMenu" class="g-pill icon-only-pill menu-pill-btn" aria-label="Pause &amp; Preferences" title="Pause, UI Preferences &amp; Controls (P)">
+        <button id="btnPauseMenu" class="g-pill icon-only-pill menu-pill-btn" aria-label="Menu &amp; Preferences" title="Menu, Preferences &amp; Controls (P)">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
             <line x1="4.5" y1="7" x2="19.5" y2="7" />
             <line x1="4.5" y1="12" x2="19.5" y2="12" />
@@ -150,7 +150,7 @@
               <circle cx="12" cy="12" r="2" />
               <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
             </svg>
-            <h2 id="leftPanelTitle">Impactor</h2>
+            <h2 id="leftPanelTitle">Strike</h2>
           </div>
           <button id="btnCollapseLeft" class="g-icon-btn" title="Collapse controls" aria-label="Collapse impactor panel">
             <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -240,7 +240,7 @@
               <button class="mat-btn" data-mat="ice" title="Icy Comet (0.9 g/cm³)">Ice</button>
               <button class="mat-btn is-active" data-mat="rock" title="Silicate (3.0 g/cm³)">Rock</button>
               <button class="mat-btn" data-mat="iron" title="Iron-Nickel (7.9 g/cm³)">Iron</button>
-              <button class="mat-btn" data-mat="tungsten" title="Tungsten (19.3 g/cm³)">W</button>
+              <button class="mat-btn" data-mat="tungsten" title="Tungsten (19.3 g/cm³)">Tung</button>
               <button class="mat-btn" data-mat="exotic" title="Degenerate Matter">Exotic</button>
             </div>
           </div>
@@ -269,7 +269,7 @@
             </div>
           </div>
 
-          <div class="control-group" id="orientGroup">
+          <div class="control-group hidden" id="orientGroup">
             <div class="control-row">
               <label>Impact Attitude</label>
               <span class="val" id="valOrient">Head-On</span>
@@ -346,11 +346,10 @@
             <div class="t-row"><span>Peak Temp</span><strong id="statPeakTemp">5,700 K</strong></div>
             <div class="t-row"><span>Binding E</span><strong id="statBinding">0.0%</strong></div>
             <div class="t-row"><span>Orbit / Esc</span><strong id="statOrbital">0 / 0</strong></div>
-            <div class="t-row"><span>Engine</span><strong id="statPerf">Eco &middot; 30 fps</strong></div>
           </div>
 
           <button id="btnLegendToggle" class="legend-toggle" aria-expanded="false">
-            <span>Layers &amp; Seismic</span>
+            <span id="legendToggleLabel">Layers &amp; Seismic</span>
             <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
               <path d="M4 6l4 4 4-4" />
             </svg>
@@ -429,12 +428,15 @@
             </svg>
             <span>Start</span>
           </button>
-          <button id="btnAirbrake" class="dock-btn dock-icon-only stop-start-btn" title="Stop / Start Hover (X)" aria-label="Stop or Start">
-            <svg id="iconAirbrakeStop" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="6" y="6" width="8" height="8" rx="1.6" />
+          <button id="btnAirbrake" class="dock-btn dock-icon-only stop-start-btn" title="Hover Brake / Resume Cruise (X)" aria-label="Hover Brake or Resume Cruise">
+            <svg id="iconAirbrakeStop" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10" cy="10" r="6" />
+              <circle cx="10" cy="10" r="2" fill="currentColor" stroke="none" />
+              <path d="M10 2.5v2M10 15.5v2" opacity="0.65" />
             </svg>
-            <svg id="iconAirbrakeStart" class="dock-icon hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
-              <polygon points="7,5 15.5,10 7,15" />
+            <svg id="iconAirbrakeStart" class="dock-icon hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6.5 6 11.5 10 6.5 14" />
+              <polyline points="11.2 6 16.2 10 11.2 14" opacity="0.7" />
             </svg>
           </button>
           <!-- 2. Speed# Readout -->
@@ -474,7 +476,7 @@
             </svg>
           </button>
           <!-- 6. Exit -->
-          <button id="btnExitSurvey" class="dock-btn dock-icon-only danger-btn" title="Exit Survey Mode (Esc)" aria-label="Exit Survey">
+          <button id="btnExitSurvey" class="dock-btn dock-icon-only danger-btn exit-survey-btn" title="Exit Survey Mode" aria-label="Exit Survey">
             <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M13 5l5 5-5 5M18 10H7M7 4H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
             </svg>
@@ -527,7 +529,7 @@
           <span id="playPauseLabel">Pause</span>
         </button>
 
-        <button id="btnStep" class="dock-btn dock-icon-only" title="Step single frame" aria-label="Step Frame">
+        <button id="btnStep" class="dock-btn dock-icon-only hidden" title="Step single frame" aria-label="Step Frame">
           <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="5.5,5.5 12,10 5.5,14.5" />
             <line x1="14.5" y1="5.5" x2="14.5" y2="14.5" />
@@ -542,6 +544,7 @@
           <button class="speed-btn is-active" data-scale="1.0">1&times;</button>
           <button class="speed-btn" data-scale="2.0">2&times;</button>
         </div>
+        <button id="btnSpeedCycle" class="dock-btn mono-btn speed-cycle-btn" title="Cycle Simulation Speed" aria-label="Cycle Simulation Speed">1&times;</button>
 
         <span class="dock-divider" aria-hidden="true"></span>
 
@@ -557,7 +560,7 @@
             <line x1="5.5" y1="10" x2="14.5" y2="10" />
           </svg>
         </button>
-        <button id="btnResetCam" class="dock-btn mono-btn" title="Reset Camera View">100%</button>
+        <button id="btnResetCam" class="dock-btn mono-btn hidden" title="Reset Camera View">100%</button>
         <button id="btnZoomIn" class="dock-btn dock-icon-only" title="Zoom In" aria-label="Zoom In">
           <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
             <line x1="10" y1="5.5" x2="10" y2="14.5" />
@@ -605,9 +608,9 @@
             <div class="pause-brand-wrap">
               <span class="brand-dot"></span>
               <span class="pause-brand">GLOBASTRIKE</span>
-              <span class="pause-badge">PAUSED</span>
+              <span class="pause-badge">MENU</span>
             </div>
-            <button id="btnPauseClose" class="g-icon-btn" title="Close Pause Menu" aria-label="Close Pause Menu">
+            <button id="btnPauseClose" class="g-icon-btn" title="Close Menu" aria-label="Close Menu">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <line x1="4" y1="4" x2="12" y2="12" />
                 <line x1="12" y1="4" x2="4" y2="12" />
@@ -628,22 +631,14 @@
               <div class="pref-list">
                 <div class="pref-row">
                   <div class="pref-copy">
-                    <strong>Planet Nav Tags</strong>
-                    <span>Show distant planet markers in space</span>
+                    <strong>Space Nav</strong>
+                    <span>Planet markers &amp; interplanetary warp lock</span>
                   </div>
-                  <button id="prefPlanetTags" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Planet Nav Tags">
-                    <span class="pref-thumb"></span>
-                  </button>
-                </div>
-
-                <div class="pref-row">
-                  <div class="pref-copy">
-                    <strong>Warp Lock</strong>
-                    <span>Enable planet markers &amp; space warp transitions</span>
+                  <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
+                    <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
+                    <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
+                    <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
                   </div>
-                  <button id="prefWarpLock" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Warp Lock">
-                    <span class="pref-thumb"></span>
-                  </button>
                 </div>
 
                 <div class="pref-row">
@@ -703,25 +698,30 @@
             </div>
 
             <div class="pause-section">
-              <h3 class="pause-section-title">Controls Reference</h3>
+              <div class="pause-section-head">
+                <h3 class="pause-section-title">Controls</h3>
+                <div id="controlsTabs" class="ctrl-tabs" role="tablist" aria-label="Controls Reference">
+                  <button type="button" class="ctrl-tab is-active" data-ctrl-tab="orbital" role="tab" aria-selected="true">Orbital</button>
+                  <button type="button" class="ctrl-tab" data-ctrl-tab="survey" role="tab" aria-selected="false">Survey</button>
+                  <button type="button" class="ctrl-tab" data-ctrl-tab="touch" role="tab" aria-selected="false">Touch</button>
+                </div>
+              </div>
               <div class="controls-grid">
-                <div class="control-ref-card">
-                  <strong>Orbital &amp; Strike</strong>
-                  <p>Drag to orbit &middot; Scroll / Pinch to zoom &middot; Click surface to strike &middot; <kbd>Shift</kbd>+Drag / 2-Finger drag for Sun</p>
+                <div class="control-ref-card" data-ctrl-pane="orbital">
+                  <p>Drag to orbit &middot; Scroll / Pinch to zoom &middot; Click surface to strike &middot; <kbd>Shift</kbd>+Drag / 2-Finger drag for Sun &middot; <kbd>Space</kbd> Pause &middot; <kbd>R</kbd> Rebuild</p>
                 </div>
-                <div class="control-ref-card">
-                  <strong>Survey Flight</strong>
-                  <p><kbd>W</kbd>/<kbd>S</kbd> Throttle &middot; <kbd>Space</kbd> Launch/Boost &middot; <kbd>A</kbd>/<kbd>D</kbd> Nose Yaw &middot; <kbd>Arrows</kbd> Pitch &amp; Roll &middot; <kbd>X</kbd> Hover Brake &middot; <kbd>L</kbd> Level &middot; <kbd>F</kbd> Arm Strike &middot; <kbd>P</kbd>/<kbd>Esc</kbd> Pause</p>
+                <div class="control-ref-card hidden" data-ctrl-pane="survey">
+                  <p><kbd>W</kbd>/<kbd>S</kbd> Throttle &middot; <kbd>Space</kbd> Launch/Boost &middot; <kbd>A</kbd>/<kbd>D</kbd> Nose Yaw &middot; <kbd>Arrows</kbd> Pitch &amp; Roll &middot; <kbd>X</kbd> Hover Brake &middot; <kbd>L</kbd> Level &middot; <kbd>F</kbd> Arm Strike &middot; <kbd>P</kbd>/<kbd>Esc</kbd> Menu</p>
                 </div>
-                <div class="control-ref-card">
-                  <strong>Touch / Mobile</strong>
-                  <p>Left thumbstick steers Pitch &amp; Yaw &middot; Right pills Roll &middot; 2-finger pinch zooms &middot; 2-finger drag moves Sun</p>
+                <div class="control-ref-card hidden" data-ctrl-pane="touch">
+                  <p>Left thumbstick steers Pitch &amp; Yaw &middot; Hold <kbd>+</kbd>/<kbd>&minus;</kbd> to ramp speed &middot; Right pills Roll &middot; 2-finger pinch zooms &middot; 2-finger drag moves Sun</p>
                 </div>
               </div>
             </div>
           </div>
 
           <div class="pause-footer">
+            <span class="pause-perf-meta" id="statPerf">Eco &middot; 30 fps</span>
             <button id="btnPauseReset" class="g-btn pause-reset-btn danger-btn" type="button">
               <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
@@ -738,6 +738,6 @@
     <div id="impactToast" class="impact-toast hidden"></div>
   </div>
 
-  <script src="sim.js?v=67"></script>
+  <script src="sim.js?v=68"></script>
 </body>
 </html>
