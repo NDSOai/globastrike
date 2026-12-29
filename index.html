@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=28" />
 </head>
 <body>
   <div id="app">
@@ -47,32 +47,32 @@
         <div class="glass-pill-group mode-switch" role="group" aria-label="Overview 3D View">
           <button id="modeGlobe" class="g-pill is-active" aria-pressed="true" title="Full 360° 3D Planet">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9" />
-              <ellipse cx="12" cy="12" rx="4.2" ry="9" />
+              <circle cx="12" cy="12" r="8.8" />
+              <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
               <path d="M3.6 9h16.8M3.6 15h16.8" />
             </svg>
             <span>Globe</span>
           </button>
           <button id="modeCutaway" class="g-pill" aria-pressed="false" title="90° cutaway revealing all interior layers">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 1 1-9-9v9z" />
-              <path d="M12 3a9 9 0 0 1 9 9h-9z" opacity="0.45" />
+              <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
             </svg>
             <span>Cutaway</span>
           </button>
           <button id="modeHemi" class="g-pill" aria-pressed="false" title="180° cross-section through planetary core">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 3v18" />
-              <circle cx="12" cy="12" r="3.5" opacity="0.6" />
+              <circle cx="12" cy="12" r="8.8" />
+              <circle cx="12" cy="12" r="5.3" opacity="0.72" />
+              <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
             </svg>
             <span>Slice</span>
           </button>
           <button id="modeHorizon" class="g-pill" aria-pressed="false" title="Wide 3D flat-horizon atmosphere-to-core cutaway">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 10.5L8.5 6.5l5 3.5L21 7" />
-              <path d="M3 14.5h18" opacity="0.7" />
-              <path d="M3 18.5h18" opacity="0.45" />
+              <path d="M3 16.5h18" />
+              <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
+              <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
             </svg>
             <span>Horizon</span>
           </button>
@@ -413,43 +413,31 @@
       <div class="glass-pane survey-dock">
         <div class="pane-surface"></div>
         <div class="pane-content survey-dock-inner">
-          <!-- 1. Stop / Start -->
-          <button id="btnTakeOff" class="dock-btn takeoff-pill-btn hidden" title="Launch from Surface (Space)">
-            <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 16V4M5.5 8.5L10 4l4.5 4.5" />
-            </svg>
-            <span>Start</span>
-          </button>
-          <button id="btnAirbrake" class="dock-btn dock-icon-only stop-start-btn" title="Hover Brake / Resume Cruise (X)" aria-label="Hover Brake or Resume Cruise">
-            <svg id="iconAirbrakeStop" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="10" cy="10" r="6" />
-              <circle cx="10" cy="10" r="2" fill="currentColor" stroke="none" />
-              <path d="M10 2.5v2M10 15.5v2" opacity="0.65" />
-            </svg>
-            <svg id="iconAirbrakeStart" class="dock-icon hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="6.5 6 11.5 10 6.5 14" />
-              <polyline points="11.2 6 16.2 10 11.2 14" opacity="0.7" />
-            </svg>
-          </button>
-          <!-- 2. Speed# Readout -->
-          <div class="flight-readout speed-center">
-            <span class="fr-lbl">SPEED</span>
-            <strong class="fr-val" id="fltSpeed">0 mph</strong>
-          </div>
-          <!-- 3. - / + Speed -->
-          <div class="speed-step-pair">
-            <button id="btnThrottleDown" class="dock-btn speed-step-btn" title="Decrease Speed (S)">&minus;</button>
-            <button id="btnThrottleUp" class="dock-btn speed-step-btn" title="Increase Speed (W)">+</button>
+          <!-- 1. Contextual Speed Control Cluster: [- / Stop] SPEED [+ / Takeoff] -->
+          <div class="speed-control-cluster">
+            <button id="btnThrottleDown" class="dock-btn speed-step-btn" title="Decrease Speed (S)">
+              <span id="throttleDownLabel">&minus;</span>
+            </button>
+            <div class="flight-readout speed-center">
+              <span class="fr-lbl">SPEED</span>
+              <strong class="fr-val" id="fltSpeed">0 mph</strong>
+            </div>
+            <button id="btnThrottleUp" class="dock-btn speed-step-btn" title="Increase Speed (W)">
+              <svg id="iconTakeoffArrow" class="dock-icon hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 16V4M5.5 8.5L10 4l4.5 4.5" />
+              </svg>
+              <span id="throttleUpLabel">+</span>
+            </button>
           </div>
           <span class="dock-divider" aria-hidden="true"></span>
-          <!-- 4. Horizon Flatten -->
+          <!-- 2. Horizon Flatten -->
           <button id="btnLevelShip" class="dock-btn dock-icon-only" title="Flatten to Horizon (L)" aria-label="Flatten Horizon">
             <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
               <path d="M3 10h4l3-2.5L13 10h4" />
               <line x1="10" y1="4.5" x2="10" y2="6.5" opacity="0.6" />
             </svg>
           </button>
-          <!-- 5. Strike (+ Cancel when armed) -->
+          <!-- 3. Strike (+ Cancel when armed) -->
           <button id="btnSurveyStrike" class="dock-btn strike-pill-btn" title="Arm Strike &amp; Open Options (F)">
             <svg id="iconStrikeCross" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
               <circle cx="10" cy="10" r="6" />
@@ -467,7 +455,7 @@
               <line x1="14" y1="6" x2="6" y2="14" />
             </svg>
           </button>
-          <!-- 6. Exit -->
+          <!-- 4. Exit -->
           <button id="btnExitSurvey" class="dock-btn dock-icon-only danger-btn exit-survey-btn" title="Exit Survey Mode" aria-label="Exit Survey">
             <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M13 5l5 5-5 5M18 10H7M7 4H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
@@ -601,54 +589,52 @@
           </div>
 
           <div id="pauseTabs" class="pause-tabs" role="tablist" aria-label="Menu Sections">
-            <button type="button" class="pause-tab is-active" data-pause-tab="view" role="tab" aria-selected="true">View</button>
-            <button type="button" class="pause-tab" data-pause-tab="settings" role="tab" aria-selected="false">Settings</button>
+            <button type="button" class="pause-tab is-active" data-pause-tab="settings" role="tab" aria-selected="true">Settings</button>
             <button type="button" class="pause-tab" data-pause-tab="controls" role="tab" aria-selected="false">Controls</button>
           </div>
 
           <div class="pause-body">
-            <!-- Tab 1: View -->
-            <div class="pause-tab-pane" data-pause-pane="view">
+            <!-- Tab 1: Settings (3D Planet View + Target World + Space Nav + Visual & Audio Preferences) -->
+            <div class="pause-tab-pane" data-pause-pane="settings">
               <div class="pause-section">
                 <h3 class="pause-section-title">3D Planet View</h3>
                 <div id="pauseViewSwitch" class="pause-view-grid" role="group" aria-label="3D Planet View">
-                  <button type="button" class="pause-view-btn is-active" data-view-mode="globe">Globe</button>
-                  <button type="button" class="pause-view-btn" data-view-mode="cutaway">Cutaway</button>
-                  <button type="button" class="pause-view-btn" data-view-mode="hemi">Slice</button>
-                  <button type="button" class="pause-view-btn" data-view-mode="horizon">Horizon</button>
+                  <button type="button" class="pause-view-btn is-active" data-view-mode="globe">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="8.8" />
+                      <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
+                      <path d="M3.6 9h16.8M3.6 15h16.8" />
+                    </svg>
+                    <span>Globe</span>
+                  </button>
+                  <button type="button" class="pause-view-btn" data-view-mode="cutaway">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
+                      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
+                    </svg>
+                    <span>Cutaway</span>
+                  </button>
+                  <button type="button" class="pause-view-btn" data-view-mode="hemi">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="8.8" />
+                      <circle cx="12" cy="12" r="5.3" opacity="0.72" />
+                      <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span>Slice</span>
+                  </button>
+                  <button type="button" class="pause-view-btn" data-view-mode="horizon">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 16.5h18" />
+                      <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
+                      <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
+                    </svg>
+                    <span>Horizon</span>
+                  </button>
                 </div>
               </div>
 
               <div class="pause-section">
-                <h3 class="pause-section-title">Visual Overlay</h3>
-                <div class="pref-list">
-                  <div class="pref-row">
-                    <div class="pref-copy">
-                      <strong>Thermal FLIR View</strong>
-                      <span>Infrared temperature &amp; topographic contours</span>
-                    </div>
-                    <button id="prefThermal" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
-                      <span class="pref-thumb"></span>
-                    </button>
-                  </div>
-
-                  <div class="pref-row">
-                    <div class="pref-copy">
-                      <strong>Cinema Mode</strong>
-                      <span>Hide HUD overlay for clean framing</span>
-                    </div>
-                    <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
-                      <span class="pref-thumb"></span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 2: Settings -->
-            <div class="pause-tab-pane hidden" data-pause-pane="settings">
-              <div class="pause-section">
-                <h3 class="pause-section-title">Solar System &amp; Audio</h3>
+                <h3 class="pause-section-title">World &amp; Preferences</h3>
                 <div class="pref-list">
                   <div class="pref-row pref-world-row">
                     <div class="pref-copy">
@@ -688,6 +674,16 @@
 
                   <div class="pref-row">
                     <div class="pref-copy">
+                      <strong>Thermal FLIR View</strong>
+                      <span>Infrared temperature &amp; topographic contours</span>
+                    </div>
+                    <button id="prefThermal" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
                       <strong>Engine &amp; Impact Audio</strong>
                       <span>Living ship synthesizer, roll jets &amp; booms</span>
                     </div>
@@ -695,26 +691,46 @@
                       <span class="pref-thumb"></span>
                     </button>
                   </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Cinema Mode</strong>
+                      <span>Hide HUD overlay for clean framing</span>
+                    </div>
+                    <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- Tab 3: Controls -->
+            <!-- Tab 2: Controls (Simple Glassed 2-Column Reference Table) -->
             <div class="pause-tab-pane hidden" data-pause-pane="controls">
-              <div class="controls-grid">
-                <div class="control-ref-card">
-                  <strong>Orbital Overview</strong>
-                  <p>Drag to orbit &middot; Scroll / Pinch to zoom &middot; Click surface to strike &middot; <kbd>Shift</kbd>+Drag / 2-Finger drag for Sun &middot; <kbd>Space</kbd> Pause &middot; <kbd>R</kbd> Rebuild &middot; <kbd>H</kbd> HUD &middot; <kbd>M</kbd> Audio</p>
-                </div>
-                <div class="control-ref-card">
-                  <strong>Survey Flight</strong>
-                  <p><kbd>W</kbd>/<kbd>S</kbd> Throttle &middot; <kbd>Space</kbd> Launch/Boost &middot; <kbd>A</kbd>/<kbd>D</kbd> Nose Yaw &middot; <kbd>Arrows</kbd> Pitch &amp; Roll &middot; <kbd>X</kbd> Hover Brake &middot; <kbd>L</kbd> Level &middot; <kbd>F</kbd> Arm Strike &middot; <kbd>P</kbd>/<kbd>Esc</kbd> Menu</p>
-                </div>
-                <div class="control-ref-card">
-                  <strong>Touch Controls</strong>
-                  <p>Left thumbstick steers Pitch &amp; Yaw &middot; Hold <kbd>+</kbd>/<kbd>&minus;</kbd> to ramp speed &middot; Right pills Roll &middot; 2-finger pinch zooms &middot; 2-finger drag moves Sun</p>
-                </div>
-              </div>
+              <table class="controls-table" aria-label="Keyboard, Mouse and Touch Controls">
+                <thead>
+                  <tr><th>Action</th><th>Input</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="ct-group"><th colspan="2">Survey Flight</th></tr>
+                  <tr><td>Throttle Up / Down</td><td><kbd>W</kbd> <kbd>S</kbd></td></tr>
+                  <tr><td>Roll Left / Right</td><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
+                  <tr><td>Turn Left / Right</td><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td></tr>
+                  <tr><td>Pitch Up / Down</td><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td></tr>
+                  <tr><td>Takeoff / Boost</td><td><kbd>Space</kbd></td></tr>
+                  <tr><td>Stop / Hover Brake</td><td><kbd>X</kbd></td></tr>
+                  <tr><td>Flatten Horizon</td><td><kbd>L</kbd></td></tr>
+                  <tr><td>Arm / Confirm Strike</td><td><kbd>F</kbd></td></tr>
+                  <tr class="ct-group"><th colspan="2">Overview &amp; System</th></tr>
+                  <tr><td>Orbit / Zoom / Strike</td><td>Drag &middot; Scroll &middot; Click</td></tr>
+                  <tr><td>Move Sun</td><td><kbd>Shift</kbd>+Drag</td></tr>
+                  <tr><td>Pause / Rebuild</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
+                  <tr><td>Audio / HUD / Menu</td><td><kbd>M</kbd> &middot; <kbd>H</kbd> &middot; <kbd>P</kbd>/<kbd>Esc</kbd></td></tr>
+                  <tr class="ct-group"><th colspan="2">Touch</th></tr>
+                  <tr><td>Steer &amp; Roll</td><td>Left Stick &middot; Right Roll</td></tr>
+                  <tr><td>Zoom &amp; Sun</td><td>Pinch &middot; 2-Finger Drag</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -756,6 +772,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=76"></script>
+  <script src="sim.js?v=78"></script>
 </body>
 </html>
