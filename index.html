@@ -44,7 +44,7 @@
       </div>
 
       <div class="glass-pill-group mode-switch" role="group" aria-label="3D View Mode">
-        <button id="modeCutaway" class="g-pill is-active" aria-pressed="true" title="90° cutaway revealing all interior layers">
+        <button id="modeCutaway" class="g-pill" aria-pressed="false" title="90° cutaway revealing all interior layers">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-9-9v9z" />
             <path d="M12 3a9 9 0 0 1 9 9h-9z" opacity="0.45" />
@@ -67,7 +67,7 @@
           </svg>
           <span>Horizon</span>
         </button>
-        <button id="modeGlobe" class="g-pill" aria-pressed="false" title="Full 360° 3D Planet">
+        <button id="modeGlobe" class="g-pill is-active" aria-pressed="true" title="Full 360° 3D Planet">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="9" />
             <ellipse cx="12" cy="12" rx="4.2" ry="9" />
@@ -738,6 +738,6 @@
     <div id="impactToast" class="impact-toast hidden"></div>
   </div>
 
-  <script src="sim.js?v=62"></script>
+  <script src="sim.js?v=64"></script>
 </body>
 </html>
