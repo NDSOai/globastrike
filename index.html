@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=27" />
 </head>
 <body>
   <div id="app">
@@ -77,13 +77,6 @@
             <span>Horizon</span>
           </button>
         </div>
-
-        <button id="modeSurvey" class="g-pill survey-flow-pill" aria-pressed="false" title="Fly from orbit to surface and order single strikes">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="12 3 19 20 12 16 5 20 12 3" />
-          </svg>
-          <span>Survey</span>
-        </button>
       </div>
 
       <div class="glass-pill-group top-actions">
@@ -550,6 +543,15 @@
 
         <span class="dock-divider" aria-hidden="true"></span>
 
+        <button id="modeSurvey" class="dock-btn survey-dock-btn" aria-pressed="false" title="Choose a strike site or surface drop zone and fly">
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+          </svg>
+          <span>Survey</span>
+        </button>
+
+        <span class="dock-divider" aria-hidden="true"></span>
+
         <button id="btnReset" class="dock-btn danger-btn" title="Rebuild Body (R)">
           <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
@@ -598,107 +600,118 @@
             </button>
           </div>
 
+          <div id="pauseTabs" class="pause-tabs" role="tablist" aria-label="Menu Sections">
+            <button type="button" class="pause-tab is-active" data-pause-tab="view" role="tab" aria-selected="true">View</button>
+            <button type="button" class="pause-tab" data-pause-tab="settings" role="tab" aria-selected="false">Settings</button>
+            <button type="button" class="pause-tab" data-pause-tab="controls" role="tab" aria-selected="false">Controls</button>
+          </div>
+
           <div class="pause-body">
-            <button id="btnPauseResume" class="g-btn pause-resume-btn" type="button">
-              <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round">
-                <polygon points="6.5,4.2 15.8,10 6.5,15.8" fill="currentColor" />
-              </svg>
-              <span>Resume Simulation</span>
-            </button>
-
-            <div class="pause-section">
-              <h3 class="pause-section-title">View &amp; Audio</h3>
-              <div class="pref-list">
-                <div class="pref-row">
-                  <div class="pref-copy">
-                    <strong>Thermal FLIR View</strong>
-                    <span>Infrared temperature &amp; topographic contours</span>
-                  </div>
-                  <button id="prefThermal" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
-                    <span class="pref-thumb"></span>
-                  </button>
-                </div>
-
-                <div class="pref-row">
-                  <div class="pref-copy">
-                    <strong>Engine &amp; Impact Audio</strong>
-                    <span>Living ship synthesizer &amp; distant booms</span>
-                  </div>
-                  <button id="prefSound" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Engine and Impact Audio">
-                    <span class="pref-thumb"></span>
-                  </button>
-                </div>
-
-                <div class="pref-row">
-                  <div class="pref-copy">
-                    <strong>Cinema Mode</strong>
-                    <span>Hide HUD overlay</span>
-                  </div>
-                  <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
-                    <span class="pref-thumb"></span>
-                  </button>
+            <!-- Tab 1: View -->
+            <div class="pause-tab-pane" data-pause-pane="view">
+              <div class="pause-section">
+                <h3 class="pause-section-title">3D Planet View</h3>
+                <div id="pauseViewSwitch" class="pause-view-grid" role="group" aria-label="3D Planet View">
+                  <button type="button" class="pause-view-btn is-active" data-view-mode="globe">Globe</button>
+                  <button type="button" class="pause-view-btn" data-view-mode="cutaway">Cutaway</button>
+                  <button type="button" class="pause-view-btn" data-view-mode="hemi">Slice</button>
+                  <button type="button" class="pause-view-btn" data-view-mode="horizon">Horizon</button>
                 </div>
               </div>
-            </div>
 
-            <div class="pause-section">
-              <h3 class="pause-section-title">Navigation</h3>
-              <div class="pref-list">
-                <div class="pref-row pref-world-row">
-                  <div class="pref-copy">
-                    <label for="pauseBodySelect"><strong>Target World</strong></label>
-                    <span>Jump to any Solar System body</span>
+              <div class="pause-section">
+                <h3 class="pause-section-title">Visual Overlay</h3>
+                <div class="pref-list">
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Thermal FLIR View</strong>
+                      <span>Infrared temperature &amp; topographic contours</span>
+                    </div>
+                    <button id="prefThermal" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
+                      <span class="pref-thumb"></span>
+                    </button>
                   </div>
-                  <div class="select-wrap pause-select-wrap">
-                    <select id="pauseBodySelect" class="glass-select" aria-label="Target World">
-                      <option value="sun">Sun</option>
-                      <option value="mercury">Mercury</option>
-                      <option value="venus">Venus</option>
-                      <option value="earth" selected>Earth</option>
-                      <option value="moon">Moon</option>
-                      <option value="mars">Mars</option>
-                      <option value="jupiter">Jupiter</option>
-                      <option value="saturn">Saturn</option>
-                      <option value="uranus">Uranus</option>
-                      <option value="neptune">Neptune</option>
-                    </select>
-                    <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 6l4 4 4-4" />
-                    </svg>
-                  </div>
-                </div>
 
-                <div class="pref-row">
-                  <div class="pref-copy">
-                    <strong>Space Nav</strong>
-                    <span>Survey planet markers &amp; interplanetary warp lock</span>
-                  </div>
-                  <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
-                    <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
-                    <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
-                    <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Cinema Mode</strong>
+                      <span>Hide HUD overlay for clean framing</span>
+                    </div>
+                    <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
+                      <span class="pref-thumb"></span>
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div class="pause-section">
-              <div class="pause-section-head">
-                <h3 class="pause-section-title">Controls</h3>
-                <div id="controlsTabs" class="ctrl-tabs" role="tablist" aria-label="Controls Reference">
-                  <button type="button" class="ctrl-tab is-active" data-ctrl-tab="orbital" role="tab" aria-selected="true">Orbital</button>
-                  <button type="button" class="ctrl-tab" data-ctrl-tab="survey" role="tab" aria-selected="false">Survey</button>
-                  <button type="button" class="ctrl-tab" data-ctrl-tab="touch" role="tab" aria-selected="false">Touch</button>
+            <!-- Tab 2: Settings -->
+            <div class="pause-tab-pane hidden" data-pause-pane="settings">
+              <div class="pause-section">
+                <h3 class="pause-section-title">Solar System &amp; Audio</h3>
+                <div class="pref-list">
+                  <div class="pref-row pref-world-row">
+                    <div class="pref-copy">
+                      <label for="pauseBodySelect"><strong>Target World</strong></label>
+                      <span>Jump to any planet, moon, or the Sun</span>
+                    </div>
+                    <div class="select-wrap pause-select-wrap">
+                      <select id="pauseBodySelect" class="glass-select" aria-label="Target World">
+                        <option value="sun">Sun</option>
+                        <option value="mercury">Mercury</option>
+                        <option value="venus">Venus</option>
+                        <option value="earth" selected>Earth</option>
+                        <option value="moon">Moon</option>
+                        <option value="mars">Mars</option>
+                        <option value="jupiter">Jupiter</option>
+                        <option value="saturn">Saturn</option>
+                        <option value="uranus">Uranus</option>
+                        <option value="neptune">Neptune</option>
+                      </select>
+                      <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 6l4 4 4-4" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Space Nav</strong>
+                      <span>Survey planet markers &amp; warp lock</span>
+                    </div>
+                    <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
+                      <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
+                      <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
+                      <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Engine &amp; Impact Audio</strong>
+                      <span>Living ship synthesizer, roll jets &amp; booms</span>
+                    </div>
+                    <button id="prefSound" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Engine and Impact Audio">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
                 </div>
               </div>
+            </div>
+
+            <!-- Tab 3: Controls -->
+            <div class="pause-tab-pane hidden" data-pause-pane="controls">
               <div class="controls-grid">
-                <div class="control-ref-card" data-ctrl-pane="orbital">
+                <div class="control-ref-card">
+                  <strong>Orbital Overview</strong>
                   <p>Drag to orbit &middot; Scroll / Pinch to zoom &middot; Click surface to strike &middot; <kbd>Shift</kbd>+Drag / 2-Finger drag for Sun &middot; <kbd>Space</kbd> Pause &middot; <kbd>R</kbd> Rebuild &middot; <kbd>H</kbd> HUD &middot; <kbd>M</kbd> Audio</p>
                 </div>
-                <div class="control-ref-card hidden" data-ctrl-pane="survey">
+                <div class="control-ref-card">
+                  <strong>Survey Flight</strong>
                   <p><kbd>W</kbd>/<kbd>S</kbd> Throttle &middot; <kbd>Space</kbd> Launch/Boost &middot; <kbd>A</kbd>/<kbd>D</kbd> Nose Yaw &middot; <kbd>Arrows</kbd> Pitch &amp; Roll &middot; <kbd>X</kbd> Hover Brake &middot; <kbd>L</kbd> Level &middot; <kbd>F</kbd> Arm Strike &middot; <kbd>P</kbd>/<kbd>Esc</kbd> Menu</p>
                 </div>
-                <div class="control-ref-card hidden" data-ctrl-pane="touch">
+                <div class="control-ref-card">
+                  <strong>Touch Controls</strong>
                   <p>Left thumbstick steers Pitch &amp; Yaw &middot; Hold <kbd>+</kbd>/<kbd>&minus;</kbd> to ramp speed &middot; Right pills Roll &middot; 2-finger pinch zooms &middot; 2-finger drag moves Sun</p>
                 </div>
               </div>
@@ -707,13 +720,21 @@
 
           <div class="pause-footer">
             <span class="pause-perf-meta" id="statPerf">Eco &middot; 30 fps</span>
-            <button id="btnPauseReset" class="g-btn pause-reset-btn danger-btn" type="button">
-              <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
-                <polyline points="4.2 4.5 4.2 8 7.7 8" />
-              </svg>
-              <span>Rebuild World</span>
-            </button>
+            <div class="pause-footer-actions">
+              <button id="btnPauseReset" class="g-btn pause-reset-btn danger-btn" type="button">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
+                  <polyline points="4.2 4.5 4.2 8 7.7 8" />
+                </svg>
+                <span>Rebuild</span>
+              </button>
+              <button id="btnPauseResume" class="g-btn pause-resume-btn" type="button">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round">
+                  <polygon points="6.5,4.2 15.8,10 6.5,15.8" fill="currentColor" />
+                </svg>
+                <span>Resume</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -735,6 +756,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=74"></script>
+  <script src="sim.js?v=75"></script>
 </body>
 </html>

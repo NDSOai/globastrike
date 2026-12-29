@@ -886,7 +886,11 @@
       this.shiftEnv = 0;
       this.shiftCut = 0;     // brief DSG torque-cut dip for authentic glued gear shifts
       this.lastShiftT = 0;
-      this._lastBounceT = 0;
+      this._lastSkimT = 0;
+      this._lastValveT = 0;
+      this._prevRollMag = 0;
+      this._prevYawMag = 0;
+      this._prevPitchMag = 0;
       this._lastImpactT = -1;
       this._lastWhooshT = -1;
       this._flightSilenced = true;
@@ -1045,8 +1049,8 @@
         }
         this.hissBuf = hBuf;
 
-        // 3. Pre-baked 0.28s Dark Cockpit Cabin Impulse Response (Glues ALL layers into one physical hull!)
-        const irLen = Math.floor(sr * 0.28);
+        // 3. Pre-baked 0.18s Dark Cockpit Cabin Impulse Response (tight hull glue, lower CPU!)
+        const irLen = Math.floor(sr * 0.18);
         const irBuf = ctx.createBuffer(2, irLen, sr);
         for (let ch = 0; ch < 2; ch++) {
           const d = irBuf.getChannelData(ch);
@@ -1170,6 +1174,20 @@
         const gDeepSub = ctx.createGain(); gDeepSub.gain.value = 0.28;
         oscDeepSub.connect(gDeepSub).connect(engineMix);
 
+        // Warm Analog Sub-Saw ("Igor's Theme" opening swell + Millennium Falcon low hull weight!)
+        const oscIgorSaw = ctx.createOscillator();
+        oscIgorSaw.type = 'sawtooth';
+        oscIgorSaw.frequency.value = 46 * 0.502;
+        const gIgorSaw = ctx.createGain(); gIgorSaw.gain.value = 0.20;
+        oscIgorSaw.connect(gIgorSaw).connect(engineMix);
+
+        // Exotic Upper-Rev Harmonic Snarl (Porsche flat-6 / McLaren / Aston / Audi V10 accel bite!)
+        const oscExoticHi = ctx.createOscillator();
+        oscExoticHi.type = 'sawtooth';
+        oscExoticHi.frequency.value = 46 * 2.004;
+        const gExoticHi = ctx.createGain(); gExoticHi.gain.value = 0.0001;
+        oscExoticHi.connect(gExoticHi).connect(engineMix);
+
         // Core Fundamental + Twin Detuned Pipe Texture (3.2ms stereo micro-spread!) + Inline-5 1.25x Growl + Baritone Fifth
         const oscRoot = ctx.createOscillator();
         oscRoot.type = 'sawtooth';
@@ -1249,11 +1267,13 @@
         const lfoFilterGain = ctx.createGain(); lfoFilterGain.gain.value = 64;
         const lfoAmpGain = ctx.createGain(); lfoAmpGain.gain.value = 0.145;
         const lfoGritGain = ctx.createGain(); lfoGritGain.gain.value = 0.18;
+        const lfoPitchGain = ctx.createGain(); lfoPitchGain.gain.value = 14; // Sebulba podracer pulse pitch bite!
         chugLfo.connect(lfoFilterGain).connect(engineLP1.frequency);
         chugLfo.connect(lfoAmpGain).connect(chugVca.gain);
         chugLfo.connect(lfoGritGain).connect(gritVca.gain);
+        chugLfo.connect(lfoPitchGain).connect(oscRoot.detune);
 
-        // Subtle Uneven 5-Cyl Cam Lope (slow organic breathing rhythm so the chug feels alive, never robotic!)
+        // Subtle Uneven 5-Cyl Cam Lope (slow organic breathing rhythm + overrun burble irregularity!)
         const lopeLfo = ctx.createOscillator();
         lopeLfo.type = 'sine';
         lopeLfo.frequency.value = 1.65;
@@ -1261,6 +1281,19 @@
         const lopeAmpGain = ctx.createGain(); lopeAmpGain.gain.value = 0.055;
         lopeLfo.connect(lopeFilterGain).connect(engineLP1.frequency);
         lopeLfo.connect(lopeAmpGain).connect(chugVca.gain);
+
+        // Irrational-Ratio Organic Drift LFO (0.29 Hz) cross-modulating chug rate, analog detunes & filter -> NEVER sounds like a loop!
+        const driftLfo = ctx.createOscillator();
+        driftLfo.type = 'sine';
+        driftLfo.frequency.value = 0.29;
+        const driftChugGain = ctx.createGain(); driftChugGain.gain.value = 0.65;
+        const driftDetuneGain = ctx.createGain(); driftDetuneGain.gain.value = 10.5;
+        const driftIgorGain = ctx.createGain(); driftIgorGain.gain.value = 14.0;
+        const driftFiltGain = ctx.createGain(); driftFiltGain.gain.value = 26.0;
+        driftLfo.connect(driftChugGain).connect(chugLfo.frequency);
+        driftLfo.connect(driftDetuneGain).connect(oscDetune.detune);
+        driftLfo.connect(driftIgorGain).connect(oscIgorSaw.detune);
+        driftLfo.connect(driftFiltGain).connect(engineLP1.frequency);
 
         // Deep Baritone Turbine / Engine Strain Overtone (warm low-mid spool routed through shaper & hull EQ!)
         const strainOsc = ctx.createOscillator();
@@ -1339,10 +1372,13 @@
         intakeOsc.connect(intakeFilt).connect(intakeGain).connect(flightBus);
         intakeAirSrc.connect(intakeAirFilt).connect(intakeAirGain).connect(flightBus);
 
-        // 8B. Speed Down: Exhaust Overrun Flutter/Burble (14-22 Hz) + Muffled Retro-Brake / Airbrake Sigh
+        // 8B. Speed Down: Irregular Exotic Exhaust Overrun Crackle/Burble (13-23 Hz) + Muffled Retro-Brake Sigh
         const burbleSrc = ctx.createBufferSource();
         burbleSrc.buffer = cBuf;
         burbleSrc.loop = true;
+        const burbleHP = ctx.createBiquadFilter();
+        burbleHP.type = 'highpass';
+        burbleHP.frequency.value = 320;
         const burbleOsc = ctx.createOscillator();
         burbleOsc.type = 'triangle';
         burbleOsc.frequency.value = 52;
@@ -1350,16 +1386,19 @@
         burbleOscG.gain.value = 0.42;
         const burbleLP = ctx.createBiquadFilter();
         burbleLP.type = 'lowpass';
-        burbleLP.frequency.value = 320;
-        burbleLP.Q.value = 2.1;
+        burbleLP.frequency.value = 520;
+        burbleLP.Q.value = 2.0;
         const burbleVca = ctx.createGain();
         burbleVca.gain.value = 0.0001;
         const burbleLfo = ctx.createOscillator();
         burbleLfo.type = 'triangle';
         burbleLfo.frequency.value = 17.5;
+        const lopeBurbleGain = ctx.createGain();
+        lopeBurbleGain.gain.value = 5.5; // irregular 13-23 Hz supercar overrun pops!
+        lopeLfo.connect(lopeBurbleGain).connect(burbleLfo.frequency);
         const burbleLfoGain = ctx.createGain();
         burbleLfoGain.gain.value = 0.0001;
-        burbleSrc.connect(burbleLP);
+        burbleSrc.connect(burbleHP).connect(burbleLP);
         burbleOsc.connect(burbleOscG).connect(burbleLP);
         burbleLP.connect(burbleVca).connect(shaper); // glued right inside the SAME exhaust pipe!
         burbleLfo.connect(burbleLfoGain).connect(burbleVca.gain);
@@ -1375,27 +1414,35 @@
         brakeGain.gain.value = 0.0001;
         brakeSrc.connect(brakeFilt).connect(brakeGain).connect(flightBus);
 
-        // 8C. Barrel Roll: Gyroscopic Aero-Shear Swirl with Directional Stereo Tilt (±0.42)
-        const rollNoiseSrc = ctx.createBufferSource();
-        rollNoiseSrc.buffer = nBuf;
-        rollNoiseSrc.loop = true;
-        const rollNoiseG = ctx.createGain();
-        rollNoiseG.gain.value = 0.85;
-        const rollTurbOsc = ctx.createOscillator();
-        rollTurbOsc.type = 'sine';
-        rollTurbOsc.frequency.value = 165;
-        const rollTurbG = ctx.createGain();
-        rollTurbG.gain.value = 0.25;
+        // 8C. Stereo Cold-Gas Roll Jets (Pressurized Nozzle Hiss + Low Pneumatic Valve Body, Stereo ±0.68, bypasses shaper!)
+        const rollJetSrc = ctx.createBufferSource();
+        rollJetSrc.buffer = hBuf;
+        rollJetSrc.loop = true;
+        const rollJetHP = ctx.createBiquadFilter();
+        rollJetHP.type = 'highpass';
+        rollJetHP.frequency.value = 950;
         const rollBP = ctx.createBiquadFilter();
         rollBP.type = 'bandpass';
-        rollBP.frequency.value = 340;
-        rollBP.Q.value = 2.6;
+        rollBP.frequency.value = 2400;
+        rollBP.Q.value = 1.7;
+        const rollJetG = ctx.createGain();
+        rollJetG.gain.value = 0.92;
+
+        const rollBodySrc = ctx.createBufferSource();
+        rollBodySrc.buffer = nBuf;
+        rollBodySrc.loop = true;
+        const rollBodyLP = ctx.createBiquadFilter();
+        rollBodyLP.type = 'lowpass';
+        rollBodyLP.frequency.value = 210;
+        rollBodyLP.Q.value = 1.1;
+        const rollBodyG = ctx.createGain();
+        rollBodyG.gain.value = 0.58;
+
         const rollGain = ctx.createGain();
         rollGain.gain.value = 0.0001;
         const rollPanner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-        rollNoiseSrc.connect(rollNoiseG).connect(rollBP);
-        rollTurbOsc.connect(rollTurbG).connect(rollGain);
-        rollBP.connect(rollGain);
+        rollJetSrc.connect(rollJetHP).connect(rollBP).connect(rollJetG).connect(rollGain);
+        rollBodySrc.connect(rollBodyLP).connect(rollBodyG).connect(rollGain);
         if (rollPanner) {
           rollGain.connect(rollPanner).connect(master);
           rollPanner.connect(cabinReverb);
@@ -1404,33 +1451,32 @@
           rollGain.connect(cabinReverb);
         }
 
-        // 8D. Nose Left/Right Turn (A/D): Warm Dual-Detuned Lateral RCS / Rudder-Vane Servo Hum (±0.35 stereo)
-        const yawOscA = ctx.createOscillator();
-        yawOscA.type = 'triangle';
-        yawOscA.frequency.value = 122;
-        const yawOscB = ctx.createOscillator();
-        yawOscB.type = 'sine';
-        yawOscB.frequency.value = 124.2;
-        const yawLP = ctx.createBiquadFilter();
-        yawLP.type = 'lowpass';
-        yawLP.frequency.value = 420;
-        yawLP.Q.value = 1.1;
-        const yawVaneSrc = ctx.createBufferSource();
-        yawVaneSrc.buffer = hBuf;
-        yawVaneSrc.loop = true;
+        // 8D. Stereo Cold-Gas RCS Yaw Thrusters (A/D) + Subtle Hull Actuator Body (±0.45 stereo, bypasses shaper!)
+        const yawJetSrc = ctx.createBufferSource();
+        yawJetSrc.buffer = hBuf;
+        yawJetSrc.loop = true;
         const yawVaneBP = ctx.createBiquadFilter();
         yawVaneBP.type = 'bandpass';
-        yawVaneBP.frequency.value = 780;
-        yawVaneBP.Q.value = 2.2;
+        yawVaneBP.frequency.value = 2200;
+        yawVaneBP.Q.value = 1.9;
         const yawVaneGain = ctx.createGain();
-        yawVaneGain.gain.value = 0.0001;
+        yawVaneGain.gain.value = 0.85;
+
+        const yawBodySrc = ctx.createBufferSource();
+        yawBodySrc.buffer = nBuf;
+        yawBodySrc.loop = true;
+        const yawLP = ctx.createBiquadFilter();
+        yawLP.type = 'lowpass';
+        yawLP.frequency.value = 240;
+        yawLP.Q.value = 1.0;
+        const yawBodyG = ctx.createGain();
+        yawBodyG.gain.value = 0.45;
+
         const yawGain = ctx.createGain();
         yawGain.gain.value = 0.0001;
         const yawPanner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-        yawOscA.connect(yawLP);
-        yawOscB.connect(yawLP);
-        yawLP.connect(yawGain);
-        yawVaneSrc.connect(yawVaneBP).connect(yawVaneGain).connect(yawGain);
+        yawJetSrc.connect(yawVaneBP).connect(yawVaneGain).connect(yawGain);
+        yawBodySrc.connect(yawLP).connect(yawBodyG).connect(yawGain);
         if (yawPanner) {
           yawGain.connect(yawPanner).connect(master);
           yawPanner.connect(cabinReverb);
@@ -1439,32 +1485,34 @@
           yawGain.connect(cabinReverb);
         }
 
-        // 8E. Pitch Up / Down: Signed G-Load Hull Pressure (Pull-Up) vs Lighter Airy Canopy Tension (Pitch-Down)
+        // 8E. Pitch Up / Down: RCS Pitch Nozzle + Signed G-Load Hull Pressure (Pull-Up) vs Lighter Canopy Tension (Pitch-Down)
         const pitchSubOsc = ctx.createOscillator();
         pitchSubOsc.type = 'sine';
         pitchSubOsc.frequency.value = 58;
         const pitchSubGain = ctx.createGain();
         pitchSubGain.gain.value = 0.0001;
         const pitchAirSrc = ctx.createBufferSource();
-        pitchAirSrc.buffer = nBuf;
+        pitchAirSrc.buffer = hBuf;
         pitchAirSrc.loop = true;
         const pitchAirFilt = ctx.createBiquadFilter();
         pitchAirFilt.type = 'bandpass';
-        pitchAirFilt.frequency.value = 120;
-        pitchAirFilt.Q.value = 1.2;
+        pitchAirFilt.frequency.value = 1650;
+        pitchAirFilt.Q.value = 1.9;
         const pitchAirGain = ctx.createGain();
         pitchAirGain.gain.value = 0.0001;
         pitchSubOsc.connect(pitchSubGain).connect(flightBus);
-        pitchAirSrc.connect(pitchAirFilt).connect(pitchAirGain).connect(flightBus);
+        pitchAirSrc.connect(pitchAirFilt).connect(pitchAirGain).connect(master);
+        pitchAirGain.connect(cabinReverb);
 
         oscRoot.start(); oscDetune.start(); oscFiveCyl.start(); oscFifth.start(); oscSub.start(); oscDeepSub.start();
+        oscIgorSaw.start(); oscExoticHi.start();
         oscChordA.start(); oscChordB.start(); gritSrc.start();
-        chugLfo.start(); lopeLfo.start(); strainOsc.start(); airSrc.start(); crackleSrc.start();
+        chugLfo.start(); lopeLfo.start(); driftLfo.start(); strainOsc.start(); airSrc.start(); crackleSrc.start();
         warpOsc1.start(); warpOsc2.start();
         intakeOsc.start(); intakeAirSrc.start();
         burbleSrc.start(); burbleOsc.start(); burbleLfo.start(); brakeSrc.start();
-        rollNoiseSrc.start(); rollTurbOsc.start();
-        yawOscA.start(); yawOscB.start(); yawVaneSrc.start();
+        rollJetSrc.start(); rollBodySrc.start();
+        yawJetSrc.start(); yawBodySrc.start();
         pitchSubOsc.start(); pitchAirSrc.start();
 
         this.nodes = {
@@ -1472,18 +1520,20 @@
           bodyEQ, growlEQ,
           engineMix, engineLP1, engineLP2, chugVca,
           oscRoot, oscDetune, oscFiveCyl, oscFifth, oscSub, oscDeepSub, gFiveCyl,
+          oscIgorSaw, gIgorSaw, oscExoticHi, gExoticHi,
           oscChordA, oscChordB, gChordA, gChordB,
           gritFilter, gritVca, lfoGritGain,
-          chugLfo, lfoFilterGain, lfoAmpGain,
+          chugLfo, lfoFilterGain, lfoAmpGain, lfoPitchGain,
           lopeLfo, lopeFilterGain, lopeAmpGain,
+          driftLfo, driftChugGain, driftDetuneGain, driftIgorGain, driftFiltGain,
           strainOsc, strainLP, strainGain,
           airFilter, airGain, crackleFilter, crackleGain,
           warpOsc1, warpOsc2, warpFilt, warpGain,
           intakeOsc, intakeFilt, intakeGain, intakeAirFilt, intakeAirGain,
           burbleOsc, burbleLP, burbleVca, burbleLfo, burbleLfoGain,
           brakeFilt, brakeGain,
-          rollNoiseG, rollTurbOsc, rollTurbG, rollBP, rollGain, rollPanner,
-          yawOscA, yawOscB, yawLP, yawVaneBP, yawVaneGain, yawGain, yawPanner,
+          rollBP, rollJetG, rollBodyG, rollGain, rollPanner,
+          yawLP, yawVaneBP, yawVaneGain, yawBodyG, yawGain, yawPanner,
           pitchSubOsc, pitchSubGain, pitchAirFilt, pitchAirGain
         };
         this.synthReady = true;
@@ -1638,62 +1688,73 @@
         // Progressive sporty intensity curve across speed regimes (keeps building as you rev up!)
         const speedIntensity = Math.min(1.0, Math.max(0, (logSpd - 2.0) / 14.0));
 
-        // Deeper Baritone Muscle-Car / Audi TT 2.5L fundamental (45 Hz deep velvety idle -> 108 Hz commanding rev!)
-        const gearBase = 45 + gear * 4.8;
+        // Deeper Baritone Sebulba / Igor's Theme / Exotic Supercar fundamental (44 Hz velvety chug -> 112 Hz snarl!)
+        const gearBase = 44 + gear * 4.9;
         const bankLoad = Math.abs(st.bankRad || 0) * Math.min(1, spd / 260) * inAtmo;
-        const strain = Math.min(1.15, Math.max(0, accelNorm * 0.65) + thUp * 0.35 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.28);
-        const pitchBend = 1.0 + pitchUp * 0.032 - pitchDown * 0.012;
-        const f0 = Math.max(38, (gearBase + rpm * 30 + strain * 8.0 + speedIntensity * 11.0) * (1 + this.shiftEnv) * pitchBend);
+        const strain = Math.min(1.15, Math.max(0, accelNorm * 0.65) + thUp * 0.38 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.28);
+        const decelDrop = 1.0 - (thDown > 0.15 && spd > 12 ? thDown * 0.085 : 0);
+        const pitchBend = (1.0 + pitchUp * 0.032 - pitchDown * 0.012) * decelDrop;
+        const f0 = Math.max(36, (gearBase + rpm * 31 + strain * 8.5 + speedIntensity * 11.5) * (1 + this.shiftEnv) * pitchBend);
 
-        // Deep 3:4:5:6 acoustic voicing (missing-fundamental sub-fourth + smooth continuous sub-octave!)
+        // Deep 3:4:5:6 acoustic voicing + "Igor's Theme" warm analog sub-saw + Exotic upper-rev harmonic snarl!
         n.oscSub.frequency.setTargetAtTime(f0 * 0.75, now, 0.048);
         n.oscDeepSub.frequency.setTargetAtTime(Math.max(28, f0 * 0.50), now, 0.065);
+        n.oscIgorSaw.frequency.setTargetAtTime(Math.max(26, f0 * 0.502), now, 0.055);
+        n.gIgorSaw.gain.setTargetAtTime(0.18 + Math.min(0.16, thUp * 0.10 + strain * 0.07 + inSpace * 0.05), now, 0.075);
+        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.004 + thUp * 0.004), now, 0.042);
+        const exoticLvl = Math.min(0.19, Math.pow(rpm, 1.6) * (0.40 + 0.60 * thUp) * 0.20 * (0.32 + inAtmo * 0.68));
+        n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.050);
+
         n.oscRoot.frequency.setTargetAtTime(f0, now, 0.042);
         n.oscDetune.frequency.setTargetAtTime(f0 * (1.0052 + strain * 0.0038 + pitchUp * 0.0045), now, 0.048);
         n.oscFiveCyl.frequency.setTargetAtTime(f0 * (1.251 + turnMag * 0.004), now, 0.048);
-        n.gFiveCyl.gain.setTargetAtTime(0.22 * (0.48 + inAtmo * 0.52), now, 0.09);
+        n.gFiveCyl.gain.setTargetAtTime(0.22 * (0.46 + inAtmo * 0.54), now, 0.09);
         n.oscFifth.frequency.setTargetAtTime(f0 * (1.498 + turnMag * 0.005 + pitchUp * 0.004), now, 0.048);
 
-        // Deep velvety starship overtones (thick detuned baritone fifth in atmo -> lush octave + warm 9th in deep space; airy lift on pitch-down!)
+        // Deep velvety starship overtones (thick detuned baritone fifth in atmo -> lush Millennium Falcon hull chord in deep space!)
         const chordAFreq = f0 * (1.494 + inSpace * 0.502 + pitchDown * 0.045);
         n.oscChordA.frequency.setTargetAtTime(chordAFreq, now, 0.10);
         n.oscChordB.frequency.setTargetAtTime(f0 * (1.125 + inSpace * 0.125 + pitchDown * 0.035), now, 0.11);
-        n.gChordA.gain.setTargetAtTime(0.11 + inSpace * 0.10 + bankLoad * 0.04 + pitchDown * 0.035, now, 0.09);
-        n.gChordB.gain.setTargetAtTime(0.06 + inSpace * 0.08 + turnMag * 0.03 + pitchDown * 0.030, now, 0.09);
+        n.gChordA.gain.setTargetAtTime(0.11 + inSpace * 0.12 + bankLoad * 0.04 + pitchDown * 0.035, now, 0.09);
+        n.gChordB.gain.setTargetAtTime(0.06 + inSpace * 0.09 + turnMag * 0.03 + pitchDown * 0.030, now, 0.09);
 
-        // Dynamic Hull Body & Midrange Growl EQ (firmer midrange growl on speed-up; heavier chest on pull-up vs lighter on pitch-down!)
-        n.bodyEQ.gain.setTargetAtTime(5.5 + pitchUp * 1.8 - pitchDown * 1.4, now, 0.065);
-        n.growlEQ.gain.setTargetAtTime(4.0 + thUp * 2.8 - thDown * 1.3, now, 0.055);
+        // Dynamic Hull Body & Midrange Growl EQ
+        n.bodyEQ.gain.setTargetAtTime(5.5 + pitchUp * 1.8 - pitchDown * 1.4 + inSpace * 1.2, now, 0.065);
+        n.growlEQ.gain.setTargetAtTime(4.0 + thUp * 3.0 - thDown * 1.3, now, 0.055);
 
-        // Deep Silky 24 dB/oct Analog Filter Sweep computed first so LFO modulation clamps safely above 42 Hz!
-        const throttleCutBias = thUp * 210 - thDown * 125;
+        // Deep Silky 24 dB/oct Analog Filter Sweep (darker warm hull hum in vacuum: 140-275 Hz; blooming open in atmosphere!)
+        const throttleCutBias = thUp * 230 - thDown * 135;
         const denseDark = isDenseWorld ? 0.84 : 1.0;
-        const cut1 = (inSpace * (155 + speedIntensity * 130 + thUp * 115 - thDown * 45)
-          + inAtmo * (175 + rpm * 320 + strain * 245 + speedIntensity * 225 + turnMag * 95 + throttleCutBias)) * denseDark;
-        const safeCut = Math.max(115, Math.min(1380, cut1));
+        const spaceCut = 140 + speedIntensity * 95 + thUp * 75 - thDown * 35;
+        const atmoCut  = 180 + rpm * 335 + strain * 255 + speedIntensity * 235 + turnMag * 95 + throttleCutBias;
+        const cut1 = (inSpace * spaceCut + inAtmo * atmoCut) * denseDark;
+        const safeCut = Math.max(115, Math.min(1440, cut1));
         n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.045);
-        n.engineLP1.Q.setTargetAtTime(1.30 + turnMag * 0.65 + bankLoad * 0.55 + thUp * 0.35, now, 0.07);
+        n.engineLP1.Q.setTargetAtTime(1.38 + thUp * 0.85 + turnMag * 0.55 + bankLoad * 0.45, now, 0.065);
         n.engineLP2.frequency.setTargetAtTime(safeCut * 1.48, now, 0.055);
 
-        // Organic Cam-Lobe Cylinder Chug + Uneven 5-Cyl Lope (strictly clamped so instant cutoff >= 42 Hz!)
+        // Non-Looping Tri-LFO Sebulba Cam-Lobe Cylinder Chug + Irrational Organic Drift!
         const chugHz = 4.4 + rpm * 10.5 + gear * 1.15;
         n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.052);
-        const lowSpdChug = 0.52 + (1.0 - Math.min(1.0, spd / 900)) * 0.58;
+        const lowSpdChug = 0.54 + (1.0 - Math.min(1.0, spd / 950)) * 0.58;
         const chugDepth = (1.0 - inSpace * 0.52) * lowSpdChug;
-        const chugFiltMod = Math.min(safeCut * 0.40, 92 * chugDepth * (0.62 + rpm * 0.38));
+        const chugFiltMod = Math.min(safeCut * 0.40, 96 * chugDepth * (0.62 + rpm * 0.38));
         n.lfoFilterGain.gain.setTargetAtTime(chugFiltMod, now, 0.055);
-        n.lfoAmpGain.gain.setTargetAtTime(0.16 * chugDepth, now, 0.055);
+        n.lfoAmpGain.gain.setTargetAtTime(0.165 * chugDepth, now, 0.055);
+        n.lfoPitchGain.gain.setTargetAtTime(16.0 * chugDepth * (0.65 + thUp * 0.35), now, 0.055);
+        n.driftChugGain.gain.setTargetAtTime(chugHz * 0.115, now, 0.08);
+        n.driftFiltGain.gain.setTargetAtTime(Math.min(safeCut * 0.15, 28.0), now, 0.08);
         n.chugVca.gain.setTargetAtTime(Math.max(0.32, (0.94 + speedIntensity * 0.16) * (1 - this.shiftCut)), now, 0.024);
 
-        // Slow breathing uneven cam lope at idle & cruise (fades smoothly as revs tighten at high speed)
+        // Slow breathing uneven cam lope at idle & cruise
         const lopeAmt = (1.0 - inSpace * 0.65) * (1.0 - Math.min(0.75, speedIntensity * 0.9));
         n.lopeLfo.frequency.setTargetAtTime(1.65 + rpm * 2.4 + gear * 0.25, now, 0.08);
         const lopeFiltMod = Math.min(safeCut * 0.14, 28 * lopeAmt);
         n.lopeFilterGain.gain.setTargetAtTime(lopeFiltMod, now, 0.08);
         n.lopeAmpGain.gain.setTargetAtTime(0.06 * lopeAmt, now, 0.08);
 
-        // Deep tactile combustion exhaust puff synced with each cam-lobe chug stroke (pre-shaper headroom trimmed ~0.58x!)
-        n.engineMix.gain.setTargetAtTime((0.88 + rpm * 0.18 + strain * 0.16 + thUp * 0.10 + speedIntensity * 0.12) * 0.58, now, 0.055);
+        // Deep tactile combustion exhaust puff synced with each cam-lobe chug stroke
+        n.engineMix.gain.setTargetAtTime((0.86 + rpm * 0.18 + strain * 0.16 + thUp * 0.10 + speedIntensity * 0.12) * 0.54, now, 0.055);
         n.gritFilter.frequency.setTargetAtTime(185 + rpm * 290 + strain * 210 + speedIntensity * 140, now, 0.055);
         const gritBase = (0.18 + rpm * 0.13 + strain * 0.16 + speedIntensity * 0.07) * (0.35 + inAtmo * 0.65);
         n.gritVca.gain.setTargetAtTime(gritBase, now, 0.055);
@@ -1705,7 +1766,7 @@
           n.panner.pan.setTargetAtTime(pan, now, 0.08);
         }
 
-        // Deep Baritone Turbine / Magnetic-Drive Strain Overtone (warm low-mid purr, zero shrill whine!)
+        // Deep Baritone Turbine / Magnetic-Drive Strain Overtone
         const strainFreq = 112 + f0 * 1.45 + strain * 145 + speedIntensity * 105 + (st.takeoffSpool || 0) * 95;
         n.strainOsc.frequency.setTargetAtTime(strainFreq, now, 0.065);
         n.strainLP.frequency.setTargetAtTime(strainFreq * 1.12, now, 0.065);
@@ -1721,93 +1782,98 @@
         n.intakeAirFilt.frequency.setTargetAtTime(960 + thUp * 1150, now, 0.050);
         n.intakeAirGain.gain.setTargetAtTime(intakeActive ? Math.min(0.055, thUp * 0.048 * inAtmo) : 0.0001, now, 0.050);
 
-        // 2. Speed Down: Exhaust Overrun Flutter/Burble (~14.5-21.5 Hz) + Muffled Retro-Brake / Airbrake Sigh
-        const decelActive = thDown > 0.02 && spd > 2;
-        n.burbleOsc.frequency.setTargetAtTime(Math.max(34, f0 * 0.96), now, 0.045);
-        n.burbleLP.frequency.setTargetAtTime(230 + thDown * 175, now, 0.045);
-        n.burbleLfo.frequency.setTargetAtTime(14.5 + thDown * 7.0, now, 0.050);
-        const burbleBase = decelActive ? Math.min(0.24, thDown * 0.21 * (0.45 + inAtmo * 0.55)) : 0.0001;
-        n.burbleVca.gain.setTargetAtTime(burbleBase, now, 0.040);
-        n.burbleLfoGain.gain.setTargetAtTime(decelActive ? burbleBase * 0.72 : 0.0001, now, 0.040);
+        // 2. Speed Down: Irregular Supercar Overrun Crackle/Burble (13-23 Hz) + Muffled Retro-Brake Sigh
+        const decelActive = thDown > 0.10 && spd > 6;
+        n.burbleOsc.frequency.setTargetAtTime(Math.max(34, f0 * 0.94), now, 0.045);
+        n.burbleLP.frequency.setTargetAtTime(340 + thDown * 280, now, 0.045);
+        n.burbleLfo.frequency.setTargetAtTime(15.5 + thDown * 5.0, now, 0.050);
+        const burbleBase = decelActive ? Math.min(0.26, thDown * 0.23 * (0.48 + inAtmo * 0.52)) : 0.0001;
+        n.burbleVca.gain.setTargetAtTime(burbleBase, now, 0.038);
+        n.burbleLfoGain.gain.setTargetAtTime(decelActive ? burbleBase * 0.78 : 0.0001, now, 0.038);
         n.brakeFilt.frequency.setTargetAtTime(540 - thDown * 220, now, 0.055);
         n.brakeFilt.Q.setTargetAtTime(1.1 + inSpace * 1.5, now, 0.065);
-        n.brakeGain.gain.setTargetAtTime(decelActive ? Math.min(0.074, thDown * 0.066 * (0.40 + inAtmo * 0.60)) : 0.0001, now, 0.050);
+        n.brakeGain.gain.setTargetAtTime(thDown > 0.02 && spd > 2 ? Math.min(0.072, thDown * 0.064 * (0.40 + inAtmo * 0.60)) : 0.0001, now, 0.050);
 
-        // 3. Barrel Roll: Gyroscopic Aero-Shear Swirl with Directional Stereo Tilt (±0.42)
+        // Hull-Conducted Solenoid Valve Thump on RCS Axis Onset Edges (Roll / Yaw / Pitch — audible in vacuum too!)
+        const pitchMag = Math.max(pitchUp, pitchDown);
+        if (rollMag > 0.14 && this._prevRollMag <= 0.06) {
+          this.triggerRcsValve(Math.max(-0.68, Math.min(0.68, rollRate * 0.45)), 0.85);
+        } else if (yawMag > 0.14 && this._prevYawMag <= 0.06) {
+          this.triggerRcsValve(Math.max(-0.45, Math.min(0.45, -yawRate * 0.40)), 0.72);
+        } else if (pitchMag > 0.16 && this._prevPitchMag <= 0.06) {
+          this.triggerRcsValve(0, 0.65);
+        }
+        this._prevRollMag = rollMag;
+        this._prevYawMag = yawMag;
+        this._prevPitchMag = pitchMag;
+
+        // 3. Stereo Cold-Gas Roll Jets (Pressurized Nozzle Hiss + Low Pneumatic Valve Body, ±0.68 Stereo!)
         const rollActive = rollMag > 0.015;
-        n.rollBP.frequency.setTargetAtTime(270 + rollMag * 640 + speedIntensity * 140, now, 0.045);
-        n.rollBP.Q.setTargetAtTime(2.2 + inSpace * 2.0, now, 0.065);
-        n.rollNoiseG.gain.setTargetAtTime(0.22 + inAtmo * 0.78, now, 0.075);
-        n.rollTurbOsc.frequency.setTargetAtTime(145 + rollMag * 145, now, 0.050);
-        n.rollTurbG.gain.setTargetAtTime(0.18 + inSpace * 0.42, now, 0.075);
-        n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.11, rollMag * 0.095) : 0.0001, now, 0.045);
+        n.rollBP.frequency.setTargetAtTime(2100 + rollMag * 1100, now, 0.038);
+        n.rollBP.Q.setTargetAtTime(1.65 + inSpace * 0.45, now, 0.055);
+        n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.115, rollMag * 0.11) : 0.0001, now, 0.032);
         if (n.rollPanner) {
-          const rollPan = Math.max(-0.42, Math.min(0.42, rollRate * 0.22));
-          n.rollPanner.pan.setTargetAtTime(rollPan, now, 0.050);
+          const rollPan = Math.max(-0.68, Math.min(0.68, rollRate * 0.42));
+          n.rollPanner.pan.setTargetAtTime(rollPan, now, 0.038);
         }
 
-        // 4. Nose Left/Right Turn (A/D): Lateral RCS / Rudder-Vane Warm Dual-Detuned Servo Hum (±0.35 stereo)
+        // 4. Stereo Cold-Gas RCS Yaw Thrusters (A/D, ±0.45 Stereo!)
         const yawActive = yawMag > 0.015;
-        const yawHz = 112 + yawMag * 68;
-        n.yawOscA.frequency.setTargetAtTime(yawHz, now, 0.045);
-        n.yawOscB.frequency.setTargetAtTime(yawHz * 1.018, now, 0.045);
-        n.yawLP.frequency.setTargetAtTime(360 + yawMag * 260, now, 0.050);
-        n.yawVaneBP.frequency.setTargetAtTime(680 + yawMag * 460, now, 0.055);
-        n.yawVaneGain.gain.setTargetAtTime(yawActive ? Math.min(0.45, inAtmo * 0.42) : 0.0001, now, 0.055);
-        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.085, yawMag * 0.074) : 0.0001, now, 0.045);
+        n.yawVaneBP.frequency.setTargetAtTime(2150 + yawMag * 480, now, 0.042);
+        n.yawLP.frequency.setTargetAtTime(200 + yawMag * 95, now, 0.045);
+        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.088, yawMag * 0.082) : 0.0001, now, 0.035);
         if (n.yawPanner) {
-          const yawPan = Math.max(-0.35, Math.min(0.35, -yawRate * 0.30));
-          n.yawPanner.pan.setTargetAtTime(yawPan, now, 0.050);
+          const yawPan = Math.max(-0.45, Math.min(0.45, -yawRate * 0.40));
+          n.yawPanner.pan.setTargetAtTime(yawPan, now, 0.040);
         }
 
-        // 5. Pitch Up / Down: Heavy G-Load Hull Pressure (Pull-Up) vs Sleek Airy Canopy Tension (Pitch-Down)
+        // 5. Pitch Up / Down: RCS Pitch Thruster Nozzle + Signed G-Load Hull Pressure (Pull-Up) vs Airy Canopy Lift (Pitch-Down)
         const pUpActive = pitchUp > 0.015;
         const pDownActive = pitchDown > 0.015;
         if (pUpActive && pitchUp >= pitchDown) {
           n.pitchSubOsc.frequency.setTargetAtTime(52 + pitchUp * 24, now, 0.050);
-          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.092, pitchUp * 0.082), now, 0.050);
-          n.pitchAirFilt.frequency.setTargetAtTime(105 + pitchUp * 65, now, 0.055);
-          n.pitchAirFilt.Q.setTargetAtTime(1.0, now, 0.065);
-          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.072, pitchUp * 0.064 * (0.35 + inAtmo * 0.65)), now, 0.055);
+          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.090, pitchUp * 0.080), now, 0.048);
+          n.pitchAirFilt.frequency.setTargetAtTime(1600 + pitchUp * 380, now, 0.045);
+          n.pitchAirFilt.Q.setTargetAtTime(1.85, now, 0.055);
+          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.058, pitchUp * 0.052), now, 0.040);
         } else if (pDownActive) {
-          n.pitchSubOsc.frequency.setTargetAtTime(96 + pitchDown * 34, now, 0.050);
-          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.026, pitchDown * 0.024), now, 0.055);
-          n.pitchAirFilt.frequency.setTargetAtTime(740 + pitchDown * 520, now, 0.055);
-          n.pitchAirFilt.Q.setTargetAtTime(1.6, now, 0.065);
-          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.044, pitchDown * 0.040 * (0.35 + inAtmo * 0.65)), now, 0.055);
+          n.pitchSubOsc.frequency.setTargetAtTime(92 + pitchDown * 30, now, 0.050);
+          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.024, pitchDown * 0.022), now, 0.052);
+          n.pitchAirFilt.frequency.setTargetAtTime(2650 + pitchDown * 420, now, 0.045);
+          n.pitchAirFilt.Q.setTargetAtTime(1.95, now, 0.055);
+          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.052, pitchDown * 0.046), now, 0.040);
         } else {
-          n.pitchSubGain.gain.setTargetAtTime(0.0001, now, 0.060);
-          n.pitchAirGain.gain.setTargetAtTime(0.0001, now, 0.060);
+          n.pitchSubGain.gain.setTargetAtTime(0.0001, now, 0.050);
+          n.pitchAirGain.gain.setTargetAtTime(0.0001, now, 0.045);
         }
 
-        // Body-Aware Airframe Wind / Thin Mars Dusty Whistle / Dense Venus-Giant Buffet / Solar Plasma Bed!
+        // Minor Atmospheric Airflow Strictly Vacuum-Gated (atmoMask = 0 when rho <= 0.005!) + Mars Dust / Solar Corona Bed
+        const qPa = Math.max(0, st.qPa || 0);
+        const atmoMask = effRho > 0.005 ? smoothstepCPU(0.005, 0.045, effRho) : 0.0;
         let airLvl = 0.0001;
         let airFreq = 220;
-        let airQ = 0.65;
+        let airQ = 0.75;
         if (isStar) {
-          // Sun: continuous deep solar-plasma rumble driven by coronal/photospheric proximity even at low speed!
           const prox = Math.max(0.28, Math.min(1.0, heat * 0.85 + inAtmo * 1.4 + 0.25));
-          airLvl = Math.min(0.24, 0.095 + prox * 0.13 + Math.min(0.04, spd / 24000));
+          airLvl = Math.min(0.22, 0.090 + prox * 0.12 + Math.min(0.035, spd / 24000));
           airFreq = 105 + prox * 115 + Math.min(120, spd * 0.015);
           airQ = 0.55;
-        } else if (isThinAir) {
-          // Mars: thin high-passed dusty CO2 whistle (crisp, airy, lower level than Earth!)
-          const thinScale = Math.min(1.0, effRho * 24.0);
-          airLvl = Math.min(0.11, thinScale * Math.min(1, spd / 620) * (0.075 + bankLoad * 0.04));
-          airFreq = 520 + Math.min(620, spd * 0.36) + bankLoad * 140;
-          airQ = 1.65;
-        } else if (inAtmo > 0.005) {
-          // Earth / Venus / Gas & Ice Giants: smooth airframe slipstream -> heavy dark low-end buffet on Venus/Giants!
-          const denseBoost = isDenseWorld ? 1.28 : 1.0;
-          airLvl = Math.min(0.26, inAtmo * denseBoost * Math.min(1, spd / 800) * (0.115 + bankLoad * 0.08 + (st.cloudFog || 0) * 0.08));
+        } else if (isThinAir && atmoMask > 0.001) {
+          airLvl = Math.min(0.095, atmoMask * (Math.log1p(qPa / 2400) * 0.045 + Math.min(1, spd / 720) * 0.042 + bankLoad * 0.025));
+          airFreq = 480 + Math.min(580, qPa * 0.03 + spd * 0.32) + bankLoad * 120;
+          airQ = 1.45;
+        } else if (atmoMask > 0.001) {
+          const denseBoost = isDenseWorld ? 1.18 : 1.0;
+          const baseAir = Math.log1p(qPa / 2800) * 0.055 + Math.min(1, spd / 900) * 0.045 + bankLoad * 0.032 + (st.cloudFog || 0) * 0.048;
+          airLvl = atmoMask * Math.min(0.14 * denseBoost, baseAir * denseBoost);
           airFreq = isDenseWorld
-            ? (115 + Math.min(240, spd * 0.14) + bankLoad * 75)
-            : (165 + Math.min(460, spd * 0.24) + bankLoad * 105);
-          airQ = isDenseWorld ? 0.52 : 0.68;
+            ? (165 + Math.min(340, qPa * 0.012 + spd * 0.18) + bankLoad * 75)
+            : (220 + Math.min(700, qPa * 0.022 + spd * 0.35) + bankLoad * 95);
+          airQ = isDenseWorld ? 0.62 : 0.75;
         }
-        n.airFilter.frequency.setTargetAtTime(airFreq, now, 0.09);
-        n.airFilter.Q.setTargetAtTime(airQ, now, 0.09);
-        n.airGain.gain.setTargetAtTime(Math.max(0.0001, airLvl), now, 0.09);
+        n.airFilter.frequency.setTargetAtTime(airFreq, now, 0.085);
+        n.airFilter.Q.setTargetAtTime(airQ, now, 0.085);
+        n.airGain.gain.setTargetAtTime(Math.max(0.0001, airLvl), now, 0.085);
 
         // Warm Ceramic Thermal Hull Crackle (reentry heat + Venus 737K ambient tick + Sun magnetic crackle bed!)
         const ambientHeat = isStar
@@ -2062,43 +2128,95 @@
       } catch (_) {}
     }
 
-    // Ground skip-bounce damped hull thud + brief filtered scrape (debounced!)
-    playHullBounce(str = 0.5) {
+    // Crisp hull-conducted RCS solenoid valve thump + 45ms pressurized burst on roll/yaw/pitch onset (audible in vacuum too!)
+    triggerRcsValve(pan = 0, amp = 0.75) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
-        if (now - this._lastBounceT < 0.16) return;
-        this._lastBounceT = now;
-        const s = Math.max(0.25, Math.min(1.0, str || 0.5));
+        if (now - this._lastValveT < 0.095) return;
+        this._lastValveT = now;
+        const a = Math.max(0.2, Math.min(1.0, amp));
+
+        const out = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        if (out) {
+          out.pan.value = Math.max(-0.75, Math.min(0.75, pan));
+          out.connect(this.nodes.master);
+          out.connect(this.nodes.cabinReverb);
+        }
+        const dest = out || this.nodes.master;
+
+        // 32ms mechanical solenoid valve thump (135 -> 48 Hz)
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(135, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.032);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(0.0008, now);
+        og.gain.linearRampToValueAtTime(0.068 * a, now + 0.004);
+        og.gain.exponentialRampToValueAtTime(0.0008, now + 0.042);
+        osc.connect(og).connect(dest);
+        osc.start(now); osc.stop(now + 0.048);
+        this._autoDisconnect(osc, og);
+
+        // 45ms pressurized cold-gas nozzle puff
+        if (this.hissBuf) {
+          const src = ctx.createBufferSource();
+          src.buffer = this.hissBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(2800, now);
+          bp.frequency.exponentialRampToValueAtTime(1650, now + 0.045);
+          bp.Q.value = 1.6;
+          const hg = ctx.createGain();
+          hg.gain.setValueAtTime(0.0006, now);
+          hg.gain.linearRampToValueAtTime(0.048 * a, now + 0.006);
+          hg.gain.exponentialRampToValueAtTime(0.0006, now + 0.052);
+          src.connect(bp).connect(hg).connect(dest);
+          src.start(now); src.stop(now + 0.060);
+          this._autoDisconnect(src, bp, hg, out);
+        } else if (out) {
+          setTimeout(() => { try { out.disconnect(); } catch (_) {} }, 90);
+        }
+      } catch (_) {}
+    }
+
+    // Soft upward thruster-cushion sweep when Terrain-Following Skim-Orbit engages (zero impact clunk!)
+    playSkimSweep(urgency = 0.5) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        if (now - this._lastSkimT < 0.65) return;
+        this._lastSkimT = now;
+        const u = Math.max(0.25, Math.min(1.0, urgency || 0.5));
 
         const osc = ctx.createOscillator();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(92, now);
-        osc.frequency.exponentialRampToValueAtTime(34, now + 0.18);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0008, now);
-        g.gain.linearRampToValueAtTime(0.095 * s, now + 0.006);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.20);
-        osc.connect(g).connect(this.nodes.flightBus);
-        g.connect(this.nodes.cabinReverb);
-        osc.start(now); osc.stop(now + 0.22);
-        this._autoDisconnect(osc, g);
+        osc.frequency.setValueAtTime(62, now);
+        osc.frequency.exponentialRampToValueAtTime(98, now + 0.24);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(0.0008, now);
+        og.gain.linearRampToValueAtTime(0.055 * u, now + 0.045);
+        og.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+        osc.connect(og).connect(this.nodes.flightBus);
+        osc.start(now); osc.stop(now + 0.30);
+        this._autoDisconnect(osc, og);
 
-        if (this.crackleBuf) {
+        if (this.hissBuf) {
           const src = ctx.createBufferSource();
-          src.buffer = this.crackleBuf;
-          const flt = ctx.createBiquadFilter();
-          flt.type = 'bandpass';
-          flt.frequency.setValueAtTime(940, now);
-          flt.frequency.exponentialRampToValueAtTime(310, now + 0.16);
-          flt.Q.value = 1.3;
-          const cg = ctx.createGain();
-          cg.gain.setValueAtTime(0.0008, now);
-          cg.gain.linearRampToValueAtTime(0.055 * s, now + 0.012);
-          cg.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
-          src.connect(flt).connect(cg).connect(this.nodes.flightBus);
-          src.start(now); src.stop(now + 0.20);
-          this._autoDisconnect(src, flt, cg);
+          src.buffer = this.hissBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(340, now);
+          bp.frequency.exponentialRampToValueAtTime(920, now + 0.24);
+          bp.Q.value = 1.4;
+          const hg = ctx.createGain();
+          hg.gain.setValueAtTime(0.0006, now);
+          hg.gain.linearRampToValueAtTime(0.036 * u, now + 0.040);
+          hg.gain.exponentialRampToValueAtTime(0.0006, now + 0.26);
+          src.connect(bp).connect(hg).connect(this.nodes.master);
+          hg.connect(this.nodes.cabinReverb);
+          src.start(now); src.stop(now + 0.28);
+          this._autoDisconnect(src, bp, hg);
         }
       } catch (_) {}
     }
@@ -4598,12 +4716,13 @@
 
     void main() {
       vec3 smoothN = normalize(vNorm);
-      vec3 L = normalize(uSunDir);
+      // When viewing planets orbiting the Sun (uBodyId == 0), light radiates outward from the Sun at origin!
+      vec3 L = (uBodyId == 0 && uBodyMode > 0) ? normalize(-vWorldPos) : normalize(uSunDir);
       vec3 Vb = normalize(uCamPos - vWorldPos);
 
-      // Real Earth/parent cylindrical umbra shadow on orbiting/incoming bodies!
+      // Real planet cylindrical umbra shadow on orbiting/incoming bodies (Sun itself never casts a shadow!)
       float sunVis = 1.0;
-      if (uEarthExists > 0.5) {
+      if (uEarthExists > 0.5 && uBodyId != 0) {
         float proj = dot(vWorldPos, L);
         if (proj < 0.0) {
           float perp = length(vWorldPos - L * proj);
@@ -4667,8 +4786,8 @@
           }
           fragColor = vec4(filmicTonemap(litM, uExposure), 1.0);
           return;
-        } else {
-          // Companion Earth (Apollo Earthrise in Moon's sky!): continents, oceans, swirling clouds & Rayleigh blue rim!
+        } else if (uBodyMode == 2) {
+          // Companion Earth (Apollo Earthrise in Moon's sky & Jewel-like Pale Blue Dot from Sun!)
           float landH = fbm4(nLoc * 2.15 + vec3(1.3, -0.7, 2.1));
           float det = fbm3(nLoc * 9.5 + vec3(-2.1, 1.4, 0.6));
           float lat = abs(nLoc.y);
@@ -4704,13 +4823,12 @@
           litE += rimCol * rim * (0.18 + 0.95 * dayC);
           fragColor = vec4(filmicTonemap(litE, uExposure), 1.0);
           return;
-        }
-        if (uBodyMode == 3) {
+        } else if (uBodyMode == 3) {
           // Universal Solar System Companion Sphere (Jupiter/Saturn/Uranus/Neptune/Mars/Venus/Mercury & all 21 Moons/Dwarfs!)
           float det = fbm3(nLoc * 9.0 + vec3(uSeed, -1.3, 1.9));
           vec3 cS;
           if (uMoonFeat.w > 1.5) {
-            // Gas/Ice Giant companion (banded atmosphere + limb rim!)
+            // Gas/Ice Giant or Venus cloud-shrouded companion (banded atmosphere + limb rim!)
             float shear = (fbm3(nLoc * 5.0 + vec3(uTime * 0.015, 0.0, 0.0)) - 0.5) * 0.22;
             float b1 = 0.5 + 0.5 * sin((nLoc.y * 12.0 + shear * 2.5) * 3.14159);
             cS = mix(uColor, uMoonColB, smoothstep(0.22, 0.78, b1));
@@ -4720,18 +4838,38 @@
             float tM = smoothstep(0.34, 0.68, lH);
             if (uMoonFeat.w < -0.2) tM = mix(tM, smoothstep(-0.22, 0.26, nLoc.x), clamp(-uMoonFeat.w, 0.0, 1.0));
             cS = mix(uColor, uMoonColB, tM) * (0.80 + det * 0.34);
+            if (uMoonFeat.x > 0.2) {
+              vec3 fi = floor(nLoc * 7.5 - 0.5);
+              float minD = 9.0;
+              for (int dz = 0; dz <= 1; dz++) {
+                for (int dy = 0; dy <= 1; dy++) {
+                  for (int dx = 0; dx <= 1; dx++) {
+                    vec3 c = fi + vec3(float(dx), float(dy), float(dz));
+                    vec3 j = vec3(hash3(c + uSeed), hash3(c + vec3(17.3, 31.7, 5.1)), hash3(c + vec3(43.1, 11.9, 27.4)));
+                    vec3 dv = (c + 0.18 + j * 0.64) - nLoc * 7.5;
+                    minD = min(minD, dot(dv, dv));
+                  }
+                }
+              }
+              float dC = sqrt(minD);
+              cS = mix(cS, cS * 0.65, smoothstep(0.30, 0.12, dC) * uMoonFeat.x * 0.52);
+              cS = mix(cS, uMoonColC * 1.15, exp(-pow((dC - 0.33) / 0.06, 2.0)) * uMoonFeat.x * 0.32);
+            }
             if (uMoonFeat.y > 0.1) {
               float l1 = 1.0 - smoothstep(0.0, 0.055, abs(fbm3(nLoc * 7.5 + vec3(1.2)) - 0.50));
               cS = mix(cS, uMoonColC, l1 * uMoonFeat.y * 0.72);
             }
             if (uMoonFeat.z > 0.85) {
               float vent = smoothstep(0.76, 0.86, fbm3(nLoc * 9.5 + vec3(3.4)));
-              cS += blackbody(1550.0 + vent * 1200.0) * vent * 0.9;
+              cS += blackbody(1550.0 + vent * 1200.0) * vent * 0.95;
+            } else if (uMoonFeat.z > 0.65) {
+              float hM = 1.0 - smoothstep(0.28, 0.44, length(nLoc - normalize(vec3(0.62, 0.06, 0.78))));
+              cS = mix(cS, uMoonColC, hM * 0.90);
             }
           }
           if (uThermal > 0.5) { fragColor = vec4(thermalFLIR(120.0 + diffC * 240.0), 1.0); return; }
           float rim = pow(1.0 - max(0.0, dot(smoothN, Vb)), 3.0);
-          vec3 litC = cS * (0.04 + 1.15 * diffC) + uMoonColC * rim * (uMoonFeat.w > 1.5 ? 0.55 : 0.12) * dayC;
+          vec3 litC = cS * (0.04 + 1.15 * diffC) + uMoonColC * rim * (uMoonFeat.w > 1.5 ? 0.55 : 0.16) * dayC;
           fragColor = vec4(filmicTonemap(litC, uExposure), 1.0);
           return;
         }
@@ -8232,7 +8370,7 @@
       this.sound = new SoundEngine();
       // Zero-GC scratch telemetry payload for SoundEngine.updateFlightSynth
       this._soundTelemetry = {
-        speedMph: 0, rho: 0, heat: 0, gLoad: 1,
+        speedMph: 0, rho: 0, qPa: 0, heat: 0, gLoad: 1,
         pitchRate: 0, yawRate: 0, rollRate: 0, bankRad: 0,
         takeoffSpool: 0, cloudFog: 0, state: 'landed',
         bodyKind: 'terrestrial', baseTempK: 288,
@@ -8344,7 +8482,12 @@
       this._lastCruiseMph = 240;
       this.shipVtolVel = 0; // vertical VTOL thrust speed (Earth-radii/sec)
       this.shipTakeoffSpool = 0; // 0..1 takeoff thruster spool-up
+      this.shipTakeoffT = 0;     // 0..1.85s 3-stage smooth liftoff clock
       this.shipGearCompress = 0; // damped touchdown gear spring compression
+      this.shipGearVel = 0;      // damped touchdown gear spring velocity
+      this.shipSkimActive = false; // smooth terrain-following skim-orbit hold
+      this.shipSkimTimer = 0;
+      this.shipFlareActive = false; // auto-flare landing cushion active
       this.shipFov = 54; // dynamic FOV breathing (51 deg parked -> 68 deg pulse boost/reentry!)
       this.shipMachFlash = 0; // brief Prandtl-Glauert transonic vapor ring intensity
       this.shipRollRate = 0;
@@ -8373,11 +8516,24 @@
       this.touchRollL = false;
       this.touchRollR = false;
       this.onTouchReset = null;
-      // Smooth animated ground-bounce state (no instant camera snapping!)
-      this.shipBounceVel = 0;
+      // Damped shockwave / touchdown camera jolt (no ground pinball bounce!)
       this.shipBouncePitch = 0;
       this.shipBounceRoll = 0;
       this.shipBounceShake = 0;
+      // Pre-allocated zero-GC 64-particle 3D depth-parallax supercruise/slipstream pool
+      this._warpParts = [];
+      for (let wi = 0; wi < 64; wi++) {
+        let wx = (Math.random() * 2 - 1) * 1.55;
+        let wy = (Math.random() * 2 - 1) * 1.55;
+        if (Math.hypot(wx, wy) < 0.22) { wx += (wx >= 0 ? 0.26 : -0.26); }
+        this._warpParts.push({
+          x: wx, y: wy,
+          z: 0.10 + Math.random() * 1.90,
+          tint: Math.random(),
+          sz: 0.72 + Math.random() * 0.58
+        });
+      }
+      this._warpPartLastT = 0;
       this.keys = {};
       this.surveyAimTarget = null;
       this.companionHover = false;
@@ -9074,6 +9230,11 @@
       this.shipInnerAtmo = isSolid ? smoothstepCPU(18.0, 7.5, miles * 1.60934) : 0;
       this.shipCloseRelief = isSolid ? smoothstepCPU(2.5, 0.08, miles * 1.60934) : 0;
       this.shipTakeoffAuto = 0;
+      this.shipTakeoffT = 0;
+      this.shipGearVel = 0;
+      this.shipSkimActive = false;
+      this.shipSkimTimer = 0;
+      this.shipFlareActive = false;
       this.shipCaptureActive = false;
       this.shipSafetyAlert = '';
       const surf = this.getTerrainAndCraterAt(bestDir[0], bestDir[1], bestDir[2]);
@@ -9146,10 +9307,15 @@
 
       this.shipVtolVel = 0;
       this.shipTakeoffSpool = 0;
+      this.shipTakeoffT = 0;
       this.shipGearCompress = 0;
+      this.shipGearVel = 0;
+      this.shipSkimActive = false;
+      this.shipSkimTimer = 0;
+      this.shipFlareActive = false;
       this.shipMachFlash = 0;
       this.shipRollRate = this.shipPitchRate = this.shipYawRate = 0;
-      this.shipBounceVel = this.shipBouncePitch = this.shipBounceRoll = this.shipBounceShake = 0;
+      this.shipBouncePitch = this.shipBounceRoll = this.shipBounceShake = 0;
       this.shipHeat = 0;
       this.shipPlasma = 0;
       this.shipBlackout = false;
@@ -9302,14 +9468,16 @@
       this.needsRender = true;
     }
 
-    // One-click / Space smooth VTOL Take Off from parked surface stance!
+    // One-click / Space 3-stage smooth VTOL Take Off from parked surface stance!
     initiateTakeOff() {
       if (this.shipState !== 'landed') return;
-      this.shipTakeoffAuto = 1.45;
-      this.shipTakeoffSpool = Math.max(this.shipTakeoffSpool, 0.48);
+      this.shipTakeoffT = 0.001;
+      this.shipTakeoffAuto = 1.85;
+      this.shipTakeoffSpool = Math.max(this.shipTakeoffSpool, 0.12);
+      this.shipGearCompress = Math.max(this.shipGearCompress, 0.35);
+      this.shipGearVel = 0;
       this.shipState = 'takeoff';
-      this.shipVtolVel = Math.max(this.shipVtolVel, 0.0000044);
-      this.shipTargetMph = Math.max(this.shipTargetMph, 165);
+      this.shipVtolVel = 0; // smooth cubic climb starts after 0.35s spool-up (zero pop!)
       this.sound.playTakeoffIgnition();
       this.needsRender = true;
     }
@@ -9863,12 +10031,12 @@
           addOrbital(bd, dist, ang, 0.12 * (i + 1), visR);
         }
       } else if (cur.key === 'sun') {
-        // Sun -> show Mercury, Venus, Earth & Mars at reachable coronal orbital radii so player can fly straight out to them!
+        // Sun -> show Mercury, Venus, Earth & Mars at realistic petite jewel-like proportions relative to the giant Sun!
         const inner = [
-          ['mercury', 15.0, 0.45, 0.022, 0.36],
-          ['venus',   22.5, 2.05, 0.016, 0.54],
-          ['earth',   31.0, 3.65, 0.012, 0.62],
-          ['mars',    40.0, 5.10, 0.009, 0.44]
+          ['mercury', 16.0, 0.45, 0.022, 0.065],
+          ['venus',   24.0, 2.05, 0.016, 0.110],
+          ['earth',   33.0, 3.65, 0.012, 0.120],
+          ['mars',    43.0, 5.10, 0.009, 0.078]
         ];
         for (let i = 0; i < inner.length; i++) {
           const [ik, dist, ph, sp, vr] = inner[i];
@@ -11597,9 +11765,9 @@
         if (this.shipSteerDrag.active || this.touchRollL || this.touchRollR ||
             Math.abs(this.touchStickX) > 0.01 || Math.abs(this.touchStickY) > 0.01) return true;
         if (this.shipSpeedMph > 0.25 || this.shipTargetMph > 0.25) return true;
-        if (Math.abs(this.shipVtolVel) > 1e-9 || this.shipTakeoffAuto > 0) return true;
+        if (Math.abs(this.shipVtolVel) > 1e-9 || this.shipTakeoffAuto > 0 || this.shipTakeoffT > 0) return true;
         if (Math.abs(this.shipRollRate) > 0.001 || Math.abs(this.shipPitchRate) > 0.001 || Math.abs(this.shipYawRate) > 0.001) return true;
-        if (this.shipBounceShake > 0.002 || this.shipBounceVel > 1e-9 || this.shipHeat > 0.01 || this.shipBlastFlash > 0.01 || this.shipWarpLockTimer > 0.01) return true;
+        if (this.shipBounceShake > 0.002 || this.shipGearCompress > 0.002 || Math.abs(this.shipGearVel) > 0.002 || this.shipSkimActive || this.shipHeat > 0.01 || this.shipBlastFlash > 0.01 || this.shipWarpLockTimer > 0.01) return true;
         if (this.surveyStrikeState === 'countdown' || this.surveyStrikeState === 'inbound') return true;
         return false; // Parked/hovering stationary in Survey -> 30 FPS Eco Idle!
       }
@@ -11792,36 +11960,173 @@
         this.shipCaptureActive = false;
       }
 
-      // Gravity-scaled Takeoff / VTOL / Pulse Boost (Moon feels delightfully light & floaty; Venus/Jupiter feel heavy!)
+      // Gravity-scaled 3-Stage Smooth Liftoff, VTOL Hover, Landing Auto-Flare & Terrain-Following Skim!
       const gravBoost = 1.0 / Math.max(0.38, Math.pow(gRatio, 0.40));
       const vtolScale = gravBoost * Math.max(0.15, Math.min(3.2, R_EARTH_KM / rBodyKm));
+      const rollRight0 = this.shipRight[0] * radUp[0] + this.shipRight[1] * radUp[1] + this.shipRight[2] * radUp[2];
+      const rollUp0    = this.shipUp[0] * radUp[0] + this.shipUp[1] * radUp[1] + this.shipUp[2] * radUp[2];
+      const rollRad0   = Math.atan2(rollRight0, rollUp0);
+      const rollDeg0   = Math.abs(rollRad0 * 180 / Math.PI);
+      const isLand0    = isSolidWorld && (!isEarthWorld || surf0.baseH > surf0.seaLevel);
+      const sinkFps0   = Math.max(0, -sinVel0 * this.shipSpeedMph * 1.46667 - Math.min(0, this.shipVtolVel) * rBodyKm * 3280.84);
       let boostMult = 1.0;
-      if (this.shipTakeoffAuto > 0) {
-        this.shipTakeoffAuto = Math.max(0, this.shipTakeoffAuto - dt);
-        this.shipVtolVel = Math.min(0.000014 * vtolScale, this.shipVtolVel + 0.000018 * vtolScale * dt);
-        if (this.shipTargetMph < 195) this.shipTargetMph = Math.min(195, this.shipTargetMph + 140 * dt);
+      let skimLevelRate = 0;
+      let skimGLoadBoost = 0;
+
+      // 3-Stage Smooth Liftoff Sequence (0-0.35s spool/unload -> 0.35-1.10s cubic climb & flare -> 1.10-1.85s clean transition)
+      if (this.shipTakeoffT > 0) {
+        this.shipTakeoffT += dt;
+        this.shipTakeoffAuto = Math.max(0, 1.85 - this.shipTakeoffT);
+        const tkT = this.shipTakeoffT;
+        if (tkT < 0.35) {
+          const u = tkT / 0.35;
+          const sm = u * u * (3 - 2 * u);
+          this.shipTakeoffSpool = Math.max(this.shipTakeoffSpool, 0.12 + sm * 0.88);
+          this.shipGearCompress = 0.35 * (1.0 - sm);
+          this.shipVtolVel = 0;
+        } else if (tkT < 1.10) {
+          const u = (tkT - 0.35) / 0.75;
+          const ease = u * u * (3 - 2 * u);
+          const cubic = u * u * u;
+          this.shipTakeoffSpool = 1.0 - u * 0.25;
+          this.shipVtolVel = (9.5e-6 * vtolScale) * ease;
+          const desiredPitch = 0.14 * ease; // soft +8 deg nose-up flare
+          if (sinPitch0 < desiredPitch) {
+            capturePullUp = Math.max(capturePullUp, Math.min(0.95, (desiredPitch - sinPitch0) * 2.2));
+          }
+          const rampMph = 165 * (0.25 * ease + 0.75 * cubic);
+          if (this.shipTargetMph < rampMph) this.shipTargetMph = rampMph;
+        } else if (tkT < 1.85 && aglFt0 < 165) {
+          const u = (tkT - 1.10) / 0.75;
+          this.shipTakeoffSpool = Math.max(0, 0.75 * (1 - u));
+          this.shipVtolVel *= Math.exp(-dt * 2.6);
+          if (this.shipTargetMph < 175) this.shipTargetMph = Math.min(175, this.shipTargetMph + 90 * dt);
+        } else {
+          this.shipTakeoffT = 0;
+          this.shipTakeoffAuto = 0;
+          if (this.shipState === 'takeoff') {
+            this.shipState = !b.hasAtmo ? (this.shipSpeedMph < 85 ? 'hover' : 'space') : (this.shipSpeedMph < 65 ? 'hover' : 'atmo');
+          }
+        }
       }
+
       if (spaceHeld) {
         if (this.shipState === 'landed' && isSolidWorld) {
           this.initiateTakeOff();
         } else if (this.shipState === 'takeoff' || (this.shipState === 'hover' && aglFt0 < 2000 && this.shipSpeedMph < 160)) {
-          this.shipVtolVel = Math.min(0.000016 * vtolScale, this.shipVtolVel + 0.000020 * vtolScale * dt);
-          if (this.shipTargetMph < 220) this.shipTargetMph = Math.min(220, this.shipTargetMph + 120 * dt);
+          if (this.shipTakeoffT <= 0 || this.shipTakeoffT >= 0.35) {
+            this.shipVtolVel = Math.min(0.000014 * vtolScale, this.shipVtolVel + 0.000016 * vtolScale * dt);
+            if (this.shipTargetMph < 220) this.shipTargetMph = Math.min(220, this.shipTargetMph + 115 * dt);
+          }
         } else {
           const altBoostFloor = atmo.trueAltKm > Math.max(80, karmanKm * 0.8) ? 18000 : (atmo.trueAltKm > 12 ? 3200 : 850);
           if (this.shipTargetMph < altBoostFloor) this.shipTargetMph = Math.min(altBoostFloor, this.shipTargetMph + altBoostFloor * dt * 0.9);
           boostMult = 1.65;
         }
-      } else if (this.shipTakeoffAuto <= 0) {
+      } else if (this.shipTakeoffT <= 0) {
         this.shipTakeoffSpool *= Math.exp(-dt * 3.5);
         this.shipVtolVel *= Math.exp(-dt * (3.6 * Math.max(0.45, Math.pow(gRatio, 0.35))));
+      }
+
+      // ---- Forgiving Auto-Flare Landing Cushion vs Lookahead Terrain-Following Low-Pass Skim (ZERO Pinball Bounce!) ----
+      const wasSkimActive = this.shipSkimActive;
+      this.shipFlareActive = false;
+      let skimFloorR = surf0.radius;
+      let inLandingIntent = false;
+
+      if (!this.disintegrated && isSolidWorld && this.shipState !== 'landed' && this.shipState !== 'takeoff') {
+        inLandingIntent = isLand0 && aglFt0 < 190 && this.shipSpeedMph < 220 && rollDeg0 < 32 &&
+          (sinVel0 < -0.004 || xHeld || sHeld || this.shipState === 'hover');
+
+        if (inLandingIntent) {
+          // Auto-Flare Cushion (works in both real atmosphere AND vacuum RCS!)
+          this.shipFlareActive = true;
+          this.shipAutoLevel = true;
+          const targetSinkFps = Math.max(4.0, aglFt0 * 0.12);
+          if (sinkFps0 > targetSinkFps) {
+            const excess = sinkFps0 - targetSinkFps;
+            const flarePull = Math.min(1.15, (excess / Math.max(18, targetSinkFps + 12)) * 0.95);
+            if (sinPitch0 < 0.035) capturePullUp = Math.max(capturePullUp, Math.min(1.15, (0.035 - sinPitch0) * 2.6 + flarePull * 0.35));
+            const dampLiftU = Math.min(0.000012 * vtolScale, (excess / (rBodyKm * 3280.84)) * 0.85);
+            this.shipVtolVel = Math.max(this.shipVtolVel, dampLiftU);
+          } else if (sinPitch0 < 0.035 && aglFt0 < 95) {
+            capturePullUp = Math.max(capturePullUp, Math.min(0.65, (0.035 - sinPitch0) * 2.2));
+          }
+          this.shipSkimActive = false;
+        } else if (this.shipSpeedMph >= 210 || sinkFps0 >= 28 || !isLand0 || rollDeg0 >= 32) {
+          // Lookahead Terrain-Avoidance Low-Pass Skim (0.8s & 1.8s along velocity tangent -> guides smoothly into 180-420 ft skim-orbit!)
+          const velDotR = this.shipVelDir[0] * radUp[0] + this.shipVelDir[1] * radUp[1] + this.shipVelDir[2] * radUp[2];
+          let hvx = this.shipVelDir[0] - radUp[0] * velDotR;
+          let hvy = this.shipVelDir[1] - radUp[1] * velDotR;
+          let hvz = this.shipVelDir[2] - radUp[2] * velDotR;
+          const hvLen = Math.hypot(hvx, hvy, hvz);
+          let maxSurfR = surf0.radius;
+          if (hvLen > 1e-4) {
+            hvx /= hvLen; hvy /= hvLen; hvz /= hvLen;
+            const horizUnitsSec = ((this.shipSpeedMph * 0.00044704) / rBodyKm) * Math.min(1, hvLen);
+            const ang1 = Math.min(0.018, horizUnitsSec * 0.8);
+            const ang2 = Math.min(0.036, horizUnitsSec * 1.8);
+            if (ang1 > 1e-5) {
+              const p1x = radUp[0] + hvx * ang1, p1y = radUp[1] + hvy * ang1, p1z = radUp[2] + hvz * ang1;
+              const l1 = Math.hypot(p1x, p1y, p1z) || 1;
+              const s1 = this.getTerrainAndCraterAt(p1x / l1, p1y / l1, p1z / l1);
+              if (s1.radius > maxSurfR) maxSurfR = s1.radius;
+            }
+            if (ang2 > 2e-5) {
+              const p2x = radUp[0] + hvx * ang2, p2y = radUp[1] + hvy * ang2, p2z = radUp[2] + hvz * ang2;
+              const l2 = Math.hypot(p2x, p2y, p2z) || 1;
+              const s2 = this.getTerrainAndCraterAt(p2x / l2, p2y / l2, p2z / l2);
+              if (s2.radius > maxSurfR) maxSurfR = s2.radius;
+            }
+          }
+          const skimFloorFt = Math.max(180, Math.min(420, 180 + Math.max(0, this.shipSpeedMph - 200) * 0.14));
+          const triggerAltFt = Math.max(320, Math.min(2600, 280 + this.shipSpeedMph * 1.15));
+          const lookaheadAglFt = (r0 - maxSurfR) * rBodyKm * 3280.84;
+          const ttcSkim = closingUnitsSec > 1e-9 ? Math.max(0, r0 - maxSurfR) / closingUnitsSec : 9999;
+          skimFloorR = maxSurfR + (skimFloorFt / (rBodyKm * 3280.84));
+
+          if (lookaheadAglFt < triggerAltFt && (ttcSkim < 2.2 || lookaheadAglFt < skimFloorFt * 1.65)) {
+            const urgency = Math.max(0.15, Math.min(1.0, 1.0 - (lookaheadAglFt - skimFloorFt) / Math.max(120, triggerAltFt - skimFloorFt)));
+            this.shipSkimActive = true;
+            this.shipSkimTimer = 0.42;
+            this.shipSafetyAlert = 'TERRAIN SKIM  ·  LOW ORBIT HOLD';
+            const pullCmd = Math.max(0, Math.min(1.85, (-sinVel0 + 0.035) * (2.4 + 3.2 * urgency)));
+            capturePullUp = Math.max(capturePullUp, pullCmd);
+            skimLevelRate = 2.8 * urgency;
+            skimGLoadBoost = 0.65 + urgency * 1.45;
+            floorTurbulence = Math.max(floorTurbulence, 0.0025 * urgency);
+            // Gently curve velocity toward skim tangent so craft glides cleanly at ~180-420 ft AGL!
+            if (sinVel0 < 0.025) {
+              const targetUp = lookaheadAglFt < skimFloorFt ? 0.045 * urgency : 0.012 * urgency;
+              const liftBias = (targetUp - sinVel0) * Math.min(1, dt * (3.2 + 5.8 * urgency));
+              this.shipVelDir = norm3([
+                this.shipVelDir[0] + radUp[0] * liftBias,
+                this.shipVelDir[1] + radUp[1] * liftBias,
+                this.shipVelDir[2] + radUp[2] * liftBias
+              ]);
+            }
+            if (!wasSkimActive && this.sound && this.sound.playSkimSweep) {
+              this.sound.playSkimSweep(urgency);
+            }
+          } else {
+            this.shipSkimTimer = Math.max(0, this.shipSkimTimer - dt);
+            if (this.shipSkimTimer <= 0) this.shipSkimActive = false;
+            else this.shipSafetyAlert = 'TERRAIN SKIM  ·  LOW ORBIT HOLD';
+          }
+        } else {
+          this.shipSkimTimer = Math.max(0, this.shipSkimTimer - dt);
+          if (this.shipSkimTimer <= 0) this.shipSkimActive = false;
+        }
+      } else {
+        this.shipSkimActive = false;
+        this.shipSkimTimer = 0;
       }
 
       // Flight State classification (Airless Moon/Mercury stay RCS hover/space; Non-solid worlds never 'landed'!)
       if (!isSolidWorld && this.shipState === 'landed') {
         this.shipState = isStarWorld ? 'space' : 'atmo';
       }
-      if (this.shipState === 'takeoff' && aglFt0 > 95) {
+      if (this.shipState === 'takeoff' && aglFt0 > 140 && this.shipTakeoffT >= 1.10) {
         this.shipState = !b.hasAtmo ? (this.shipSpeedMph < 85 ? 'hover' : 'space') : (this.shipSpeedMph < 65 ? 'hover' : 'atmo');
       } else if (this.shipState !== 'landed' && this.shipState !== 'takeoff') {
         if (this.disintegrated || isStarWorld) this.shipState = 'space';
@@ -11865,15 +12170,16 @@
       this.shipPitchRate = this.shipPitchRate * pitchDamp + effPitchCmd * (1.42 * qStiff) * (1 - pitchDamp);
       this.shipYawRate   = this.shipYawRate   * yawDamp   + yawIn   * (this.shipState === 'landed' ? 1.1 : 1.25) * (1 - yawDamp);
 
-      // Subtle weighted cockpit / viewfinder head-sway
+      // Subtle weighted cockpit / viewfinder head-sway (+ smooth G-load pull during terrain skim!)
       const swayLerp = 1 - Math.exp(-dt * 4.8);
       const speedAccN = Math.max(-1, Math.min(1, (this.shipTargetMph * boostMult - this.shipSpeedMph) / Math.max(120, this.shipSpeedMph * 0.6 + 60)));
-      const tgtSwayPitch = Math.max(-0.036, Math.min(0.036, -this.shipPitchRate * 0.018 + speedAccN * 0.014 - this.shipGearCompress * 0.025));
+      const tgtSwayPitch = Math.max(-0.038, Math.min(0.038, -this.shipPitchRate * 0.018 + speedAccN * 0.014 - this.shipGearCompress * 0.024 - skimGLoadBoost * 0.008));
       const tgtSwayYaw   = Math.max(-0.032, Math.min(0.032, -this.shipYawRate * 0.020));
       const tgtSwayRoll  = Math.max(-0.052, Math.min(0.052, -this.shipRollRate * 0.026));
       this.shipSwayPitch += (tgtSwayPitch - this.shipSwayPitch) * swayLerp;
       this.shipSwayYaw   += (tgtSwayYaw   - this.shipSwayYaw)   * swayLerp;
       this.shipSwayRoll  += (tgtSwayRoll  - this.shipSwayRoll)  * swayLerp;
+      if (skimGLoadBoost > 0.01) this.shipGLoad = Math.max(this.shipGLoad, 1.0 + skimGLoadBoost);
 
       if (Math.abs(this.shipRollRate) > 0.0005) {
         const ang = this.shipRollRate * dt;
@@ -11914,11 +12220,11 @@
         }
       }
 
-      // Auto-Level Wings (L key / Level button / Hover assist / Landed stance)
-      if (this.shipAutoLevel || this.shipState === 'landed' || (this.shipState === 'hover' && rollIn === 0 && Math.abs(pitchIn) < 0.05)) {
+      // Auto-Level Wings (L key / Level button / Hover assist / Landed stance / Terrain Skim soft roll-level!)
+      if (this.shipAutoLevel || this.shipState === 'landed' || skimLevelRate > 0.05 || (this.shipState === 'hover' && rollIn === 0 && Math.abs(pitchIn) < 0.05)) {
         const df = radUp[0] * this.shipFwd[0] + radUp[1] * this.shipFwd[1] + radUp[2] * this.shipFwd[2];
         const desUp = norm3([radUp[0] - this.shipFwd[0] * df, radUp[1] - this.shipFwd[1] * df, radUp[2] - this.shipFwd[2] * df]);
-        const rate = this.shipState === 'landed' ? 9.0 : (this.shipAutoLevel ? 5.5 : 2.2);
+        const rate = this.shipState === 'landed' ? 9.0 : Math.max(skimLevelRate, this.shipAutoLevel ? 5.5 : 2.2);
         const lerp = Math.min(1, dt * rate);
         this.shipUp = norm3([
           this.shipUp[0] + (desUp[0] - this.shipUp[0]) * lerp,
@@ -11939,7 +12245,7 @@
         }
       }
 
-      // Smooth animated ground-bounce camera motion (ZERO instant snapping!)
+      // Damped shockwave rotational jolt + critically-damped landing gear spring (zeta=0.75, omega=11)!
       const bRotDamp = Math.exp(-dt * 4.4);
       if (Math.abs(this.shipBouncePitch) > 0.001) {
         const bAng = this.shipBouncePitch * dt;
@@ -11958,8 +12264,17 @@
       if (this.shipBounceShake > 0.002) this.shipBounceShake *= Math.exp(-dt * 9.0);
       else this.shipBounceShake = 0;
 
-      if (this.shipGearCompress > 0.002) this.shipGearCompress *= Math.exp(-dt * 8.5);
-      else this.shipGearCompress = 0;
+      if (this.shipTakeoffT <= 0 && (this.shipGearCompress > 0.001 || Math.abs(this.shipGearVel) > 0.001)) {
+        const sprAcc = -121.0 * this.shipGearCompress - 16.5 * this.shipGearVel;
+        this.shipGearVel += sprAcc * dt;
+        this.shipGearCompress += this.shipGearVel * dt;
+        if (this.shipGearCompress < 0) { this.shipGearCompress = 0; this.shipGearVel *= -0.25; }
+        else if (this.shipGearCompress > 1) { this.shipGearCompress = 1; this.shipGearVel = 0; }
+        if (this.shipGearCompress < 0.001 && Math.abs(this.shipGearVel) < 0.005) {
+          this.shipGearCompress = 0;
+          this.shipGearVel = 0;
+        }
+      }
 
       // Re-orthogonalize basis cleanly
       this.shipFwd = norm3(this.shipFwd);
@@ -12016,7 +12331,7 @@
       this.shipBufPitch = totalBuf > 0.0001 ? (Math.random() - 0.5) * totalBuf : 0;
       this.shipBufRoll  = totalBuf > 0.0001 ? (Math.random() - 0.5) * totalBuf * 1.4 : 0;
 
-      // Advance 64-bit position along true velocity direction + VTOL vertical thrust + non-solid buoyancy + bounce!
+      // Advance 64-bit position along true velocity direction + VTOL vertical thrust + non-solid buoyancy!
       const unitsPerSec = (this.shipSpeedMph * 0.00044704) / rBodyKm;
       const totalDist = unitsPerSec * dt;
       const subSteps = !this.disintegrated && totalDist > 0.002 ? Math.min(10, Math.ceil(totalDist / 0.002)) : 1;
@@ -12024,8 +12339,8 @@
       const subDt = dt / subSteps;
       const minAglBody = this.getMinSurveyAgl();
       const gearAglBody = this.getGearEyeAgl();
-      const bounceDecay = 3.8 * Math.max(0.35, Math.sqrt(Math.max(0.1, gRatio)));
-      const safeSinkFps = 26 / Math.sqrt(Math.max(0.25, gRatio));
+      const safeSinkFps = 32 / Math.sqrt(Math.max(0.25, gRatio));
+      const skimHardAgl = 140 / (rBodyKm * 3280.84);
 
       for (let s = 0; s < subSteps; s++) {
         // Real Orbital Gravity Curvature in Space (> 150 mph in space/vacuum curves smoothly into genuine Keplerian orbits; < 85 mph uses gentle station-keeping hover!)
@@ -12062,16 +12377,6 @@
           this.shipPos[2] += (this.shipPos[2] / rV) * dV;
         }
 
-        if (this.shipBounceVel > 1e-9) {
-          const rB = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
-          const lift = this.shipBounceVel * subDt;
-          this.shipPos[0] += (this.shipPos[0] / rB) * lift;
-          this.shipPos[1] += (this.shipPos[1] / rB) * lift;
-          this.shipPos[2] += (this.shipPos[2] / rB) * lift;
-          this.shipBounceVel *= Math.exp(-subDt * bounceDecay);
-          if (this.shipBounceVel < 1e-9) this.shipBounceVel = 0;
-        }
-
         if (!this.disintegrated) {
           const r = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
           const dirX = this.shipPos[0] / r, dirY = this.shipPos[1] / r, dirZ = this.shipPos[2] / r;
@@ -12097,7 +12402,7 @@
             const surf = this.getTerrainAndCraterAt(dirX, dirY, dirZ);
             const isLand = !isEarthWorld || surf.baseH > surf.seaLevel;
             const floorAgl = this.shipState === 'landed'
-              ? gearAglBody * (1 - this.shipGearCompress * 0.25)
+              ? gearAglBody * (1 - this.shipGearCompress * 0.22)
               : minAglBody;
             const minR = surf.radius + floorAgl;
 
@@ -12113,43 +12418,67 @@
                 this.shipPos[1] = dirY * minR;
                 this.shipPos[2] = dirZ * minR;
               }
-            } else if (r < minR) {
-              const fwdDotUp = this.shipFwd[0] * dirX + this.shipFwd[1] * dirY + this.shipFwd[2] * dirZ;
+            } else if (this.shipState === 'takeoff' && this.shipTakeoffT < 0.35) {
+              // Stay settled smoothly on landing gear during Stage-1 thruster spool-up!
+              const padR = surf.radius + gearAglBody * (1 - this.shipGearCompress * 0.22);
+              this.shipPos[0] = dirX * padR;
+              this.shipPos[1] = dirY * padR;
+              this.shipPos[2] = dirZ * padR;
+            } else {
               const velDotUp = this.shipVelDir[0] * dirX + this.shipVelDir[1] * dirY + this.shipVelDir[2] * dirZ;
+              const fwdDotUp = this.shipFwd[0] * dirX + this.shipFwd[1] * dirY + this.shipFwd[2] * dirZ;
               const sinkFps = Math.max(0, -velDotUp * this.shipSpeedMph * 1.46667 - Math.min(0, vertVel) * rBodyKm * 3280.84);
               const rollDegAbs = Math.abs(rollRadNow * 180 / Math.PI);
+              const canSafeLand = isLand && sinkFps < safeSinkFps && rollDegAbs < 32 &&
+                (this.shipSpeedMph < 220 || this.shipState === 'hover') &&
+                (this.shipSpeedMph < 185 || xHeld || sHeld || this.shipState === 'hover');
 
-              // Gravity-scaled Soft Touchdown vs Skim vs Animated Skip-Bounce!
-              const safeLand = isLand && sinkFps < safeSinkFps && rollDegAbs < 26 && (this.shipSpeedMph < 240 || this.shipState === 'hover');
-              if (safeLand && (this.shipSpeedMph < 180 || xHeld || sHeld || this.shipState === 'hover')) {
+              if (canSafeLand && r <= surf.radius + gearAglBody) {
+                // Smooth damped-spring touchdown (zero sudden elevation pop!)
                 this.shipState = 'landed';
-                this.shipGearCompress = Math.min(1, 0.35 + sinkFps * 0.03);
-                this.shipBounceShake = Math.min(0.45, 0.12 + sinkFps * 0.012);
-                this.sound.playTouchdown(Math.min(1, 0.3 + sinkFps * 0.03));
+                this.shipGearVel = Math.min(6.5, 1.8 + sinkFps * 0.16);
+                this.shipGearCompress = Math.min(0.65, 0.12 + sinkFps * 0.015);
+                this.shipBounceShake = Math.min(0.32, 0.08 + sinkFps * 0.008);
+                this.sound.playTouchdown(Math.min(1, 0.28 + sinkFps * 0.026));
                 this.shipVtolVel = 0;
-                this.shipTargetMph = Math.min(this.shipTargetMph, this.shipSpeedMph * 0.5);
-                const landR = surf.radius + gearAglBody;
+                this.shipTargetMph = Math.min(this.shipTargetMph, this.shipSpeedMph * 0.38);
+                const landR = surf.radius + gearAglBody * (1 - this.shipGearCompress * 0.22);
                 this.shipPos[0] = dirX * landR;
                 this.shipPos[1] = dirY * landR;
                 this.shipPos[2] = dirZ * landR;
-              } else {
+              } else if (!canSafeLand && this.shipState !== 'takeoff') {
+                // Asymptotic Low-Orbit Terrain Skim Floor (140 ft AGL safety contour — smoothly glides along tangent, NEVER pinball-bounces!)
+                const hardSkimR = surf.radius + (inLandingIntent ? minAglBody : skimHardAgl);
+                if (r < hardSkimR) {
+                  const liftR = r + (hardSkimR - r) * Math.min(1, subDt * 14.0 + 0.35);
+                  this.shipPos[0] = dirX * liftR;
+                  this.shipPos[1] = dirY * liftR;
+                  this.shipPos[2] = dirZ * liftR;
+                  this.shipSkimActive = true;
+                  this.shipSkimTimer = 0.45;
+                  this.shipSafetyAlert = 'TERRAIN SKIM  ·  LOW ORBIT HOLD';
+                  if (velDotUp < 0.018) {
+                    const push = (0.024 - velDotUp);
+                    this.shipVelDir = norm3([
+                      this.shipVelDir[0] + dirX * push,
+                      this.shipVelDir[1] + dirY * push,
+                      this.shipVelDir[2] + dirZ * push
+                    ]);
+                  }
+                  if (fwdDotUp < -0.01) {
+                    const fPush = (-fwdDotUp + 0.025) * Math.min(1, subDt * 10.0 + 0.22);
+                    this.shipFwd = norm3([
+                      this.shipFwd[0] + dirX * fPush,
+                      this.shipFwd[1] + dirY * fPush,
+                      this.shipFwd[2] + dirZ * fPush
+                    ]);
+                    if (this.shipPitchRate < 0) this.shipPitchRate *= 0.25;
+                  }
+                }
+              } else if (r < minR) {
                 this.shipPos[0] = dirX * minR;
                 this.shipPos[1] = dirY * minR;
                 this.shipPos[2] = dirZ * minR;
-                if (fwdDotUp > -0.065 && this.shipSpeedMph < 220) {
-                  if (fwdDotUp < 0.01) this.shipBouncePitch = Math.max(this.shipBouncePitch, 0.45 * (0.02 - fwdDotUp));
-                } else if (fwdDotUp < 0.14) {
-                  const impactStr = Math.min(1.0, Math.max(0.22, -fwdDotUp * 1.35 + Math.log10(Math.max(10, this.shipSpeedMph)) * 0.13));
-                  this.shipBouncePitch = Math.max(this.shipBouncePitch, 1.35 + impactStr * 2.15);
-                  if (Math.abs(this.shipBounceRoll) < 0.25) {
-                    this.shipBounceRoll += (this.shipRollRate >= 0 ? 1 : -1) * (0.42 + impactStr * 0.68);
-                  }
-                  const minLiftVel = Math.max(unitsPerSec * (0.28 + impactStr * 0.44), 0.000006 * vtolScale);
-                  this.shipBounceVel = Math.max(this.shipBounceVel, minLiftVel);
-                  this.shipBounceShake = Math.min(1.0, this.shipBounceShake + 0.35 + impactStr * 0.55);
-                  this.sound.playHullBounce(impactStr);
-                  if (this.shipPitchRate < 0) this.shipPitchRate *= 0.15;
-                }
               }
             }
           }
@@ -12182,10 +12511,11 @@
         ? Math.max(0, this.shipThrottlePulse)
         : Math.max(-1, Math.min(1, this.shipThrottlePulse + speedAccN * 0.45));
 
-      // Feed live physics telemetry into the organic Audi-TT / chopper starship synthesizer (zero-GC scratch!)
+      // Feed live physics telemetry into the organic Igor/Sebulba/Exotic starship synthesizer (zero-GC scratch!)
       const st = this._soundTelemetry;
       st.speedMph = this.shipSpeedMph;
       st.rho = atmo.rho;
+      st.qPa = atmo.qPa;
       st.heat = this.shipHeat;
       st.gLoad = this.shipGLoad;
       st.pitchRate = this.shipPitchRate;
@@ -12314,7 +12644,7 @@
           if (closing < 0.10 || this.shipSpeedMph < 8) continue;
           const sinApp = Math.min(0.95, comp.radius / dComp);
           const thetaApp = Math.asin(sinApp);
-          if (thetaApp >= 0.22 || dComp <= comp.radius * 4.2) {
+          if (thetaApp >= 0.18 || dComp <= Math.max(comp.radius * 4.2, 1.4)) {
             const targetDef = SOLAR_BODIES[comp.key];
             const minSafeR = targetDef && targetDef.kind === 'star' ? 2.45 : (targetDef && targetDef.hasRings ? 2.85 : 2.15);
             const dNew = Math.max(minSafeR, Math.min(14.0, 1.0 / Math.max(0.08, sinApp)));
@@ -14487,20 +14817,33 @@
             const site = this.impactSites[i];
             const dir = site.dir;
             const toCam = dir[0] * this.camPos[0] + dir[1] * this.camPos[1] + dir[2] * this.camPos[2];
-            if (toCam < 0.12) continue;
+            if (toCam < -0.04) continue;
+            const limbFade = toCam < 0.22 ? Math.max(0.22, (toCam + 0.04) / 0.26) : 1.0;
             const surf = this.getTerrainAndCraterAt(dir[0], dir[1], dir[2]);
             const p = project3D(this.vpMat, dir[0] * surf.radius, dir[1] * surf.radius, dir[2] * surf.radius, w, h);
             if (!p || p[2] > 1.0) continue;
             const isSel = this.spawnSelectedSiteId === site.id;
             const isHov = this.spawnHoverSiteId === site.id;
             ctx.save();
-            const rPin = (isSel ? 9.5 : (isHov ? 8.0 : 5.5)) * dpr;
-            ctx.strokeStyle = isSel ? 'rgba(255, 212, 138, 0.98)' : (isHov ? 'rgba(255, 192, 118, 0.95)' : 'rgba(255, 152, 86, 0.78)');
+            ctx.globalAlpha = limbFade;
+            const rPin = (isSel ? 9.5 : (isHov ? 8.2 : 5.8)) * dpr;
+            // Subtle animated concentric drop-zone pulse ring (zero shadowBlur!)
+            const pPhase = (this.simTime * (isSel ? 1.15 : 0.72) + i * 0.31) % 1.0;
+            const rPulse = rPin + pPhase * (isSel ? 15 : 10) * dpr;
+            ctx.strokeStyle = isSel
+              ? `rgba(255, 214, 142, ${((1 - pPhase) * 0.62).toFixed(3)})`
+              : `rgba(255, 166, 98, ${((1 - pPhase) * 0.38).toFixed(3)})`;
+            ctx.lineWidth = (isSel ? 1.4 : 1.0) * dpr;
+            ctx.beginPath();
+            ctx.arc(p[0], p[1], rPulse, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = isSel ? 'rgba(255, 212, 138, 0.98)' : (isHov ? 'rgba(255, 192, 118, 0.95)' : 'rgba(255, 152, 86, 0.84)');
             ctx.lineWidth = (isSel || isHov ? 1.8 : 1.25) * dpr;
             ctx.beginPath();
             ctx.arc(p[0], p[1], rPin, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.fillStyle = isSel ? '#fff0d0' : 'rgba(255, 174, 108, 0.90)';
+            ctx.fillStyle = isSel ? '#fff0d0' : 'rgba(255, 174, 108, 0.92)';
             ctx.beginPath();
             ctx.arc(p[0], p[1], (isSel ? 2.8 : 2.1) * dpr, 0, Math.PI * 2);
             ctx.fill();
@@ -14893,34 +15236,88 @@
         ctx.restore();
       }
 
-      // 0C. Atmospheric Slipstream, Cloud Mist & Continuous Supercruise Warp Light-Streaks!
+      // 0C. 3D Depth-Parallax Supercruise & High-Speed Slipstream Particle Field (Zero-GC 64-particle pool!)
       const ws = this.warpState;
       const warpStreak = (ws && ws.active) ? ws.streakAmt : 0;
-      const inAirStreak = bHud.hasAtmo && this.shipTrueAltKm < Math.max(75, karmanHud * 0.85) && this.shipSpeedMph > 400;
+      const inAirStreak = bHud.hasAtmo && this.shipTrueAltKm < Math.max(75, karmanHud * 0.85) && this.shipSpeedMph > 450;
       if (inAirStreak || this.shipSpeedMph > 250000 || warpStreak > 0.02) {
         const baseStr = inAirStreak
-          ? Math.min(0.85, Math.log10(this.shipSpeedMph / 400) * 0.32 + this.shipCloudFog * 0.45)
+          ? Math.min(0.75, Math.log10(this.shipSpeedMph / 450) * 0.28 + this.shipCloudFog * 0.35)
           : (this.shipSpeedMph > 250000 ? Math.min(1, Math.log10(this.shipSpeedMph / 250000) / 2.6) : 0);
         const strAmt = Math.max(baseStr, warpStreak);
-        const streakCount = warpStreak > 0.05 ? 36 : 16;
-        const streakCol = warpStreak > 0.15
-          ? `rgba(182, 228, 255, ${(0.28 * strAmt).toFixed(3)})`
-          : (heat > 0.35
-            ? `rgba(255, 190, 125, ${(0.20 * strAmt).toFixed(3)})`
-            : `rgba(195, 232, 255, ${(0.14 * strAmt).toFixed(3)})`);
-        ctx.strokeStyle = streakCol;
-        ctx.lineWidth = (warpStreak > 0.15 ? (1.15 + warpStreak * 0.75) : 1.15) * dpr;
-        for (let i = 0; i < streakCount; i++) {
-          const ang = (i / streakCount) * Math.PI * 2 + Math.sin(i * 4.1) * 0.14;
-          const speedSp = warpStreak > 0.05 ? (420 + warpStreak * 620) : (240 + strAmt * 260);
-          const spanR = warpStreak > 0.05 ? 340 : 270;
-          const r1 = (95 + ((tSafe * speedSp + i * 73) % spanR)) * dpr;
-          const r2 = r1 + (28 + strAmt * (warpStreak > 0.05 ? 165 : 78)) * dpr;
+        const pDt = Math.max(0.004, Math.min(0.05, this._warpPartLastT > 0 ? (tSafe - this._warpPartLastT) : 0.016));
+        this._warpPartLastT = tSafe;
+        const focal = Math.min(w, h) * 0.56;
+        const zVel = warpStreak > 0.04 ? (1.4 + warpStreak * 3.8) : (0.95 + strAmt * 2.1);
+        const tailZ = warpStreak > 0.04 ? (0.14 + warpStreak * 0.42) : (0.045 + strAmt * 0.16);
+        const shiftX = -(this.shipYawRate || 0) * pDt * 0.45;
+        const shiftY = (this.shipPitchRate || 0) * pDt * 0.45;
+        const activeN = warpStreak > 0.04 ? 64 : Math.max(18, Math.round(20 + strAmt * 36));
+        const parts = this._warpParts;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < activeN; i++) {
+          const pt = parts[i];
+          if (!this.paused) {
+            pt.z -= pDt * zVel * (0.72 + pt.sz * 0.45);
+            pt.x += shiftX;
+            pt.y += shiftY;
+            if (pt.z < 0.08 || Math.abs(pt.x) > 1.85 || Math.abs(pt.y) > 1.85) {
+              let nx = (Math.random() * 2 - 1) * 1.55;
+              let ny = (Math.random() * 2 - 1) * 1.55;
+              if (Math.hypot(nx, ny) < 0.22) nx += (nx >= 0 ? 0.26 : -0.26);
+              pt.x = nx; pt.y = ny; pt.z = 1.65 + Math.random() * 0.45;
+            }
+          }
+          const invZ1 = 1.0 / pt.z;
+          const invZ2 = 1.0 / (pt.z + tailZ * pt.sz);
+          const x1 = cx + pt.x * invZ1 * focal;
+          const y1 = cy + pt.y * invZ1 * focal;
+          const x2 = cx + pt.x * invZ2 * focal;
+          const y2 = cy + pt.y * invZ2 * focal;
+          // Keep central reticle zone whisper-clear
+          const rHead = Math.hypot(x1 - cx, y1 - cy);
+          if (rHead < 44 * dpr) continue;
+          if ((x1 < -30 && x2 < -30) || (x1 > w + 30 && x2 > w + 30) || (y1 < -30 && y2 < -30) || (y1 > h + 30 && y2 > h + 30)) continue;
+          const depthFade = Math.min(1.0, (2.0 - pt.z) / 0.85) * Math.min(1.0, (pt.z - 0.08) / 0.14);
+          const centerFade = Math.min(1.0, (rHead - 44 * dpr) / (68 * dpr));
+          const peakA = Math.min(0.42, (warpStreak > 0.04 ? 0.36 : 0.20) * strAmt * depthFade * centerFade * pt.sz);
+          if (peakA < 0.012) continue;
+
+          // Subtle Doppler tint: cool ice-blue/white in supercruise, warm amber-gold in heated atmosphere
+          let pr = 176, pg = 224, pb = 255;
+          if (heat > 0.30 && warpStreak < 0.15) {
+            pr = 255; pg = 216; pb = 166;
+          } else if (pt.tint > 0.72) {
+            pr = 236; pg = 247; pb = 255;
+          } else if (pt.tint < 0.22 && warpStreak > 0.10) {
+            pr = 148; pg = 208; pb = 255;
+          }
+
+          const lw = Math.min(2.0 * dpr, Math.max(0.65 * dpr, (0.55 + invZ1 * 0.22) * pt.sz * dpr));
+          const grad = ctx.createLinearGradient(x2, y2, x1, y1);
+          grad.addColorStop(0.0, `rgba(${pr}, ${pg}, ${pb}, 0)`);
+          grad.addColorStop(0.75, `rgba(${pr}, ${pg}, ${pb}, ${(peakA * 0.65).toFixed(3)})`);
+          grad.addColorStop(1.0, `rgba(${pr}, ${pg}, ${pb}, ${peakA.toFixed(3)})`);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = lw;
           ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-          ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x1, y1);
           ctx.stroke();
+
+          // Tiny crisp pinpoint mote at leading head (gives particle depth rather than flat lines!)
+          if (warpStreak < 0.45 && pt.z < 1.35) {
+            ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${(peakA * 0.95).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(x1, y1, lw * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
+        ctx.restore();
+      } else {
+        this._warpPartLastT = tSafe;
       }
       // Subtle relativistic blueshift shimmer at midpoint of supercruise swap (zero hard cut!)
       if (ws && ws.flash > 0.005) {
@@ -14988,8 +15385,10 @@
       ctx.shadowBlur = 0;
 
       // 1. TOP-CENTER STARFIELD COMPASS TAPE + HEADING + COORDS + ATMOSPHERIC ZONE
-      const isNarrowHud = w / dpr <= 680;
-      const tapeY = (isNarrowHud ? 28 : 26) * dpr;
+      const cssW = w / dpr;
+      const isNarrowHud = cssW <= 680;
+      const isCompactHud = cssW <= 430;
+      const tapeY = (isCompactHud ? 34 : (isNarrowHud ? 30 : 26)) * dpr;
       const tapeHalfW = Math.min(w * (isNarrowHud ? 0.28 : 0.22), (isNarrowHud ? 138 : 148) * dpr);
       const pxPerDeg = 2.6 * dpr;
       ctx.save();
@@ -15087,8 +15486,11 @@
       }
 
       // 3. ELITE DANGEROUS / STARFIELD CURVED FLANKING TELEMETRY ARCS
-      const arcR = Math.min(w * 0.24, 178 * dpr);
+      const arcR = isCompactHud ? Math.min(w * 0.205, 160 * dpr) : Math.min(w * 0.24, 178 * dpr);
       const arcSpan = 0.50;
+      const valFontSz = isCompactHud ? 12 : 13;
+      const subFontSz = isCompactHud ? 8.2 : 9;
+      const lblFontSz = isCompactHud ? 7.5 : 8;
 
       // Left Arc: Altitude / RADALT (<= 100 mi) -> Reframed Orbital / Closest Body Distance (> 100 mi!)
       ctx.strokeStyle = col(0.28);
@@ -15110,25 +15512,25 @@
         ctx.lineCap = 'butt';
       }
 
-      const lx = cx - arcR - 14 * dpr;
+      const lx = cx - arcR - (isCompactHud ? 10 : 14) * dpr;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       setTextShadow(true);
-      ctx.font = sans(8);
+      ctx.font = sans(lblFontSz);
       ctx.fillStyle = dim(0.62);
       const altHeader = highSpaceFrame
         ? (closestM.isStar ? 'CORONA · SUN' : (!closestM.isCurrent ? `CLOSEST · ${closestM.name.toUpperCase()}` : (closestM.miles >= 25000 ? `DIST · ${closestM.name.toUpperCase()}` : `ORBIT · ${closestM.name.toUpperCase()}`)))
         : (showRadAlt ? 'RADALT' : 'ALTITUDE');
       ctx.fillText(altHeader, lx, cy - 28 * dpr);
-      ctx.font = mono(13);
+      ctx.font = mono(valFontSz);
       ctx.fillStyle = isLanded ? 'rgba(148, 245, 200, 0.96)' : col(0.96);
       const altDisplayVal = highSpaceFrame ? formatSpaceDistMiles(closestM.miles) : formatAltitude(agl, isLanded, rBodyKm);
       ctx.fillText(altDisplayVal, lx, cy - 12 * dpr);
 
       const isSolidHud = bHud.hasSolidSurface !== false;
-      const safeSinkHud = 26 / Math.sqrt(Math.max(0.25, gHud / G_SURFACE));
+      const safeSinkHud = 32 / Math.sqrt(Math.max(0.25, gHud / G_SURFACE));
       const sinkWarn = isSolidHud && showRadAlt && !isLanded && aglFt < 400 && vFps < -safeSinkHud;
-      ctx.font = mono(9);
+      ctx.font = mono(subFontSz);
       ctx.fillStyle = sinkWarn ? 'rgba(255, 128, 92, 0.96)' : dim(0.72);
       if (highSpaceFrame) {
         const radKms = speedKms * sinVel;
@@ -15143,15 +15545,17 @@
         ? (inRingPlaneHud ? 'RING FIELD' : (bHud.inAsteroidBelt ? 'BELT FIELD' : (!closestM.isCurrent ? `SOI · ${closestM.name.toUpperCase()}` : '')))
         : (this.shipState === 'landed' ? 'LANDED · GEAR'
           : this.shipState === 'takeoff' ? 'TAKEOFF'
+          : this.shipSkimActive ? 'TERRAIN SKIM'
+          : this.shipFlareActive ? 'AUTO FLARE'
           : this.shipState === 'hover' ? (!bHud.hasAtmo ? 'RCS HOVER' : 'VTOL HOVER')
-          : (sinkWarn ? 'FLARE / PULL UP' : (isSolidHud && showRadAlt && this.shipSpeedMph < 220 && Math.abs(rollDeg) < 22 ? 'LAND OK' : '')));
+          : (sinkWarn ? 'FLARE / PULL UP' : (isSolidHud && showRadAlt && this.shipSpeedMph < 220 && Math.abs(rollDeg) < 30 ? 'LAND OK' : '')));
       if (stateTag) {
-        ctx.font = sans(8);
-        ctx.fillStyle = sinkWarn ? 'rgba(255, 120, 86, 0.95)' : (stateTag === 'LAND OK' || isLanded ? 'rgba(138, 242, 195, 0.92)' : col(0.82));
+        ctx.font = sans(lblFontSz);
+        ctx.fillStyle = (sinkWarn || stateTag === 'TERRAIN SKIM') ? 'rgba(255, 178, 96, 0.96)' : (stateTag === 'LAND OK' || stateTag === 'AUTO FLARE' || isLanded ? 'rgba(138, 242, 195, 0.94)' : col(0.82));
         ctx.fillText(stateTag, lx, cy + 18 * dpr);
       }
 
-      ctx.font = mono(9);
+      ctx.font = mono(subFontSz);
       ctx.fillStyle = dim(0.66);
       ctx.fillText(`PCH ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(1)}°`, lx, cy + 34 * dpr);
       ctx.fillText(`BNK ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(1)}°`, lx, cy + 47 * dpr);
@@ -15173,24 +15577,24 @@
       ctx.stroke();
       ctx.lineCap = 'butt';
 
-      const rx = cx + arcR + 14 * dpr;
+      const rx = cx + arcR + (isCompactHud ? 10 : 14) * dpr;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       setTextShadow(true);
-      ctx.font = sans(8);
+      ctx.font = sans(lblFontSz);
       ctx.fillStyle = dim(0.62);
       ctx.fillText('HULL HEAT', rx, cy - 28 * dpr);
-      ctx.font = mono(13);
+      ctx.font = mono(valFontSz);
       ctx.fillStyle = heat > 0.55 ? 'rgba(255, 138, 82, 0.96)' : col(0.96);
       ctx.fillText(`${hullK.toLocaleString()} K`, rx, cy - 12 * dpr);
-      ctx.font = mono(9);
+      ctx.font = mono(subFontSz);
       ctx.fillStyle = this.shipBlackout ? 'rgba(255, 138, 92, 0.95)' : dim(0.72);
       ctx.fillText(this.shipBlackout ? 'RF BLACKOUT' : (heat > 0.55 ? 'PEAK HEATING' : (heat > 0.16 ? 'HEATING' : 'NOMINAL')), rx, cy + 4 * dpr);
 
-      ctx.font = sans(8);
+      ctx.font = sans(lblFontSz);
       ctx.fillStyle = dim(0.56);
       ctx.fillText(velSub, rx, cy + 26 * dpr);
-      ctx.font = mono(10);
+      ctx.font = mono(isCompactHud ? 9.5 : 10);
       ctx.fillStyle = col(0.92);
       ctx.fillText(velPrimary, rx, cy + 40 * dpr);
       setTextShadow(false);
@@ -15222,21 +15626,20 @@
         }
       }
 
-      // 4B. Whisper-Minimal Virtual Drag-Steer Tether (Shows drag direction & center deadzone while steering!)
+      // 4B. Whisper-Minimal Virtual Drag-Steer Tether (Anchored to swayed boresight (cx, cy)!)
       if (this.shipSteerDrag.active && !this.paused && !(ws && ws.active)) {
-        const sCx = w * 0.5, sCy = h * 0.5;
-        const tx = sCx + this.shipSteerDrag.dx * 88 * dpr;
-        const ty = sCy + this.shipSteerDrag.dy * 88 * dpr;
+        const tx = cx + this.shipSteerDrag.dx * 88 * dpr;
+        const ty = cy + this.shipSteerDrag.dy * 88 * dpr;
         ctx.save();
         ctx.strokeStyle = col(0.24);
         ctx.lineWidth = 1.0 * dpr;
         ctx.beginPath();
-        ctx.arc(sCx, sCy, 14 * dpr, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 14 * dpr, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = col(0.46);
         ctx.lineWidth = 1.15 * dpr;
         ctx.beginPath();
-        ctx.moveTo(sCx, sCy);
+        ctx.moveTo(cx, cy);
         ctx.lineTo(tx, ty);
         ctx.stroke();
         ctx.fillStyle = col(0.84);
@@ -15248,11 +15651,13 @@
 
       // 5. DIEGETIC TAKEOFF PROMPT WHEN PARKED ON THE SURFACE
       if (isLanded) {
+        setTextShadow(true);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = sans(9.5);
-        ctx.fillStyle = 'rgba(170, 245, 215, 0.90)';
+        ctx.fillStyle = 'rgba(170, 245, 215, 0.92)';
         ctx.fillText('PRESS [SPACE] OR CLICK START', cx, cy + 48 * dpr);
+        setTextShadow(false);
       }
 
       // 5A. Subtle Amber Diamond HUD Waypoints for Nearby Recorded Impact Craters (< 50 km when below 200 km alt!)
@@ -15404,11 +15809,13 @@
           : (remKm >= 10000 ? `${Math.round(remKm).toLocaleString()} km`
           : `${Math.round(remKm).toLocaleString()} km`);
         const phaseTag = ws.phase === 'approach' || ws.phase === 'capture' ? 'APPROACHING' : 'SUPERCRUISE →';
+        setTextShadow(true);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = mono(10);
         ctx.fillStyle = 'rgba(175, 236, 255, 0.96)';
         ctx.fillText(`${phaseTag} ${destDef.name.toUpperCase()}  ·  ${remStr}`, cx, tapeY + 52 * dpr);
+        setTextShadow(false);
       } else if (this.surveyStrikeState !== 'idle' && !this.disintegrated) {
         const stY = tapeY + 52 * dpr;
         ctx.textAlign = 'center';
@@ -15440,20 +15847,24 @@
           setTextShadow(false);
         }
       } else if (this.shipSafetyAlert && !this.disintegrated) {
+        setTextShadow(true);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = sans(9.5);
-        ctx.fillStyle = 'rgba(255, 168, 96, 0.96)';
+        ctx.fillStyle = 'rgba(255, 178, 102, 0.96)';
         ctx.fillText(this.shipSafetyAlert, cx, tapeY + 52 * dpr);
+        setTextShadow(false);
       } else if (this.shipCaptureActive && !this.disintegrated) {
+        setTextShadow(true);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = sans(9);
-        ctx.fillStyle = 'rgba(150, 236, 255, 0.92)';
+        ctx.fillStyle = 'rgba(150, 236, 255, 0.94)';
         const capLabel = !bHud.hasAtmo
           ? 'GRAVITY WELL AUTO-BRAKE  ·  RETRO THRUSTERS'
           : 'INNER ATMOSPHERE CAPTURE  ·  DAMPENERS & AUTO-LEVEL';
         ctx.fillText(capLabel, cx, tapeY + 52 * dpr);
+        setTextShadow(false);
       }
 
       ctx.restore();
@@ -16105,11 +16516,15 @@
   const spawnImpactWrap   = document.getElementById('spawnImpactWrap');
   const spawnImpactSelect = document.getElementById('spawnImpactSelect');
 
+  const pauseViewSwitch = document.getElementById('pauseViewSwitch');
   function setModePills(activeKey) {
     Object.entries(modeBtns).forEach(([k, b]) => {
       if (!b) return;
       b.classList.toggle('is-active', k === activeKey);
       b.setAttribute('aria-pressed', k === activeKey ? 'true' : 'false');
+    });
+    pauseViewSwitch?.querySelectorAll('.pause-view-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.viewMode === activeKey);
     });
   }
 
@@ -16171,7 +16586,9 @@
       const prefix = selIdx >= 0 ? `Impact #${selIdx + 1} · ` : '';
       spawnZoneLabel.textContent = `${prefix}${biome} · ${altStr}`;
     } else {
-      spawnZoneLabel.textContent = `Click ${bDef.name} to place beacon`;
+      spawnZoneLabel.textContent = sim.impactSites.length > 0
+        ? `Click strike marker or ${bDef.name}`
+        : `Click ${bDef.name} to place beacon`;
     }
   }
 
@@ -16442,12 +16859,40 @@
   const btnPauseResume = document.getElementById('btnPauseResume');
   const btnPauseReset  = document.getElementById('btnPauseReset');
   const prefSpaceNav   = document.getElementById('prefSpaceNav');
-  const controlsTabs   = document.getElementById('controlsTabs');
+  const pauseTabsEl    = document.getElementById('pauseTabs');
   const prefThermal    = document.getElementById('prefThermal');
   const prefSound      = document.getElementById('prefSound');
   const prefCinema     = document.getElementById('prefCinema');
   let pauseMenuOpen = false;
   let wasPausedBeforeMenu = false;
+
+  function setActivePauseTab(tabKey) {
+    pauseTabsEl?.querySelectorAll('.pause-tab').forEach(btn => {
+      const act = btn.dataset.pauseTab === tabKey;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-pause-pane]').forEach(pane => {
+      pane.classList.toggle('hidden', pane.dataset.pausePane !== tabKey);
+    });
+  }
+  pauseTabsEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pause-tab');
+    if (btn && btn.dataset.pauseTab) setActivePauseTab(btn.dataset.pauseTab);
+  });
+  pauseViewSwitch?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pause-view-btn');
+    if (!btn || !btn.dataset.viewMode) return;
+    const key = btn.dataset.viewMode;
+    if (sim.surveyPickMode) cancelSurveyPickMode(key);
+    else if (sim.mode === 'survey') exitSurveyToMode(key);
+    else {
+      setModePills(key);
+      sim.setMode(key);
+      updateZoomLabel();
+      updateHUD();
+    }
+  });
 
   function syncSpaceNavUI() {
     const mode = sim.warpLockEnabled ? 'warp' : (sim.showPlanetTags ? 'tags' : 'off');
@@ -16472,21 +16917,6 @@
     syncSpaceNavUI();
     sim.needsRender = true;
   }
-
-  function setActiveControlTab(tabKey) {
-    controlsTabs?.querySelectorAll('.ctrl-tab').forEach(btn => {
-      const act = btn.dataset.ctrlTab === tabKey;
-      btn.classList.toggle('is-active', act);
-      btn.setAttribute('aria-selected', act ? 'true' : 'false');
-    });
-    document.querySelectorAll('[data-ctrl-pane]').forEach(pane => {
-      pane.classList.toggle('hidden', pane.dataset.ctrlPane !== tabKey);
-    });
-  }
-  controlsTabs?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.ctrl-tab');
-    if (btn && btn.dataset.ctrlTab) setActiveControlTab(btn.dataset.ctrlTab);
-  });
 
   function setThermalView(on) {
     sim.showThermal = !!on;
@@ -16573,7 +17003,8 @@
     sim.resetTouchControls();
     clearCanvasPointers();
     syncPausePrefs();
-    setActiveControlTab(IS_MOBILE ? 'touch' : (sim.mode === 'survey' ? 'survey' : 'orbital'));
+    setModePills(sim.mode);
+    setActivePauseTab('view');
     pauseOverlay?.classList.remove('hidden');
     btnPauseMenu?.setAttribute('aria-expanded', 'true');
     sim.needsRender = true;
