@@ -15,11 +15,64 @@
   const IS_MOBILE    = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
     !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
-  // ---- Full Navigable & Affectable Solar System Catalog (Real Radius, Gravity, Binding Energy, Atmospheres & Interiors!) ----
-  const SOLAR_ORDER = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
+  // ---- Full Navigable & Affectable Solar System Catalog (Sun, All 8 Planets, 21 Major Moons, Dwarf Planets & Asteroid Belt!) ----
+  const SOLAR_ORDER = [
+    'sun',
+    'mercury', 'venus', 'earth', 'moon', 'mars', 'phobos', 'deimos',
+    'ceres', 'vesta', 'pallas',
+    'jupiter', 'io', 'europa', 'ganymede', 'callisto',
+    'saturn', 'mimas', 'enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus',
+    'uranus', 'miranda', 'ariel', 'umbriel', 'titania', 'oberon',
+    'neptune', 'proteus', 'triton',
+    'pluto', 'charon', 'eris'
+  ];
+
+  // Compact factory for rocky/icy/volcanic moons & dwarf planets (id: 10 universal GPU moon shader)
+  function makeWorld(o) {
+    const isIcy = !!o.isIcy;
+    const hasAtmo = !!o.hasAtmo;
+    return Object.assign({
+      id: 10, kind: isIcy ? 'icy-moon' : 'terrestrial',
+      hasSolidSurface: true, hasOcean: false, hasAtmo, atmoDens: hasAtmo ? (o.atmoDens || 0.3) : 0.0,
+      hasClouds: !!o.hasClouds, cloudAlpha: o.cloudAlpha || 0.0,
+      rho0: o.rho0 || 0.0, scaleH_km: o.scaleH_km || 0.0, karmanKm: o.karmanKm || 0,
+      soundCoeff: o.soundCoeff || 0.0, sgK: o.sgK || 0.0, flightFloorKm: 0,
+      coreR: o.coreR || (isIcy ? 0.38 : 0.22), outerCoreR: o.outerCoreR || (isIcy ? 0.72 : 0.44),
+      coreColor: o.coreColor || (isIcy ? [0.92, 0.84, 0.76] : [1.34, 0.92, 0.48]),
+      hasShearInterior: true,
+      dSC_m: o.dSC_m || Math.max(1800, Math.min(28000, Math.round(31400 / Math.max(0.08, o.gravity || 0.5)))),
+      impactArchetype: isIcy ? 'icy' : 'regolith',
+      isBrightWorld: !!o.isBrightWorld,
+      telemetryLabels: o.telemetryLabels || { primary: isIcy ? 'Ice Shell' : 'Regolith', secondary: isIcy ? 'Sub-Ocean' : 'Exosphere' },
+      hasRings: false,
+      atmoDay: o.atmoDay || [0.46, 0.48, 0.54], atmoNight: o.atmoNight || [0.02, 0.03, 0.05],
+      cloudTint: o.cloudTint || [0.90, 0.88, 0.85],
+      surfColA: o.surfColA || [0.30, 0.30, 0.32],
+      surfColB: o.surfColB || [0.64, 0.64, 0.66],
+      surfColC: o.surfColC || [0.85, 0.88, 0.92],
+      surfFeat: o.surfFeat || [0.75, 0.0, 0.0, isIcy ? 0.8 : 0.0], // [craterAmt, lineae/grooves, volcano/heart/spot, twoTone/iceSheen]
+      isIcy,
+      inAsteroidBelt: !!o.inAsteroidBelt,
+      parent: o.parent || null,
+      orbitDistR: o.orbitDistR || 0,
+      orbitPhase: o.orbitPhase || 0,
+      orbitSpeed: o.orbitSpeed || 0.015,
+      orbitIncl: o.orbitIncl || 0.06,
+      layers: o.layers || (isIcy ? [
+        ['radial-gradient(circle,#d8cfc4,#7c7268)', 'Silicate Core', 'Rocky Interior'],
+        ['#2a628f', 'Water-Ice Mantle', 'Warm Convecting Ice'],
+        ['#b8d2e6', 'Cryogenic Ice Crust', `${o.baseTempK || 100} K · H₂O Ice`]
+      ] : [
+        ['radial-gradient(circle,#f2c882,#a66424)', 'Metallic-Silicate Core', 'Dense Interior'],
+        ['#5c483c', 'Silicate Mantle', 'Rigid Rock'],
+        ['#7a7672', 'Regolith Crust', 'Heavily Cratered']
+      ])
+    }, o);
+  }
+
   const SOLAR_BODIES = {
     sun: {
-      id: 0, key: 'sun', name: 'Sun', subtitle: 'G2V Star', kind: 'star',
+      id: 0, key: 'sun', name: 'Sun', group: 'Star', subtitle: 'G2V Star', kind: 'star',
       radiusKm: 696340, gravity: 274.0, eBind: 2.28e41,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 0.90, hasClouds: false, cloudAlpha: 0.0,
       rho0: 0.0002, scaleH_km: 24000.0, karmanKm: 38000, soundCoeff: 128.0, sgK: 6.0e-4, flightFloorKm: 1800,
@@ -36,7 +89,7 @@
       ]
     },
     mercury: {
-      id: 1, key: 'mercury', name: 'Mercury', subtitle: 'Iron-Core World', kind: 'terrestrial',
+      id: 1, key: 'mercury', name: 'Mercury', group: 'Inner Planets', subtitle: 'Iron-Core World', kind: 'terrestrial',
       radiusKm: 2440, gravity: 3.70, eBind: 1.80e30,
       hasSolidSurface: true, hasOcean: false, hasAtmo: false, atmoDens: 0.0, hasClouds: false, cloudAlpha: 0.0,
       rho0: 0.0, scaleH_km: 0.0, karmanKm: 0, soundCoeff: 0.0, sgK: 0.0, flightFloorKm: 0,
@@ -52,7 +105,7 @@
       ]
     },
     venus: {
-      id: 2, key: 'venus', name: 'Venus', subtitle: 'Greenhouse World', kind: 'terrestrial',
+      id: 2, key: 'venus', name: 'Venus', group: 'Inner Planets', subtitle: 'Greenhouse World', kind: 'terrestrial',
       radiusKm: 6052, gravity: 8.87, eBind: 1.60e32,
       hasSolidSurface: true, hasOcean: false, hasAtmo: true, atmoDens: 1.30, hasClouds: true, cloudAlpha: 0.90,
       rho0: 65.0, scaleH_km: 15.9, karmanKm: 250, soundCoeff: 15.6, sgK: 1.896e-4, flightFloorKm: 0,
@@ -68,7 +121,7 @@
       ]
     },
     earth: {
-      id: 3, key: 'earth', name: 'Earth', subtitle: 'Oceanic World', kind: 'terrestrial',
+      id: 3, key: 'earth', name: 'Earth', group: 'Inner Planets', subtitle: 'Oceanic World', kind: 'terrestrial',
       radiusKm: 6371, gravity: 9.81, eBind: 2.24e32,
       hasSolidSurface: true, hasOcean: true, hasAtmo: true, atmoDens: 1.0, hasClouds: true, cloudAlpha: 0.80,
       rho0: 1.225, scaleH_km: 7.6, karmanKm: 100, soundCoeff: 20.05, sgK: 1.7415e-4, flightFloorKm: 0,
@@ -88,7 +141,8 @@
       ]
     },
     moon: {
-      id: 4, key: 'moon', name: 'Moon', subtitle: 'Earth Satellite', kind: 'terrestrial',
+      id: 4, key: 'moon', name: 'Moon', selectLabel: '↳ Moon', group: 'Inner Planets', parent: 'earth',
+      subtitle: 'Earth Satellite', kind: 'terrestrial',
       radiusKm: 1737, gravity: 1.62, eBind: 1.24e29,
       hasSolidSurface: true, hasOcean: false, hasAtmo: false, atmoDens: 0.0, hasClouds: false, cloudAlpha: 0.0,
       rho0: 0.0, scaleH_km: 0.0, karmanKm: 0, soundCoeff: 0.0, sgK: 0.0, flightFloorKm: 0,
@@ -96,6 +150,7 @@
       impactArchetype: 'regolith', isBrightWorld: false, telemetryLabels: { primary: 'Regolith', secondary: 'Maria' },
       hasRings: false, atmoDay: [0.45, 0.45, 0.48], atmoNight: [0.02, 0.02, 0.03], cloudTint: [0.85, 0.85, 0.88],
       baseTempK: 220, coreTempK: 1600, orbitAU: 1.0026, orbitAng: 0.025, navColor: '#d8dce2',
+      orbitDistR: 14.5, orbitPhase: 0.85, orbitSpeed: 0.014, orbitIncl: 0.11,
       layers: [
         ['radial-gradient(circle,#ffdf9e,#c97a28)', 'Lunar Core', 'Small Fe Core'],
         ['#8e321a', 'Partial Melt', 'Deep Silicate'],
@@ -104,7 +159,7 @@
       ]
     },
     mars: {
-      id: 5, key: 'mars', name: 'Mars', subtitle: 'Red Planet', kind: 'terrestrial',
+      id: 5, key: 'mars', name: 'Mars', group: 'Inner Planets', subtitle: 'Red Planet', kind: 'terrestrial',
       radiusKm: 3390, gravity: 3.72, eBind: 4.90e30,
       hasSolidSurface: true, hasOcean: false, hasAtmo: true, atmoDens: 0.34, hasClouds: true, cloudAlpha: 0.22,
       rho0: 0.020, scaleH_km: 11.1, karmanKm: 125, soundCoeff: 15.6, sgK: 1.898e-4, flightFloorKm: 0,
@@ -119,8 +174,59 @@
         ['linear-gradient(135deg,#e08056,#3b160d)', 'CO₂ Atmosphere', '0.006 bar Dusty']
       ]
     },
+    phobos: makeWorld({
+      key: 'phobos', name: 'Phobos', selectLabel: '↳ Phobos', group: 'Inner Planets', parent: 'mars',
+      subtitle: 'Inner Martian Moon', radiusKm: 11.3, gravity: 0.0057, eBind: 4.5e15,
+      baseTempK: 233, coreTempK: 280, orbitAU: 1.5201, orbitAng: 3.802, navColor: '#a6988c',
+      orbitDistR: 2.9, orbitPhase: 0.6, orbitSpeed: 0.036, orbitIncl: 0.04,
+      surfColA: [0.22, 0.19, 0.17], surfColB: [0.42, 0.37, 0.33], surfColC: [0.56, 0.50, 0.44],
+      surfFeat: [0.95, 0.22, 0.0, 0.0]
+    }),
+    deimos: makeWorld({
+      key: 'deimos', name: 'Deimos', selectLabel: '↳ Deimos', group: 'Inner Planets', parent: 'mars',
+      subtitle: 'Outer Martian Moon', radiusKm: 6.2, gravity: 0.003, eBind: 3.6e14,
+      baseTempK: 233, coreTempK: 260, orbitAU: 1.5202, orbitAng: 3.805, navColor: '#b5a899',
+      orbitDistR: 5.4, orbitPhase: 2.8, orbitSpeed: 0.018, orbitIncl: 0.06,
+      surfColA: [0.28, 0.24, 0.21], surfColB: [0.48, 0.43, 0.38], surfColC: [0.60, 0.55, 0.48],
+      surfFeat: [0.72, 0.0, 0.0, 0.0]
+    }),
+
+    // ---- Main Asteroid Belt (2.2 – 3.3 AU, Live 3D Asteroid Belt Field!) ----
+    ceres: makeWorld({
+      key: 'ceres', name: 'Ceres', selectLabel: 'Ceres · Asteroid Belt', group: 'Asteroid Belt',
+      subtitle: 'Asteroid Belt Dwarf Planet', radiusKm: 473, gravity: 0.28, eBind: 4.8e25,
+      isIcy: true, inAsteroidBelt: true, baseTempK: 168, coreTempK: 420, orbitAU: 2.77, orbitAng: 4.42, navColor: '#b8b4aa',
+      surfColA: [0.20, 0.20, 0.21], surfColB: [0.40, 0.40, 0.41], surfColC: [0.92, 0.94, 0.96],
+      surfFeat: [0.92, 0.0, 0.55, 0.15], // bright Occator salt faculae spots
+      layers: [
+        ['#6c665e', 'Hydrated Rock Core', 'Muddy Silicate'],
+        ['#4a7090', 'Briny Ice Mantle', 'Water-Ice & Salts'],
+        ['#585654', 'Carbonaceous Crust', 'Occator Salt Spots']
+      ]
+    }),
+    vesta: makeWorld({
+      key: 'vesta', name: 'Vesta', selectLabel: 'Vesta · Asteroid Belt', group: 'Asteroid Belt',
+      subtitle: 'Belt Protoplanet', radiusKm: 263, gravity: 0.25, eBind: 1.5e25,
+      inAsteroidBelt: true, baseTempK: 175, coreTempK: 480, orbitAU: 2.36, orbitAng: 4.32, navColor: '#cfc8be',
+      surfColA: [0.30, 0.28, 0.26], surfColB: [0.58, 0.55, 0.51], surfColC: [0.76, 0.72, 0.66],
+      surfFeat: [0.94, 0.30, 0.0, 0.0],
+      layers: [
+        ['#d99848', 'Metallic Fe-Ni Core', 'Differentiated Core'],
+        ['#6e5642', 'Olivine Mantle', 'Rocky Interior'],
+        ['#7a746c', 'Basaltic Crust', 'Rheasilvia Basin']
+      ]
+    }),
+    pallas: makeWorld({
+      key: 'pallas', name: 'Pallas', selectLabel: 'Pallas · Asteroid Belt', group: 'Asteroid Belt',
+      subtitle: 'Belt Protoplanet', radiusKm: 256, gravity: 0.21, eBind: 1.0e25,
+      inAsteroidBelt: true, baseTempK: 164, coreTempK: 360, orbitAU: 2.77, orbitAng: 4.56, navColor: '#a6a49e',
+      surfColA: [0.18, 0.18, 0.19], surfColB: [0.36, 0.37, 0.39], surfColC: [0.56, 0.58, 0.60],
+      surfFeat: [0.96, 0.0, 0.0, 0.0]
+    }),
+
+    // ---- Jupiter System ----
     jupiter: {
-      id: 6, key: 'jupiter', name: 'Jupiter', subtitle: 'Gas Giant', kind: 'gas',
+      id: 6, key: 'jupiter', name: 'Jupiter', group: 'Jupiter System', subtitle: 'Gas Giant', kind: 'gas',
       radiusKm: 69911, gravity: 24.79, eBind: 2.00e36,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.15, hasClouds: true, cloudAlpha: 0.24,
       rho0: 0.16, scaleH_km: 27.0, karmanKm: 420, soundCoeff: 72.0, sgK: 6.55e-5, flightFloorKm: 85,
@@ -135,8 +241,60 @@
         ['linear-gradient(135deg,#e4c49c,#a65532)', 'Ammonia Bands', 'Zonal Jet Streams']
       ]
     },
+    io: makeWorld({
+      key: 'io', name: 'Io', selectLabel: '↳ Io', group: 'Jupiter System', parent: 'jupiter',
+      subtitle: 'Volcanic Jovian Moon', radiusKm: 1821, gravity: 1.80, eBind: 1.5e29,
+      baseTempK: 130, coreTempK: 1800, orbitAU: 5.2028, orbitAng: 5.101, navColor: '#f5d25c',
+      orbitDistR: 3.4, orbitPhase: 0.55, orbitSpeed: 0.028, orbitIncl: 0.02,
+      surfColA: [0.68, 0.34, 0.10], surfColB: [0.94, 0.86, 0.38], surfColC: [1.0, 0.38, 0.06],
+      surfFeat: [0.15, 0.0, 0.95, 0.0], // volcanic sulfur calderas & glowing silicate lava!
+      coreR: 0.28, outerCoreR: 0.54, coreColor: [1.65, 1.15, 0.45],
+      layers: [
+        ['#f5b842', 'Fe-FeS Core', 'Tidally Heated'],
+        ['#c83a14', 'Magma Ocean Mantle', 'Silicate Partial Melt'],
+        ['#e8c642', 'Sulfur-Silicate Crust', '400+ Active Volcanoes']
+      ]
+    }),
+    europa: makeWorld({
+      key: 'europa', name: 'Europa', selectLabel: '↳ Europa', group: 'Jupiter System', parent: 'jupiter',
+      subtitle: 'Subsurface Ocean Moon', radiusKm: 1561, gravity: 1.31, eBind: 6.4e28,
+      isIcy: true, baseTempK: 102, coreTempK: 1400, orbitAU: 5.2045, orbitAng: 5.103, navColor: '#d9e3ec',
+      orbitDistR: 4.9, orbitPhase: 2.1, orbitSpeed: 0.020, orbitIncl: 0.03,
+      surfColA: [0.62, 0.56, 0.48], surfColB: [0.88, 0.87, 0.84], surfColC: [0.58, 0.32, 0.20],
+      surfFeat: [0.12, 0.95, 0.0, 0.85], // crisscrossing reddish tectonic lineae on bright ice!
+      layers: [
+        ['#c88440', 'Iron-Silicate Core', 'Metallic Core'],
+        ['#6a584e', 'Rocky Mantle', 'Tidal Heating'],
+        ['#1870b8', 'Global Salt Ocean', '100 km Deep Liquid'],
+        ['#e2e8ee', 'Fractured Ice Shell', 'Lineae & Chaos']
+      ]
+    }),
+    ganymede: makeWorld({
+      key: 'ganymede', name: 'Ganymede', selectLabel: '↳ Ganymede', group: 'Jupiter System', parent: 'jupiter',
+      subtitle: 'Largest Solar Moon', radiusKm: 2634, gravity: 1.43, eBind: 3.2e29,
+      isIcy: true, baseTempK: 110, coreTempK: 1650, orbitAU: 5.2072, orbitAng: 5.106, navColor: '#b8afa2',
+      orbitDistR: 6.9, orbitPhase: 3.85, orbitSpeed: 0.014, orbitIncl: 0.025,
+      surfColA: [0.34, 0.30, 0.26], surfColB: [0.68, 0.65, 0.60], surfColC: [0.82, 0.84, 0.86],
+      surfFeat: [0.76, 0.52, 0.0, 0.45],
+      layers: [
+        ['#e8b058', 'Liquid Iron Core', 'Intrinsic Magnetosphere'],
+        ['#685446', 'Silicate Mantle', 'Rocky Shell'],
+        ['#2066a4', 'Subsurface Ocean', 'Deep Salty Layer'],
+        ['#9c9488', 'Grooved Ice Crust', 'Dark & Light Sulci']
+      ]
+    }),
+    callisto: makeWorld({
+      key: 'callisto', name: 'Callisto', selectLabel: '↳ Callisto', group: 'Jupiter System', parent: 'jupiter',
+      subtitle: 'Ancient Cratered Moon', radiusKm: 2410, gravity: 1.24, eBind: 1.9e29,
+      isIcy: true, baseTempK: 134, coreTempK: 950, orbitAU: 5.2126, orbitAng: 5.110, navColor: '#8c867e',
+      orbitDistR: 9.6, orbitPhase: 5.3, orbitSpeed: 0.009, orbitIncl: 0.03,
+      surfColA: [0.22, 0.20, 0.19], surfColB: [0.44, 0.41, 0.38], surfColC: [0.86, 0.88, 0.90],
+      surfFeat: [0.98, 0.0, 0.32, 0.25] // ancient dark crust with bright fresh ice crater rays!
+    }),
+
+    // ---- Saturn System ----
     saturn: {
-      id: 7, key: 'saturn', name: 'Saturn', subtitle: 'Ringed Giant', kind: 'gas',
+      id: 7, key: 'saturn', name: 'Saturn', group: 'Saturn System', subtitle: 'Ringed Giant', kind: 'gas',
       radiusKm: 58232, gravity: 10.44, eBind: 2.20e35,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.05, hasClouds: true, cloudAlpha: 0.18,
       rho0: 0.19, scaleH_km: 59.5, karmanKm: 620, soundCoeff: 72.0, sgK: 6.55e-5, flightFloorKm: 110,
@@ -149,11 +307,84 @@
         ['radial-gradient(circle,#fff4dc,#a8bedc)', 'Rock-Ice Core', '12,000 K · Dense'],
         ['#7898c0', 'Metallic Hydrogen', 'Conductive Layer'],
         ['#caa468', 'Liquid H₂ / He', 'Deep Envelope'],
-        ['linear-gradient(135deg,#f0dca4,#b6985e)', 'Cloud Bands & Rings', 'Water-Ice Rings']
+        ['linear-gradient(135deg,#f0dca4,#b6985e)', 'Cloud Bands & Rings', '3D Water-Ice Rocks']
       ]
     },
+    mimas: makeWorld({
+      key: 'mimas', name: 'Mimas', selectLabel: '↳ Mimas', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Herschel Crater Moon', radiusKm: 198, gravity: 0.064, eBind: 1.9e23,
+      isIcy: true, baseTempK: 64, coreTempK: 260, orbitAU: 9.5012, orbitAng: 1.451, navColor: '#d0d2d6',
+      orbitDistR: 2.85, orbitPhase: 0.35, orbitSpeed: 0.030, orbitIncl: 0.04,
+      surfColA: [0.46, 0.47, 0.49], surfColB: [0.78, 0.80, 0.82], surfColC: [0.90, 0.92, 0.95],
+      surfFeat: [0.96, 0.0, 0.0, 0.55]
+    }),
+    enceladus: makeWorld({
+      key: 'enceladus', name: 'Enceladus', selectLabel: '↳ Enceladus', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Cryovolcanic Ice Moon', radiusKm: 252, gravity: 0.113, eBind: 1.1e24,
+      isIcy: true, isBrightWorld: true, baseTempK: 75, coreTempK: 340, orbitAU: 9.5016, orbitAng: 1.452, navColor: '#eef8ff',
+      orbitDistR: 3.45, orbitPhase: 1.55, orbitSpeed: 0.024, orbitIncl: 0.02,
+      surfColA: [0.76, 0.82, 0.88], surfColB: [0.96, 0.98, 1.00], surfColC: [0.32, 0.72, 0.96],
+      surfFeat: [0.22, 0.88, 0.0, 0.95], // luminous snow-white ice + blue tiger stripes!
+      layers: [
+        ['#7a7066', 'Porous Rocky Core', 'Hydrothermal Vents'],
+        ['#1e7ec8', 'Global Liquid Ocean', 'Plume Reservoir'],
+        ['#f0f6fc', 'Fresh Water-Ice Shell', 'Tiger Stripe Geysers']
+      ]
+    }),
+    tethys: makeWorld({
+      key: 'tethys', name: 'Tethys', selectLabel: '↳ Tethys', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Bright Icy Moon', radiusKm: 531, gravity: 0.146, eBind: 1.6e25,
+      isIcy: true, baseTempK: 86, coreTempK: 280, orbitAU: 9.502, orbitAng: 1.453, navColor: '#e2e6ea',
+      orbitDistR: 4.15, orbitPhase: 2.7, orbitSpeed: 0.019, orbitIncl: 0.03,
+      surfColA: [0.58, 0.60, 0.62], surfColB: [0.88, 0.90, 0.92], surfColC: [0.94, 0.96, 0.98],
+      surfFeat: [0.82, 0.35, 0.0, 0.75]
+    }),
+    dione: makeWorld({
+      key: 'dione', name: 'Dione', selectLabel: '↳ Dione', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Ice-Cliff Moon', radiusKm: 561, gravity: 0.232, eBind: 4.4e25,
+      isIcy: true, baseTempK: 87, coreTempK: 340, orbitAU: 9.5025, orbitAng: 1.454, navColor: '#d4d8de',
+      orbitDistR: 4.95, orbitPhase: 3.9, orbitSpeed: 0.015, orbitIncl: 0.02,
+      surfColA: [0.42, 0.44, 0.46], surfColB: [0.82, 0.84, 0.86], surfColC: [0.96, 0.97, 1.00],
+      surfFeat: [0.74, 0.56, 0.0, 0.65]
+    }),
+    rhea: makeWorld({
+      key: 'rhea', name: 'Rhea', selectLabel: '↳ Rhea', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Second-Largest Saturn Moon', radiusKm: 764, gravity: 0.264, eBind: 1.4e26,
+      isIcy: true, baseTempK: 76, coreTempK: 360, orbitAU: 9.5035, orbitAng: 1.456, navColor: '#cfd2d6',
+      orbitDistR: 6.1, orbitPhase: 5.0, orbitSpeed: 0.012, orbitIncl: 0.03,
+      surfColA: [0.44, 0.45, 0.46], surfColB: [0.78, 0.79, 0.80], surfColC: [0.92, 0.94, 0.96],
+      surfFeat: [0.90, 0.24, 0.0, 0.55]
+    }),
+    titan: makeWorld({
+      key: 'titan', name: 'Titan', selectLabel: '↳ Titan', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Methane-Haze World', radiusKm: 2575, gravity: 1.35, eBind: 2.8e29,
+      isIcy: true, hasAtmo: true, atmoDens: 1.25, hasClouds: true, cloudAlpha: 0.62,
+      rho0: 5.3, scaleH_km: 21.0, karmanKm: 280, soundCoeff: 19.6, sgK: 1.65e-4,
+      atmoDay: [0.94, 0.62, 0.24], atmoNight: [0.18, 0.09, 0.03], cloudTint: [0.95, 0.68, 0.30],
+      baseTempK: 94, coreTempK: 1200, orbitAU: 9.508, orbitAng: 1.460, navColor: '#f0a850',
+      orbitDistR: 8.6, orbitPhase: 0.95, orbitSpeed: 0.0085, orbitIncl: 0.04,
+      surfColA: [0.22, 0.16, 0.10], surfColB: [0.68, 0.46, 0.22], surfColC: [0.06, 0.10, 0.14], // dark methane lakes!
+      surfFeat: [0.20, 0.15, 0.0, 0.30],
+      telemetryLabels: { primary: 'Ice Crust', secondary: 'N₂ / CH₄ Haze' },
+      layers: [
+        ['#7a6a5c', 'Hydrous Silicate Core', 'Rocky Interior'],
+        ['#2a628e', 'Subsurface Water Ocean', 'Liquid H₂O-NH₃'],
+        ['#a47238', 'Water-Ice Bedrock', '94 K · Methane Seas'],
+        ['linear-gradient(135deg,#f2a648,#7a3e10)', 'Nitrogen-Methane Haze', '1.45 bar Dense Air']
+      ]
+    }),
+    iapetus: makeWorld({
+      key: 'iapetus', name: 'Iapetus', selectLabel: '↳ Iapetus', group: 'Saturn System', parent: 'saturn',
+      subtitle: 'Two-Tone Saturn Moon', radiusKm: 735, gravity: 0.223, eBind: 9.1e25,
+      isIcy: true, baseTempK: 110, coreTempK: 320, orbitAU: 9.524, orbitAng: 1.470, navColor: '#c4b8a8',
+      orbitDistR: 13.0, orbitPhase: 2.3, orbitSpeed: 0.0055, orbitIncl: 0.22,
+      surfColA: [0.12, 0.10, 0.09], surfColB: [0.84, 0.85, 0.86], surfColC: [0.92, 0.92, 0.94],
+      surfFeat: [0.76, 0.0, 0.0, -0.95] // negative w triggers iconic two-tone Cassini Regio hemisphere dichotomy!
+    }),
+
+    // ---- Uranus System ----
     uranus: {
-      id: 8, key: 'uranus', name: 'Uranus', subtitle: 'Ice Giant', kind: 'ice',
+      id: 8, key: 'uranus', name: 'Uranus', group: 'Uranus System', subtitle: 'Ice Giant', kind: 'ice',
       radiusKm: 25362, gravity: 8.69, eBind: 1.20e34,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 0.95, hasClouds: true, cloudAlpha: 0.14,
       rho0: 0.42, scaleH_km: 27.7, karmanKm: 320, soundCoeff: 64.0, sgK: 7.2e-5, flightFloorKm: 60,
@@ -168,8 +399,50 @@
         ['#7ad6e2', 'Methane Haze', '98° Axial Tilt']
       ]
     },
+    miranda: makeWorld({
+      key: 'miranda', name: 'Miranda', selectLabel: '↳ Miranda', group: 'Uranus System', parent: 'uranus',
+      subtitle: 'Patchwork Cliff Moon', radiusKm: 236, gravity: 0.079, eBind: 5.3e23,
+      isIcy: true, baseTempK: 60, coreTempK: 220, orbitAU: 19.201, orbitAng: 4.351, navColor: '#c4cdd4',
+      orbitDistR: 3.1, orbitPhase: 0.4, orbitSpeed: 0.025, orbitIncl: 1.48,
+      surfColA: [0.36, 0.38, 0.40], surfColB: [0.70, 0.72, 0.75], surfColC: [0.88, 0.90, 0.94],
+      surfFeat: [0.65, 0.85, 0.0, 0.55]
+    }),
+    ariel: makeWorld({
+      key: 'ariel', name: 'Ariel', selectLabel: '↳ Ariel', group: 'Uranus System', parent: 'uranus',
+      subtitle: 'Icy Canyon Moon', radiusKm: 579, gravity: 0.249, eBind: 6.5e25,
+      isIcy: true, baseTempK: 60, coreTempK: 300, orbitAU: 19.2015, orbitAng: 4.352, navColor: '#d0d8e0',
+      orbitDistR: 4.3, orbitPhase: 1.7, orbitSpeed: 0.019, orbitIncl: 1.48,
+      surfColA: [0.46, 0.48, 0.50], surfColB: [0.78, 0.80, 0.83], surfColC: [0.92, 0.95, 0.98],
+      surfFeat: [0.58, 0.72, 0.0, 0.65]
+    }),
+    umbriel: makeWorld({
+      key: 'umbriel', name: 'Umbriel', selectLabel: '↳ Umbriel', group: 'Uranus System', parent: 'uranus',
+      subtitle: 'Dark Ancient Moon', radiusKm: 585, gravity: 0.250, eBind: 6.0e25,
+      isIcy: true, baseTempK: 61, coreTempK: 290, orbitAU: 19.202, orbitAng: 4.353, navColor: '#8a9098',
+      orbitDistR: 5.6, orbitPhase: 3.1, orbitSpeed: 0.014, orbitIncl: 1.48,
+      surfColA: [0.16, 0.17, 0.19], surfColB: [0.34, 0.36, 0.39], surfColC: [0.78, 0.82, 0.86],
+      surfFeat: [0.92, 0.0, 0.22, 0.25]
+    }),
+    titania: makeWorld({
+      key: 'titania', name: 'Titania', selectLabel: '↳ Titania', group: 'Uranus System', parent: 'uranus',
+      subtitle: 'Largest Uranian Moon', radiusKm: 788, gravity: 0.379, eBind: 2.6e26,
+      isIcy: true, baseTempK: 70, coreTempK: 380, orbitAU: 19.203, orbitAng: 4.355, navColor: '#cbc4bc',
+      orbitDistR: 7.4, orbitPhase: 4.4, orbitSpeed: 0.010, orbitIncl: 1.48,
+      surfColA: [0.40, 0.38, 0.36], surfColB: [0.68, 0.66, 0.64], surfColC: [0.84, 0.86, 0.88],
+      surfFeat: [0.74, 0.50, 0.0, 0.50]
+    }),
+    oberon: makeWorld({
+      key: 'oberon', name: 'Oberon', selectLabel: '↳ Oberon', group: 'Uranus System', parent: 'uranus',
+      subtitle: 'Outer Uranian Moon', radiusKm: 761, gravity: 0.354, eBind: 2.0e26,
+      isIcy: true, baseTempK: 70, coreTempK: 360, orbitAU: 19.204, orbitAng: 4.357, navColor: '#b5a8a0',
+      orbitDistR: 9.4, orbitPhase: 5.6, orbitSpeed: 0.008, orbitIncl: 1.48,
+      surfColA: [0.30, 0.26, 0.25], surfColB: [0.58, 0.53, 0.50], surfColC: [0.82, 0.80, 0.78],
+      surfFeat: [0.88, 0.20, 0.0, 0.40]
+    }),
+
+    // ---- Neptune System ----
     neptune: {
-      id: 9, key: 'neptune', name: 'Neptune', subtitle: 'Ice Giant', kind: 'ice',
+      id: 9, key: 'neptune', name: 'Neptune', group: 'Neptune System', subtitle: 'Ice Giant', kind: 'ice',
       radiusKm: 24622, gravity: 11.15, eBind: 1.70e34,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.0, hasClouds: true, cloudAlpha: 0.22,
       rho0: 0.45, scaleH_km: 19.7, karmanKm: 260, soundCoeff: 64.0, sgK: 7.2e-5, flightFloorKm: 55,
@@ -182,8 +455,67 @@
         ['#164488', 'Superionic Mantle', 'Water-Ammonia Ice'],
         ['#2c64d8', 'Methane Storms', '2,100 km/h Winds']
       ]
-    }
+    },
+    proteus: makeWorld({
+      key: 'proteus', name: 'Proteus', selectLabel: '↳ Proteus', group: 'Neptune System', parent: 'neptune',
+      subtitle: 'Inner Neptunian Moon', radiusKm: 210, gravity: 0.07, eBind: 2.4e23,
+      baseTempK: 51, coreTempK: 200, orbitAU: 30.101, orbitAng: 2.851, navColor: '#8e929a',
+      orbitDistR: 3.4, orbitPhase: 1.1, orbitSpeed: 0.024, orbitIncl: 0.04,
+      surfColA: [0.16, 0.16, 0.18], surfColB: [0.34, 0.35, 0.38], surfColC: [0.50, 0.52, 0.56],
+      surfFeat: [0.92, 0.0, 0.0, 0.15]
+    }),
+    triton: makeWorld({
+      key: 'triton', name: 'Triton', selectLabel: '↳ Triton', group: 'Neptune System', parent: 'neptune',
+      subtitle: 'Retrograde Nitrogen Moon', radiusKm: 1353, gravity: 0.78, eBind: 1.0e28,
+      isIcy: true, hasAtmo: true, atmoDens: 0.16, rho0: 0.00014, scaleH_km: 15.0, karmanKm: 120, soundCoeff: 12.0, sgK: 1.5e-4,
+      atmoDay: [0.68, 0.80, 0.96], atmoNight: [0.06, 0.10, 0.18],
+      baseTempK: 38, coreTempK: 950, orbitAU: 30.103, orbitAng: 2.853, navColor: '#e2ccd2',
+      orbitDistR: 6.4, orbitPhase: 3.6, orbitSpeed: -0.015, orbitIncl: 0.38, // retrograde inclined orbit!
+      surfColA: [0.58, 0.48, 0.46], surfColB: [0.88, 0.80, 0.78], surfColC: [0.94, 0.96, 1.00],
+      surfFeat: [0.32, 0.62, 0.0, 0.80]
+    }),
+
+    // ---- Kuiper Belt Dwarf Worlds ----
+    pluto: makeWorld({
+      key: 'pluto', name: 'Pluto', group: 'Kuiper Belt',
+      subtitle: 'Kuiper Dwarf Planet', radiusKm: 1188, gravity: 0.62, eBind: 5.0e27,
+      isIcy: true, hasAtmo: true, atmoDens: 0.18, rho0: 0.0001, scaleH_km: 50.0, karmanKm: 200, soundCoeff: 12.0, sgK: 1.4e-4,
+      atmoDay: [0.52, 0.74, 0.98], atmoNight: [0.04, 0.09, 0.18],
+      baseTempK: 44, coreTempK: 750, orbitAU: 39.5, orbitAng: 0.55, navColor: '#d8bca6',
+      surfColA: [0.42, 0.22, 0.15], surfColB: [0.78, 0.68, 0.58], surfColC: [0.96, 0.94, 0.90],
+      surfFeat: [0.42, 0.18, 0.78, 0.60], // bright Tombaugh Regio nitrogen heart!
+      layers: [
+        ['#6c5e54', 'Rocky Silicate Core', '70% Radius'],
+        ['#2a5c88', 'Water-Ice Mantle', 'Possible Deep Ocean'],
+        ['#d4baa2', 'N₂ / CH₄ / CO Ice', '44 K · Tombaugh Regio']
+      ]
+    }),
+    charon: makeWorld({
+      key: 'charon', name: 'Charon', selectLabel: '↳ Charon', group: 'Kuiper Belt', parent: 'pluto',
+      subtitle: 'Pluto Binary Companion', radiusKm: 606, gravity: 0.29, eBind: 8.0e25,
+      isIcy: true, baseTempK: 53, coreTempK: 380, orbitAU: 39.5005, orbitAng: 0.551, navColor: '#b8b2ae',
+      orbitDistR: 6.2, orbitPhase: 1.4, orbitSpeed: 0.016, orbitIncl: 0.08,
+      surfColA: [0.40, 0.39, 0.40], surfColB: [0.68, 0.68, 0.70], surfColC: [0.52, 0.24, 0.18], // reddish polar cap Mordor Macula
+      surfFeat: [0.68, 0.42, 0.0, 0.45]
+    }),
+    eris: makeWorld({
+      key: 'eris', name: 'Eris', group: 'Kuiper Belt',
+      subtitle: 'Scattered-Disc Dwarf', radiusKm: 1163, gravity: 0.82, eBind: 8.4e27,
+      isIcy: true, isBrightWorld: true, baseTempK: 42, coreTempK: 720, orbitAU: 67.7, orbitAng: 2.15, navColor: '#e8eef5',
+      surfColA: [0.68, 0.70, 0.74], surfColB: [0.94, 0.95, 0.98], surfColC: [0.84, 0.89, 0.96],
+      surfFeat: [0.55, 0.15, 0.0, 0.92]
+    })
   };
+
+  // Precompute parent -> children moon lists for instant zero-GC system lookups!
+  const SOLAR_CHILDREN = {};
+  for (const k of SOLAR_ORDER) {
+    const b = SOLAR_BODIES[k];
+    if (b.parent) {
+      if (!SOLAR_CHILDREN[b.parent]) SOLAR_CHILDREN[b.parent] = [];
+      SOLAR_CHILDREN[b.parent].push(k);
+    }
+  }
 
   const IMPACTOR_MATS = {
     ice:      { name: 'Icy Comet',   density: 900,   strength: 0.35, color: [0.72, 0.89, 1.00], penetrator: 0.6 },
@@ -2311,7 +2643,7 @@
       float craterD = 0.0;
       float craterR = 0.0;
       float crackAmt = 0.0;
-      bool isSolid = (uBodyId >= 1 && uBodyId <= 5);
+      bool isSolid = (uBodyId >= 1 && uBodyId <= 5) || (uBodyId >= 10);
 
       if (uIsHorizon > 0.5) {
         // 3D WIDE HORIZON SLAB MODE (yArch curve + high-detail surface + vertical strata craters!)
@@ -2395,7 +2727,7 @@
       // Cumulative 3D crater carving (solid worlds only!) + dispersive P/Rayleigh waves + antipodal focusing + basin stress!
       float shockHeave = 0.0;
       float stressProx = 0.0;
-      bool isBrittleReg = (uBodyId == 1 || uBodyId == 4);
+      bool isBrittleReg = (uBodyId == 1 || uBodyId == 4 || uBodyId >= 10);
       float dscR = max(0.0002, uDSCRad);
       if (aFaceType < 1.5 && r > max(0.32, uCoreR + 0.04)) {
         for (int i = 0; i < ${MAX_IMPACTS}; i++) {
@@ -2566,6 +2898,10 @@
     uniform float uOuterCoreR;
     uniform vec3 uCoreColor;
     uniform vec3 uAtmoDay;
+    uniform vec3 uMoonColA;
+    uniform vec3 uMoonColB;
+    uniform vec3 uMoonColC;
+    uniform vec4 uMoonFeat;      // x=craterAmt, y=lineae/grooves, z=volcano/spot, w=iceSheen/twoTone
     uniform float uExposure;
     uniform vec4 uTargetMarker;  // xyz = unit target dir (or horizon xyz), w = angular/world radius
     uniform float uTargetActive;
@@ -2617,7 +2953,7 @@
         : (r > 0.0001 ? vPos / r : vec3(0.0, 1.0, 0.0));
       vec3 V = normalize(uCamPos - vPos);
       vec3 L = normalize(uSunDir);
-      bool isSolid = (uBodyId >= 1 && uBodyId <= 5);
+      bool isSolid = (uBodyId >= 1 && uBodyId <= 5) || (uBodyId >= 10);
       bool isSun = (uBodyId == 0);
       bool isGas = (uBodyId == 6 || uBodyId == 7);
       bool isIce = (uBodyId == 8 || uBodyId == 9);
@@ -3079,9 +3415,22 @@
           vec3 earthCrustCol = isContCut ? vec3(0.38, 0.34, 0.30) : vec3(0.18, 0.20, 0.23);
           vec3 cCrust = (uBodyId == 4 ? vec3(0.46, 0.46, 0.48) : (uBodyId == 5 ? vec3(0.56, 0.28, 0.18) : (uBodyId == 1 ? vec3(0.38, 0.36, 0.34) : (uBodyId == 3 ? earthCrustCol : vec3(0.32, 0.29, 0.26))))) * (0.84 + fine * 0.30);
 
-          // Cool muted mantle on geologically quieter Moon/Mercury/Mars
+          // Cool muted mantle on geologically quieter Moon/Mercury/Mars/Moons; icy subsurface ocean on icy moons!
           if (uBodyId == 4) { cLowM *= 0.62; cUpM = mix(cUpM, vec3(0.26, 0.23, 0.22), 0.55); }
           else if (uBodyId == 5) { cLowM *= 0.80; }
+          else if (uBodyId >= 10) {
+            if (uMoonFeat.w > 0.35 || uMoonFeat.w < -0.2) {
+              cOuter = mix(vec3(0.42, 0.36, 0.32), vec3(0.30, 0.26, 0.24), swirl);
+              cLowM  = mix(vec3(0.10, 0.36, 0.62), vec3(0.18, 0.54, 0.78), swirl);
+              cUpM   = mix(vec3(0.30, 0.58, 0.78), vec3(0.68, 0.80, 0.88), swirl);
+            } else if (uMoonFeat.z > 0.85) {
+              cLowM  = mix(vec3(1.15, 0.34, 0.06), vec3(0.82, 0.20, 0.04), swirl);
+              cUpM   = mix(vec3(0.75, 0.26, 0.06), vec3(0.48, 0.16, 0.05), swirl);
+            } else {
+              cLowM *= 0.50; cUpM = mix(cUpM, vec3(0.24, 0.22, 0.21), 0.65);
+            }
+            cCrust = mix(uMoonColA, uMoonColB, 0.55) * (0.84 + fine * 0.30);
+          }
 
           vec3 cSurf = cCrust;
           if (uBodyId == 3) {
@@ -3096,11 +3445,11 @@
           col = mix(col, cCrust, smoothstep(upMR   - 0.026, upMR   + 0.024, rS));
           col = mix(col, cSurf,  smoothstep(0.962, 0.990, r));
 
-          float bodyCoreT = uBodyId == 1 ? 2000.0 : (uBodyId == 2 ? 5100.0 : (uBodyId == 4 ? 1600.0 : (uBodyId == 5 ? 2200.0 : 5700.0)));
-          float bodySurfT = uBodyId == 1 ? 440.0  : (uBodyId == 2 ? 737.0  : (uBodyId == 4 ? 220.0  : (uBodyId == 5 ? 210.0  : 288.0)));
+          float bodyCoreT = uBodyId == 1 ? 2000.0 : (uBodyId == 2 ? 5100.0 : (uBodyId == 4 ? 1600.0 : (uBodyId == 5 ? 2200.0 : (uBodyId >= 10 ? (uMoonFeat.z > 0.85 ? 1800.0 : 650.0) : 5700.0))));
+          float bodySurfT = uBodyId == 1 ? 440.0  : (uBodyId == 2 ? 737.0  : (uBodyId == 4 ? 220.0  : (uBodyId == 5 ? 210.0  : (uBodyId >= 10 ? 110.0 : 288.0))));
           tempK = mix(bodyCoreT, bodySurfT, smoothstep(0.05, 0.96, r));
           emissive = mix(0.98, 0.05, smoothstep(outerR * 0.7, upMR + 0.04, rS));
-          if (uBodyId == 4) emissive *= 0.52;
+          if (uBodyId == 4 || (uBodyId >= 10 && uMoonFeat.z < 0.85)) emissive *= 0.42;
         }
 
         // Gentle velvet Cutaway AO scaled to the body's real core radius!
@@ -3332,6 +3681,59 @@
         // Dark sheared methane storm vortex scar!
         vec3 vortexCol = uBodyId == 8 ? vec3(0.07, 0.20, 0.28) : vec3(0.04, 0.09, 0.28);
         col = mix(col, vortexCol, clamp(giantScar * 0.85, 0.0, 0.85));
+      } else if (uBodyId >= 10) {
+        // UNIVERSAL MOONS & DWARF PLANETS (Io, Europa, Ganymede, Callisto, Titan, Enceladus, Iapetus, Pluto, Ceres, etc.!)
+        float tMix = smoothstep(0.34, 0.68, landH);
+        if (uMoonFeat.w < -0.2) {
+          // Iconic two-tone Cassini Regio hemisphere dichotomy (Iapetus!)
+          float hemi = smoothstep(-0.22, 0.26, dirDisp.x + (detail - 0.5) * 0.35);
+          tMix = mix(tMix, hemi, clamp(-uMoonFeat.w, 0.0, 1.0));
+        }
+        col = mix(uMoonColA, uMoonColB, tMix) * (0.80 + detail * 0.34 + fineH * 0.08);
+        if (uMoonFeat.x > 0.05) {
+          vec2 cBig = craterCell(dirDisp * 7.8 + vec3(2.1, -1.3, 3.4));
+          vec2 cSml = craterCell(dirDisp * 19.0 + vec3(-1.7, 2.8, 0.9));
+          float cBowl = clamp(cBig.x * 0.70 + cSml.x * 0.42, 0.0, 1.0) * uMoonFeat.x;
+          float cRim  = clamp(cBig.y * 0.72 + cSml.y * 0.45, 0.0, 1.0) * uMoonFeat.x;
+          col = mix(col, col * 0.62, cBowl * 0.56);
+          col = mix(col, mix(uMoonColB, uMoonColC, 0.45) * 1.18, cRim * 0.44);
+        }
+        if (uMoonFeat.y > 0.05) {
+          // Crisscrossing icy tectonic lineae, sulci grooves & Enceladus blue tiger stripes!
+          float l1 = 1.0 - smoothstep(0.0, 0.048, abs(fbm3(dirDisp * 7.5 + vec3(1.2, -2.4, 0.8)) - 0.50));
+          float l2 = 1.0 - smoothstep(0.0, 0.040, abs(fbm3(dirDisp * 13.5 + vec3(-3.1, 0.7, 2.2)) - 0.50));
+          float lineae = clamp(max(l1, l2 * 0.82), 0.0, 1.0) * uMoonFeat.y;
+          col = mix(col, uMoonColC, lineae * 0.74);
+        }
+        if (uMoonFeat.z > 0.85) {
+          // Io: dark volcanic silicate calderas + glowing orange-hot lava plumes!
+          float cald = smoothstep(0.70, 0.83, fbm3(dirDisp * 9.5 + vec3(3.4, -1.2, 2.1)));
+          col = mix(col, vec3(0.08, 0.05, 0.04), cald * 0.82);
+          float vent = smoothstep(0.79, 0.87, fbm3(dirDisp * 9.5 + vec3(3.4, -1.2, 2.1)));
+          col += blackbody(1550.0 + vent * 1200.0) * vent * 0.95;
+          tempK = 130.0 + vent * 950.0;
+        } else if (uMoonFeat.z > 0.65) {
+          // Pluto: bright smooth Tombaugh Regio nitrogen-ice heart basin!
+          vec3 heartP = normalize(vec3(0.62, 0.06, 0.78));
+          float dH = length(dirDisp - heartP);
+          float heartM = 1.0 - smoothstep(0.28, 0.44, dH + (detail - 0.5) * 0.12);
+          col = mix(col, uMoonColC, heartM * 0.92);
+          tempK = 44.0;
+        } else if (uMoonFeat.z > 0.15) {
+          // Ceres / Callisto / Umbriel: bright Occator salt faculae / fresh icy crater rays!
+          float spotM = smoothstep(0.76, 0.85, fbm3(dirDisp * 12.0 + vec3(1.1, 2.3, -1.7))) * uMoonFeat.z;
+          col = mix(col, uMoonColC * 1.15, spotM * 0.85);
+          tempK = 145.0;
+        } else if (uMoonFeat.w > 0.25 && uMoonFeat.w < 0.35 && landH < 0.41) {
+          // Titan: dark specular hydrocarbon/methane polar & lowland seas!
+          col = mix(col, uMoonColC, smoothstep(0.41, 0.34, landH) * 0.88);
+          specStr = 0.52;
+          tempK = 94.0;
+        } else {
+          tempK = uMoonFeat.w > 0.35 ? 85.0 : 180.0;
+        }
+        col = mix(col, uMoonColB * 1.28, ejectaRays * 0.65);
+        if (uMoonFeat.w > 0.35) specStr = max(specStr, 0.14 * uMoonFeat.w);
       } else if (lat > 0.84 + (detail - 0.5) * 0.09 && uOceanHealth > 0.45) {
         col = vec3(0.88, 0.93, 0.97);
         specStr = 0.10;
@@ -3763,15 +4165,17 @@
     uniform float uInnerR;
     uniform float uOuterR;
     uniform float uTilt;
+    uniform vec3 uRingCenter;
+    uniform float uRingScale;
     out vec3 vWorldPos;
     out float vR01;
     ${NOISE_GLSL}
     void main() {
-      float rad = mix(uInnerR, uOuterR, aPos.x);
+      float rad = mix(uInnerR, uOuterR, aPos.x) * max(0.001, uRingScale);
       float x = cos(aPos.y) * rad;
       float z = sin(aPos.y) * rad;
       float ct = cos(uTilt), st = sin(uTilt);
-      vec3 world = vec3(x, -z * st, z * ct);
+      vec3 world = uRingCenter + vec3(x, -z * st, z * ct);
       vWorldPos = world;
       vR01 = aPos.x;
       gl_Position = applyLogDepth(uVP * vec4(world, 1.0), uLogC, uLogF);
@@ -3869,7 +4273,246 @@
       vec3 shadowTint = col * vec3(0.075, 0.082, 0.105);
       vec3 sunLit = col * (1.06 * phase) + vec3(0.28, 0.14, 0.05) * penumbra;
       vec3 lit = mix(shadowTint, sunLit, shadow);
-      fragColor = vec4(filmicTonemap(lit, uExposure), clamp(alpha, 0.0, 0.94));
+      // Dissolve far-field translucent optical scatter sheet cleanly near camera so close-up rings are 100% real 3D tumbling rocks!
+      float camRingD = length(uCamPos - vWorldPos);
+      float farSheetFade = smoothstep(0.04, 0.42, camRingD) * (0.42 + 0.36 * smoothstep(0.8, 3.2, camRingD));
+      float outA = clamp(alpha * farSheetFade, 0.0, 0.78);
+      if (outA < 0.008) discard;
+      fragColor = vec4(filmicTonemap(lit, uExposure), outA);
+    }
+  `;
+
+  // 3C. GPU-INSTANCED 3D ROCK FIELD SHADER (Saturn & Uranus Actual 3D Ring Rocks + Close-Up Ring Flythrough + 3D Asteroid Belt!)
+  const ROCKFIELD_VS = `#version 300 es
+    precision highp float;
+    precision highp int;
+    layout(location = 0) in vec3 aPos;
+    layout(location = 1) in vec3 aNorm;
+
+    uniform mat4 uVP;
+    uniform float uLogC;
+    uniform float uLogF;
+    uniform int uFieldMode;     // 0 = Macro 3D Ring Rocks, 1 = Survey Close-Up Ring Boulders (camera-rel), 2 = 3D Asteroid Belt
+    uniform float uInnerR;
+    uniform float uOuterR;
+    uniform float uTilt;
+    uniform float uTime;
+    uniform float uIsUranus;
+    uniform vec3 uCamPos;
+    uniform vec3 uSnapOrigin;   // Mode 1: snapped ring-local camera center (u, h, v)
+    uniform vec3 uSnapFrac;     // Mode 1: exact sub-cell offset
+    uniform float uCellStep;    // Mode 1: lattice cell spacing
+
+    out vec3 vNorm;
+    out vec3 vWorldPos;
+    out vec3 vCol;
+    out float vIcy;
+
+    ${NOISE_GLSL}
+
+    uint pcg(uint v) {
+      uint s = v * 747796405u + 2891336453u;
+      uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+      return (w >> 22u) ^ w;
+    }
+    float h01(uint v) { return float(pcg(v) & 65535u) * (1.0 / 65536.0); }
+
+    mat3 rotEuler(float ax, float ay, float az) {
+      float cx = cos(ax), sx = sin(ax), cy = cos(ay), sy = sin(ay), cz = cos(az), sz = sin(az);
+      return mat3(
+        cy * cz, sx * sy * cz - cx * sz, cx * sy * cz + sx * sz,
+        cy * sz, sx * sy * sz + cx * cz, cx * sy * sz - sx * cz,
+        -sy,     sx * cy,                cx * cy
+      );
+    }
+
+    // Saturn ring band radial density profile (rejects Cassini Division, Encke & Keeler gaps!)
+    float saturnRingDensity(float r01, float isU) {
+      if (isU > 0.5) {
+        float bands = smoothstep(0.30, 0.85, sin(r01 * 44.0) * 0.5 + 0.5);
+        float eps = exp(-pow((r01 - 0.84) / 0.028, 2.0)) * 0.95;
+        return max(0.18 + 0.40 * bands, eps);
+      }
+      if (r01 < 0.015 || r01 > 0.985) return 0.0;
+      if (r01 > 0.576 && r01 < 0.646) {
+        return abs(r01 - 0.596) < 0.0045 ? 0.22 : 0.015; // Cassini Division + Huygens ringlet
+      }
+      if (abs(r01 - 0.858) < 0.008) return 0.02; // Encke Gap
+      if (abs(r01 - 0.922) < 0.005) return 0.05; // Keeler Gap
+      if (r01 < 0.205) return 0.34;              // C-Ring
+      if (r01 < 0.576) return 0.96;              // Dense B-Ring
+      if (r01 < 0.942) return 0.78;              // A-Ring
+      if (abs(r01 - 0.968) < 0.008) return 0.68; // Braided F-Ring
+      return 0.0;
+    }
+
+    vec3 ringBandColor(float r01, float hTint, float isU) {
+      if (isU > 0.5) {
+        return mix(vec3(0.48, 0.76, 0.88), vec3(0.84, 0.95, 1.00), hTint);
+      }
+      vec3 cCol = vec3(0.54, 0.50, 0.47);
+      vec3 bCol = mix(vec3(0.82, 0.72, 0.56), vec3(1.00, 0.94, 0.82), hTint);
+      vec3 aCol = mix(vec3(0.76, 0.74, 0.70), vec3(0.94, 0.92, 0.88), hTint);
+      vec3 fCol = vec3(0.94, 0.92, 0.88);
+      vec3 c = mix(cCol, bCol, smoothstep(0.19, 0.23, r01));
+      c = mix(c, aCol, smoothstep(0.60, 0.66, r01));
+      return mix(c, fCol, smoothstep(0.94, 0.965, r01));
+    }
+
+    void main() {
+      uint id = uint(gl_InstanceID) + 1u;
+      float h1 = h01(id * 11u + 3u);
+      float h2 = h01(id * 23u + 7u);
+      float h3 = h01(id * 37u + 13u);
+      float h4 = h01(id * 53u + 29u);
+      float h5 = h01(id * 71u + 41u);
+      float ct = cos(uTilt), st = sin(uTilt);
+
+      vec3 worldCenter;
+      vec3 rockScale;
+      vec3 rockCol;
+      float icy = 0.0;
+
+      if (uFieldMode == 0) {
+        // MODE 0: Macro 3D Orbiting Ring Rocks around Saturn & Uranus!
+        float r01 = h1;
+        float dens = saturnRingDensity(r01, uIsUranus);
+        if (h2 > dens) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        float rad = mix(uInnerR, uOuterR, r01);
+        float omega = 0.055 * pow(max(1.0, rad), -1.5);
+        float ang = h3 * 6.2831853 + uTime * omega;
+        float thick = (uIsUranus > 0.5 ? 0.0028 : 0.0052) * (0.45 + 0.55 * dens);
+        float yLoc = (h4 - 0.5) * 2.0 * thick;
+        float lx = cos(ang) * rad;
+        float lz = sin(ang) * rad;
+        worldCenter = vec3(lx, yLoc * ct - lz * st, yLoc * st + lz * ct);
+        // Power-law boulder size distribution: thousands of tiny pebbles + occasional larger icebergs
+        float camD = length(worldCenter - uCamPos);
+        float baseSz = (0.0026 + pow(h5, 3.2) * 0.0095) * (uIsUranus > 0.5 ? 0.65 : 1.0);
+        // Keep rocks crisp & legible at orbital distances without inflating into giant balloons up close!
+        float visSz = baseSz * clamp(0.42 + camD * 0.16, 0.35, 1.35);
+        rockScale = vec3(visSz * (0.72 + h2 * 0.68), visSz * (0.58 + h4 * 0.62), visSz * (0.72 + h3 * 0.68));
+        rockCol = ringBandColor(r01, h4, uIsUranus) * (0.76 + 0.36 * h5);
+        icy = uIsUranus > 0.5 ? 0.85 : 0.72;
+      } else if (uFieldMode == 1) {
+        // MODE 1: Close-Up Survey Ring-Plane Flythrough (World-Locked 3D Tumbling Ring Boulders around Cockpit!)
+        int gx = (gl_InstanceID % 24) - 12;
+        int gy = ((gl_InstanceID / 24) % 7) - 3;
+        int gz = (gl_InstanceID / (24 * 7)) - 12;
+        ivec3 cell = ivec3(uSnapOrigin) + ivec3(gx, gy, gz);
+        uint ch = pcg(uint(cell.x) * 374761393u ^ uint(cell.y) * 668265263u ^ uint(cell.z) * 2147483647u);
+        float c1 = h01(ch + 11u), c2 = h01(ch + 29u), c3 = h01(ch + 47u), c4 = h01(ch + 67u), c5 = h01(ch + 89u);
+        vec3 rLoc = (vec3(cell) + vec3(c1, c2, c3) - 0.5) * uCellStep;
+        float rad = length(rLoc.xz);
+        float r01 = (rad - uInnerR) / max(0.001, uOuterR - uInnerR);
+        float dens = saturnRingDensity(r01, uIsUranus);
+        float planeFade = exp(-pow(rLoc.y / (uIsUranus > 0.5 ? 0.006 : 0.011), 2.0));
+        if (r01 < 0.0 || r01 > 1.0 || c4 > dens * planeFade * 0.92) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        vec3 worldP = vec3(rLoc.x, rLoc.y * ct - rLoc.z * st, rLoc.y * st + rLoc.z * ct);
+        vec3 relP = worldP - uCamPos;
+        float dCam = length(relP);
+        float maxD = uCellStep * 11.2;
+        float edgeFade = 1.0 - smoothstep(maxD * 0.62, maxD, dCam);
+        if (edgeFade < 0.02 || dCam < uCellStep * 0.16) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        float bSz = uCellStep * (0.045 + pow(c5, 2.6) * 0.22) * edgeFade;
+        rockScale = vec3(bSz * (0.68 + c1 * 0.72), bSz * (0.55 + c2 * 0.68), bSz * (0.68 + c3 * 0.72));
+        mat3 rm = rotEuler(c1 * 6.28 + uTime * (0.18 + c4 * 0.35), c2 * 6.28 + uTime * 0.22, c3 * 6.28);
+        vec3 localV = rm * (aPos * rockScale);
+        vNorm = normalize(rm * aNorm);
+        vWorldPos = worldP + localV;
+        vCol = ringBandColor(r01, c2, uIsUranus) * (0.72 + 0.42 * c5);
+        vIcy = 0.78;
+        gl_Position = applyLogDepth(uVP * vec4(relP + localV, 1.0), uLogC, uLogF);
+        return;
+      } else {
+        // MODE 2: 3D Main Asteroid Belt Field (Sweeping Toroidal Rocky & Metallic Asteroids!)
+        float r01 = pow(h1, 0.72);
+        float rad = mix(uInnerR, uOuterR, r01);
+        float ang = h2 * 6.2831853 + uTime * (0.012 / pow(max(1.5, rad * 0.25), 1.5));
+        float beltH = (h3 - 0.5) * 2.0 * (1.2 + rad * 0.18);
+        float lx = cos(ang) * rad;
+        float lz = sin(ang) * rad;
+        worldCenter = vec3(lx, beltH * ct - lz * st, beltH * st + lz * ct);
+        float aSz = (0.022 + pow(h5, 3.6) * 0.24) * (0.65 + 0.45 * r01);
+        rockScale = vec3(aSz * (0.62 + h2 * 0.85), aSz * (0.52 + h4 * 0.72), aSz * (0.62 + h3 * 0.85));
+        // C-type dark carbonaceous, S-type warm stony silicate, M-type bright nickel-iron asteroids!
+        vec3 cType = vec3(0.24, 0.23, 0.22);
+        vec3 sType = vec3(0.56, 0.49, 0.42);
+        vec3 mType = vec3(0.68, 0.70, 0.74);
+        rockCol = h4 < 0.55 ? mix(cType, sType, h4 / 0.55) : mix(sType, mType, (h4 - 0.55) / 0.45);
+        rockCol *= (0.72 + 0.44 * h5);
+        icy = h4 > 0.82 ? 0.35 : 0.05;
+      }
+
+      mat3 rm = rotEuler(h1 * 6.28 + uTime * (0.14 + h4 * 0.35), h2 * 6.28 + uTime * (0.11 + h5 * 0.28), h3 * 6.28);
+      vec3 localV = rm * (aPos * rockScale);
+      vec3 wp = worldCenter + localV;
+      vNorm = normalize(rm * aNorm);
+      vWorldPos = wp;
+      vCol = rockCol;
+      vIcy = icy;
+      gl_Position = applyLogDepth(uVP * vec4(wp, 1.0), uLogC, uLogF);
+    }
+  `;
+
+  const ROCKFIELD_FS = `#version 300 es
+    precision highp float;
+    precision highp int;
+    in vec3 vNorm;
+    in vec3 vWorldPos;
+    in vec3 vCol;
+    in float vIcy;
+
+    uniform vec3 uSunDir;
+    uniform vec3 uCamPos;
+    uniform int uFieldMode;
+    uniform float uThermal;
+    uniform float uExposure;
+
+    out vec4 fragColor;
+
+    ${NOISE_GLSL}
+
+    void main() {
+      // Crisp craggy faceted rock normal (dFdx/dFdy gives instant rocky facets with zero extra vertex data!)
+      vec3 fN = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+      vec3 sN = normalize(vNorm);
+      if (dot(fN, sN) < 0.0) fN = -fN;
+      vec3 N = normalize(mix(sN, fN, 0.78));
+      vec3 L = normalize(uSunDir);
+      vec3 V = normalize(uCamPos - vWorldPos);
+
+      // Analytic planetary umbra shadow for Saturn/Uranus ring rocks (modes 0 & 1)!
+      float sunVis = 1.0;
+      if (uFieldMode <= 1) {
+        float proj = dot(vWorldPos, L);
+        if (proj < 0.0) {
+          float perp = length(vWorldPos - L * proj);
+          sunVis = smoothstep(0.972, 1.022, perp);
+        }
+      }
+
+      if (uThermal > 0.5) {
+        fragColor = vec4(thermalFLIR(uFieldMode == 2 ? (145.0 + sunVis * 55.0) : (82.0 + sunVis * 22.0)), 1.0);
+        return;
+      }
+
+      float diff = max(0.0, dot(N, L)) * sunVis;
+      vec3 H = normalize(L + V);
+      float spec = pow(max(0.0, dot(N, H)), 38.0) * vIcy * sunVis;
+      float backSurge = pow(max(0.0, dot(V, L)), 2.5) * 0.24 * sunVis;
+      vec3 amb = vCol * vec3(0.055, 0.062, 0.080);
+      vec3 lit = amb + vCol * (diff * 1.18 + backSurge) + vec3(0.96, 0.98, 1.0) * spec * 0.65;
+      fragColor = vec4(filmicTonemap(lit, uExposure), 1.0);
     }
   `;
 
@@ -3943,7 +4586,10 @@
     uniform float uExposure;
     uniform float uStarVis;
     uniform int uBodyId;
-    uniform int uBodyMode;      // 0 = impactor/chunk, 1 = photoreal companion Moon, 2 = photoreal companion Earth
+    uniform int uBodyMode;      // 0 = impactor/chunk, 1 = Moon, 2 = Earth, 3 = generic Solar System companion (planet/moon/giant)
+    uniform vec3 uMoonColB;
+    uniform vec3 uMoonColC;
+    uniform vec4 uMoonFeat;
     uniform float uViscous;     // 0 = solid impactor, 0.25 = crispy crust peel slab, 1.0 = viscous molten interior lobe
     uniform float uTime;
     out vec4 fragColor;
@@ -4057,6 +4703,36 @@
           vec3 litE = surfC * vec3(0.028, 0.045, 0.085) + surfC * diffC * sunTint * 1.18 + vec3(0.95, 0.98, 1.0) * spec;
           litE += rimCol * rim * (0.18 + 0.95 * dayC);
           fragColor = vec4(filmicTonemap(litE, uExposure), 1.0);
+          return;
+        }
+        if (uBodyMode == 3) {
+          // Universal Solar System Companion Sphere (Jupiter/Saturn/Uranus/Neptune/Mars/Venus/Mercury & all 21 Moons/Dwarfs!)
+          float det = fbm3(nLoc * 9.0 + vec3(uSeed, -1.3, 1.9));
+          vec3 cS;
+          if (uMoonFeat.w > 1.5) {
+            // Gas/Ice Giant companion (banded atmosphere + limb rim!)
+            float shear = (fbm3(nLoc * 5.0 + vec3(uTime * 0.015, 0.0, 0.0)) - 0.5) * 0.22;
+            float b1 = 0.5 + 0.5 * sin((nLoc.y * 12.0 + shear * 2.5) * 3.14159);
+            cS = mix(uColor, uMoonColB, smoothstep(0.22, 0.78, b1));
+            cS = mix(cS, uMoonColC, det * 0.28);
+          } else {
+            float lH = fbm4(nLoc * 2.2 + vec3(1.3 + uSeed * 0.2, -0.7, 2.1));
+            float tM = smoothstep(0.34, 0.68, lH);
+            if (uMoonFeat.w < -0.2) tM = mix(tM, smoothstep(-0.22, 0.26, nLoc.x), clamp(-uMoonFeat.w, 0.0, 1.0));
+            cS = mix(uColor, uMoonColB, tM) * (0.80 + det * 0.34);
+            if (uMoonFeat.y > 0.1) {
+              float l1 = 1.0 - smoothstep(0.0, 0.055, abs(fbm3(nLoc * 7.5 + vec3(1.2)) - 0.50));
+              cS = mix(cS, uMoonColC, l1 * uMoonFeat.y * 0.72);
+            }
+            if (uMoonFeat.z > 0.85) {
+              float vent = smoothstep(0.76, 0.86, fbm3(nLoc * 9.5 + vec3(3.4)));
+              cS += blackbody(1550.0 + vent * 1200.0) * vent * 0.9;
+            }
+          }
+          if (uThermal > 0.5) { fragColor = vec4(thermalFLIR(120.0 + diffC * 240.0), 1.0); return; }
+          float rim = pow(1.0 - max(0.0, dot(smoothN, Vb)), 3.0);
+          vec3 litC = cS * (0.04 + 1.15 * diffC) + uMoonColC * rim * (uMoonFeat.w > 1.5 ? 0.55 : 0.12) * dayC;
+          fragColor = vec4(filmicTonemap(litC, uExposure), 1.0);
           return;
         }
       }
@@ -4482,7 +5158,7 @@
       float elev = 0.0;
       float cElevGPU = 0.0;
       bool isEarthOceanV = false;
-      if (uBodyId >= 1 && uBodyId <= 5) {
+      if ((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) {
         bool isEarth = (uBodyId == 3);
         float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
         baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
@@ -4507,7 +5183,7 @@
       float craterR = 0.0;
       float shockHeave = 0.0;
       float stressProx = 0.0;
-      bool isBrittleRegS = (uBodyId == 1 || uBodyId == 4);
+      bool isBrittleRegS = (uBodyId == 1 || uBodyId == 4 || uBodyId >= 10);
       float dscRS = max(0.0002, uDSCRad);
       if (uImpCount > 0) {
         for (int i = 0; i < ${MAX_IMPACTS}; i++) {
@@ -4528,11 +5204,11 @@
 
           float cosA = dot(dir, impDir);
           float ang = 2.0 * asin(clamp(sqrt(ch2) * 0.5, 0.0, 1.0));
-          if (uBodyId >= 1 && uBodyId <= 5 && cDepth > 1e-7) {
+          if (((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) && cDepth > 1e-7) {
             stressProx = max(stressProx, exp(-ang / max(0.18, cRad * 4.5)) * smoothstep(0.004, 0.045, cRad));
           }
 
-          if (uBodyId >= 1 && uBodyId <= 5 && cRad > 1e-7 && cDepth > 1e-7) {
+          if (((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) && cRad > 1e-7 && cDepth > 1e-7) {
             float tExc = clamp(0.42 + cRad * 1.15, 0.42, 1.15);
             float uE = clamp(age / tExc, 0.0, 1.0);
             float curRad = cRad * (0.16 + 0.84 * (1.0 - pow(1.0 - uE, 2.6)));
@@ -4597,7 +5273,7 @@
       float crackAmtS = 0.0;
       float plateSepS = 0.0;
       float localDmgS = clamp(max(uBreakage, uCrustDamage * 0.72), 0.0, 1.0);
-      if (uBodyId >= 1 && uBodyId <= 5 && localDmgS > 0.03) {
+      if (((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) && localDmgS > 0.03) {
         vec2 pbS = tectonicPlate(dir);
         float stressMaskS = clamp(mix(stressProx, 1.0, smoothstep(0.28, 0.78, localDmgS)), 0.0, 1.0);
         float effBreakS = localDmgS * (0.28 + 0.72 * stressMaskS);
@@ -4661,6 +5337,10 @@
     uniform float uCloudFog;
     uniform int uBodyId;
     uniform vec3 uAtmoDay;
+    uniform vec3 uMoonColA;
+    uniform vec3 uMoonColB;
+    uniform vec3 uMoonColC;
+    uniform vec4 uMoonFeat;
     uniform float uBreakage;
     uniform float uThermal;
     uniform float uShowShock;
@@ -5051,7 +5731,7 @@
           col = mix(col, vec3(0.24, 0.07, 0.02), spot * 0.84);
           emissiveAdd = col;
           tempK = 5778.0 - spot * 1800.0;
-        } else if (uBodyId >= 6) {
+        } else if (uBodyId >= 6 && uBodyId <= 9) {
           // GAS & ICE GIANTS: Silky fluid atmosphere (ZERO rocky uTexDirt bump artifacts!)
           surfN = normalize(dir - shockNormPush);
           float detailG = fbm3(sDir * 14.0 + vec3(-2.1, 1.4, 0.6));
@@ -5140,6 +5820,51 @@
             float vCrack = pow(1.0 - abs(fbm3(sDir * 68.0 + vec3(2.1, -1.3, 4.4)) * 2.0 - 1.0), 5.0);
             emissiveAdd += blackbody(1350.0 + vCrack * 1100.0) * lowMask * vCrack * 0.58;
             tempK = 737.0 + lowMask * vCrack * 420.0;
+          } else if (uBodyId >= 10) {
+            // UNIVERSAL MOONS & DWARF PLANETS in Survey (1:1 parity with EARTH_FS!)
+            float tMix = smoothstep(0.34, 0.68, baseH);
+            if (uMoonFeat.w < -0.2) {
+              float hemi = smoothstep(-0.22, 0.26, sDir.x + (hCRock - 0.5) * 0.30);
+              tMix = mix(tMix, hemi, clamp(-uMoonFeat.w, 0.0, 1.0));
+            }
+            col = mix(uMoonColA, uMoonColB, tMix) * (0.68 + pbrA.a * 0.58) * valleyAO;
+            if (uMoonFeat.x > 0.05) {
+              vec2 cMacro = craterCellS(sDir * 9.5 + vec3(2.1, -1.3, 3.4));
+              vec2 cMicro = craterCellS(sDir * 38.0 + vec3(-1.7, 2.8, 0.9));
+              float bowl = clamp(cMacro.x * 0.65 + cMicro.x * 0.42, 0.0, 1.0) * uMoonFeat.x;
+              float rimB = clamp(cMacro.y * 0.55 + cMicro.y * 0.35, 0.0, 1.0) * uMoonFeat.x;
+              col *= (1.0 - bowl * 0.34);
+              col = mix(col, mix(uMoonColB, uMoonColC, 0.42) * 1.18, rimB * 0.38);
+            }
+            if (uMoonFeat.y > 0.05) {
+              float l1 = 1.0 - smoothstep(0.0, 0.048, abs(fbm3(sDir * 7.5 + vec3(1.2, -2.4, 0.8)) - 0.50));
+              float l2 = 1.0 - smoothstep(0.0, 0.040, abs(fbm3(sDir * 13.5 + vec3(-3.1, 0.7, 2.2)) - 0.50));
+              col = mix(col, uMoonColC, clamp(max(l1, l2 * 0.82), 0.0, 1.0) * uMoonFeat.y * 0.74);
+            }
+            if (uMoonFeat.z > 0.85) {
+              float cald = smoothstep(0.70, 0.83, fbm3(sDir * 9.5 + vec3(3.4, -1.2, 2.1)));
+              col = mix(col, vec3(0.08, 0.05, 0.04), cald * 0.82);
+              float vent = smoothstep(0.79, 0.87, fbm3(sDir * 9.5 + vec3(3.4, -1.2, 2.1)));
+              emissiveAdd += blackbody(1550.0 + vent * 1200.0) * vent * 0.95;
+              tempK = 130.0 + vent * 950.0;
+            } else if (uMoonFeat.z > 0.65) {
+              vec3 heartP = normalize(vec3(0.62, 0.06, 0.78));
+              float heartM = 1.0 - smoothstep(0.28, 0.44, length(sDir - heartP) + (hCRock - 0.5) * 0.10);
+              col = mix(col, uMoonColC, heartM * 0.92);
+              tempK = 44.0;
+            } else if (uMoonFeat.z > 0.15) {
+              float spotM = smoothstep(0.76, 0.85, fbm3(sDir * 12.0 + vec3(1.1, 2.3, -1.7))) * uMoonFeat.z;
+              col = mix(col, uMoonColC * 1.15, spotM * 0.85);
+              tempK = 145.0;
+            } else if (uMoonFeat.w > 0.25 && uMoonFeat.w < 0.35 && baseH < 0.41) {
+              col = mix(col, uMoonColC, smoothstep(0.41, 0.34, baseH) * 0.88);
+              specStr = 0.55;
+              tempK = 94.0;
+            } else {
+              tempK = uMoonFeat.w > 0.35 ? 85.0 : 180.0;
+            }
+            col = mix(col, uMoonColB * 1.28, ejectaRays * 0.65);
+            if (uMoonFeat.w > 0.35) specStr = max(specStr, 0.16 * uMoonFeat.w);
           } else {
             // MARS: Rusty iron-oxide dust, dark Syrtis basalt basins, Valles-style canyon rifts & polar ice caps (matches EARTH_FS!)
             vec4 dirtM = sampleGrowingPBRBlur(uTexDirt, uCenterHi, uCenterLo, dDelta, blendW, 16.0, lod0, lodFrac, blurOff, proxBlur);
@@ -5608,6 +6333,9 @@
     uniform float uCloseRelief;
     uniform float uBreakage;
     uniform int uBodyId;
+    uniform vec3 uMoonColA;
+    uniform vec3 uMoonColB;
+    uniform vec4 uMoonFeat;
     uniform vec4 uVelBlur;         // xyz = unit ground-tangent velocity dir, w = blur strength [0..1] (>= 200 mph)
     uniform vec4 uImpPos[${MAX_IMPACTS}];
     uniform vec4 uImpData[${MAX_IMPACTS}];
@@ -5629,7 +6357,7 @@
 
     void main() {
       // Early body & altitude cull (5 ALU ops)
-      if (uBodyId == 0 || uBodyId >= 6 || uAltFade < 0.015) {
+      if (uBodyId == 0 || (uBodyId >= 6 && uBodyId <= 9) || uAltFade < 0.015) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
       }
@@ -5903,14 +6631,16 @@
           }
         }
       } else {
-        // 3: Non-Earth Solid Worlds (Moon grey regolith, Mars rust, Mercury silicate, Venus dark basalt!)
-        kind = 3.0;
+        // 3: Non-Earth Solid Worlds (Moon grey regolith, Mars rust, Mercury silicate, Venus dark basalt, icy moon crags!)
+        bool isIcyMoonF = (uBodyId >= 10 && uMoonFeat.w > 0.55);
+        kind = isIcyMoonF ? 4.0 : 3.0;
         hMeters = 3.5 + h4 * h4 * 12.0;
-        wAspect = 1.48 + h3 * 0.58;
+        wAspect = isIcyMoonF ? (0.85 + h3 * 0.45) : (1.48 + h3 * 0.58);
         float bBase = 0.26 + h2 * 0.28;
         if (uBodyId == 5)      col = vec3(bBase * 1.24, bBase * 0.72, bBase * 0.52);
         else if (uBodyId == 2) col = vec3(bBase * 1.12, bBase * 0.78, bBase * 0.44);
         else if (uBodyId == 4) col = vec3(bBase * 1.02, bBase * 1.03, bBase * 1.06);
+        else if (uBodyId >= 10) col = mix(uMoonColA, uMoonColB, 0.35 + h2 * 0.55) * (0.75 + h3 * 0.45);
         else                   col = vec3(bBase * 0.96, bBase * 0.92, bBase * 0.88);
       }
 
@@ -6627,6 +7357,8 @@
     uniform float uSeed;
     uniform float uExposure;
     uniform vec3 uAtmoDay;
+    uniform vec3 uMoonColA;
+    uniform vec3 uMoonColB;
     uniform int uBodyId;
 
     out vec4 fragColor;
@@ -6690,8 +7422,8 @@
         alpha *= (0.74 + foamMask * 0.24);
       } else if (uKind < 1.5) {
         // MUD / EARTH / REGOLITH + MOLTEN-ROOT SPLASH CROWN: body-tinted soil/regolith curtain with glowing lava root!
-        vec3 mudDark = uBodyId == 4 ? vec3(0.24, 0.25, 0.27) : (uBodyId == 5 ? vec3(0.32, 0.14, 0.08) : (uBodyId == 1 ? vec3(0.24, 0.22, 0.20) : vec3(0.15, 0.11, 0.08)));
-        vec3 mudWarm = uBodyId == 4 ? vec3(0.56, 0.57, 0.60) : (uBodyId == 5 ? vec3(0.68, 0.34, 0.18) : (uBodyId == 1 ? vec3(0.48, 0.44, 0.40) : vec3(0.32, 0.23, 0.15)));
+        vec3 mudDark = uBodyId >= 10 ? (uMoonColA * 0.75) : (uBodyId == 4 ? vec3(0.24, 0.25, 0.27) : (uBodyId == 5 ? vec3(0.32, 0.14, 0.08) : (uBodyId == 1 ? vec3(0.24, 0.22, 0.20) : vec3(0.15, 0.11, 0.08))));
+        vec3 mudWarm = uBodyId >= 10 ? (uMoonColB * 0.95) : (uBodyId == 4 ? vec3(0.56, 0.57, 0.60) : (uBodyId == 5 ? vec3(0.68, 0.34, 0.18) : (uBodyId == 1 ? vec3(0.48, 0.44, 0.40) : vec3(0.32, 0.23, 0.15))));
         vec3 mudCol = mix(mudDark, mudWarm, nSheet);
         float moltenBase = pow(max(0.0, 1.0 - h * 1.45), 1.8) * clamp(0.45 + uHeatLvl * 0.40, 0.0, 1.2) * (1.0 - uProg * 0.45);
         vec3 lavaGlow = blackbody(1350.0 + moltenBase * 2400.0 + nSheet * 900.0);
@@ -7197,6 +7929,32 @@
     return { verts, indices };
   }
 
+  // ---- Low-Poly Craggy 3D Rock / Ice Boulder Mesh (12 verts, 20 tris -> 18,000+ instanced Saturn ring rocks & Asteroid Belt at 60 FPS!) ----
+  function buildTinyRockMesh() {
+    const t = (1 + Math.sqrt(5)) * 0.5;
+    const raw = [
+      [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+      [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+      [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+    ];
+    const verts = [];
+    for (let i = 0; i < raw.length; i++) {
+      const p = raw[i];
+      const l = Math.hypot(p[0], p[1], p[2]) || 1;
+      const nx = p[0] / l, ny = p[1] / l, nz = p[2] / l;
+      // Organic angular rock crag perturbation (deterministic per vertex!)
+      const crag = 0.84 + 0.30 * Math.abs(Math.sin(i * 3.7 + 1.1));
+      verts.push(nx * crag, ny * crag, nz * crag, nx, ny, nz);
+    }
+    const indices = new Uint16Array([
+      0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11,
+      1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+      3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9,
+      4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1
+    ]);
+    return { verts: new Float32Array(verts), indices };
+  }
+
   // ---- 7-Ring Concentric CDLOD Spherical Clipmap Mesh (Zero Pop-In, 64x Horizon Reach, Single Draw Call!) ----
   function buildCDLODClipmapRings(N = 64, numRings = 7) {
     const verts = [];
@@ -7435,7 +8193,17 @@
     const miles = Math.max(0, altUnits * rBodyKm * 0.621371);
     if (miles < 0.25) return `${Math.max(1, Math.round(miles * 5280)).toLocaleString()} ft`;
     if (miles < 100) return `${miles.toFixed(1)} mi`;
-    return `${Math.round(miles).toLocaleString()} mi`;
+    return formatSpaceDistMiles(miles);
+  }
+
+  function formatSpaceDistMiles(miles) {
+    const m = Math.max(0, miles);
+    if (m < 0.25) return `${Math.max(1, Math.round(m * 5280)).toLocaleString()} ft`;
+    if (m < 100) return `${m.toFixed(1)} mi`;
+    if (m < 10000) return `${Math.round(m).toLocaleString()} mi`;
+    if (m < 1e6) return `${(m / 1000).toFixed(m < 1e5 ? 1 : 0)}k mi`;
+    if (m < 2.5e7) return `${(m / 1e6).toFixed(2)}M mi`;
+    return `${(m / 92955807.3).toFixed(2)} AU`;
   }
 
   // Cube-sphere mapping for 100% camera-invariant 3D prop placement (zero N/S sliding, zero polar distortion!)
@@ -7485,6 +8253,7 @@
       this.bodyKey = 'earth';
       this.body = SOLAR_BODIES.earth;
       this.bodyStates = {};
+      this.damagedBodyKey = null;
       this._horizonSavedState = null;
       this._navBeaconsCache = null;
       this._navBeaconsKey = '';
@@ -7792,23 +8561,25 @@
       this.progCrown     = createProgram(gl, CROWN_VS, CROWN_FS);
       this.progWall      = createProgram(gl, WALL_VS, WALL_FS);
       this.progRing      = createProgram(gl, RING_VS, RING_FS);
+      this.progRockField = createProgram(gl, ROCKFIELD_VS, ROCKFIELD_FS);
       if (gl.isContextLost()) return;
-      if (!this.progEarth || !this.progCloud || !this.progAtmo || !this.progBody || !this.progParticle || !this.progSurvey || !this.progForest || !this.progSky || !this.progCloudDeck || !this.progCrown || !this.progWall || !this.progRing) {
+      if (!this.progEarth || !this.progCloud || !this.progAtmo || !this.progBody || !this.progParticle || !this.progSurvey || !this.progForest || !this.progSky || !this.progCloudDeck || !this.progCrown || !this.progWall || !this.progRing || !this.progRockField) {
         throw new Error('WebGL2 shader initialization failed');
       }
 
       const u = (p, names) => { const o = {}; for (const n of names) o[n] = gl.getUniformLocation(p, n); return o; };
-      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uExposure']);
+      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uExposure']);
       this.uCloud  = u(this.progCloud, ['uVP', 'uLogC', 'uLogF', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uCloudAlpha', 'uCloudTint', 'uBodyId', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
       this.uAtmo   = u(this.progAtmo,  ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun', 'uExposure']);
-      this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
-      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uViscous', 'uTime', 'uExposure', 'uStarVis']);
+      this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uRingCenter', 'uRingScale', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
+      this.uRockField = u(this.progRockField, ['uVP', 'uLogC', 'uLogF', 'uFieldMode', 'uInnerR', 'uOuterR', 'uTilt', 'uTime', 'uIsUranus', 'uCamPos', 'uSnapOrigin', 'uSnapFrac', 'uCellStep', 'uSunDir', 'uThermal', 'uExposure']);
+      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uTime', 'uExposure', 'uStarVis']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoDay', 'uExposure', 'uBodyId']);
-      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uBodyId', 'uAtmoDay', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
-      this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
+      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
+      this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
       this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
-      this.uCrown  = u(this.progCrown,     ['uVP', 'uLogC', 'uLogF', 'uOrigin', 'uNormal', 'uDown', 'uObliq', 'uBaseR', 'uMaxH', 'uProg', 'uSeed', 'uSunDir', 'uCamPos', 'uKind', 'uHeatLvl', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uExposure', 'uAtmoDay', 'uBodyId']);
+      this.uCrown  = u(this.progCrown,     ['uVP', 'uLogC', 'uLogF', 'uOrigin', 'uNormal', 'uDown', 'uObliq', 'uBaseR', 'uMaxH', 'uProg', 'uSeed', 'uSunDir', 'uCamPos', 'uKind', 'uHeatLvl', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uExposure', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uBodyId']);
       this.uWall   = u(this.progWall,      ['uVP', 'uLogC', 'uLogF', 'uTargetDir', 'uOriginRel', 'uTargetAxis', 'uStretch', 'uRad', 'uWallH', 'uBaseR', 'uIsHorizon', 'uIsSurvey', 'uTime', 'uArmed', 'uCamPos', 'uExposure']);
 
       // 3D Planetary Ring VAO (Saturn & Uranus)
@@ -7824,6 +8595,21 @@
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rebo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, rGeo.indices, gl.STATIC_DRAW);
       this.ringIdxCount = rGeo.indices.length;
+      gl.bindVertexArray(null);
+
+      // 3D Instanced Rock Field VAO (Actual 3D Saturn/Uranus Ring Rocks + Close-Up Ring Boulders + 3D Asteroid Belt!)
+      const rkGeo = buildTinyRockMesh();
+      this.rockFieldVao = gl.createVertexArray();
+      gl.bindVertexArray(this.rockFieldVao);
+      const rkvbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, rkvbo);
+      gl.bufferData(gl.ARRAY_BUFFER, rkGeo.verts, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      const rkebo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, rkebo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, rkGeo.indices, gl.STATIC_DRAW);
+      this.rockFieldIdxCount = rkGeo.indices.length;
       gl.bindVertexArray(null);
 
       // 3D Sculpted Water/Mud/Lava Impact Splash Crown VAO (96 radial segments -> silky-smooth liquid coronet!)
@@ -8377,7 +9163,7 @@
     // ---- 100,000-Instance GPU-Procedural Forest & Boulder Field (1 Draw Call, ZERO JS Loop, ZERO Buffer Uploads!) ----
     renderSurveyForest(nad, shipAgl, totalSpan, logC, logF, trueAltKm, cloudFog, anchorRel, anchorCraterNet, camFwdV, camRightV, camUpV, tanHalfFov, aspect) {
       const bId = this.body ? this.body.id : 3;
-      if (bId === 0 || bId >= 6) return;
+      if (bId === 0 || (bId >= 6 && bId <= 9)) return;
       const rBodyKm = this.getBodyRadiusKm();
       const altScale = R_EARTH_KM / rBodyKm;
       // Physical visibility cutoff (~9-24 km on Earth; scales by R_EARTH_KM / rBodyKm on Moon/Mars/Mercury/Venus!)
@@ -8450,6 +9236,10 @@
       gl.uniform1f(this.uForest.uCloseRelief, this.shipCloseRelief || 0.0);
       gl.uniform1f(this.uForest.uBreakage, this.breakage);
       gl.uniform1i(this.uForest.uBodyId, bId);
+      const mbF = this.body || SOLAR_BODIES.earth;
+      gl.uniform3fv(this.uForest.uMoonColA, mbF.surfColA || DEFAULT_ATMO_DAY);
+      gl.uniform3fv(this.uForest.uMoonColB, mbF.surfColB || DEFAULT_ATMO_DAY);
+      gl.uniform4fv(this.uForest.uMoonFeat, mbF.surfFeat || [0, 0, 0, 0]);
       if (this.impacts.length > 0) {
         gl.uniform4fv(this.uForest.uImpPos, this.impPosBuf);
         gl.uniform4fv(this.uForest.uImpData, this.impDataBuf);
@@ -8527,7 +9317,7 @@
     // Shared exact macro surface + ridged mountains + Inner-Atmosphere 3D hills/rivers + directional crater bowl (matches SURVEY_VS 1:1!)
     getTerrainAndCraterAt(nx, ny, nz) {
       const bId = this.body ? this.body.id : 3;
-      const isSolid = bId >= 1 && bId <= 5;
+      const isSolid = (bId >= 1 && bId <= 5) || bId >= 10;
       const isEarth = bId === 3;
       const seaLevel = isEarth ? (0.505 - (1.0 - this.oceanLiquid / 100) * 0.24) : 0.505;
       let baseH = 0.5, elev = 0, loc = { localH: 0, riverMask: 1, rv: 1 };
@@ -8542,7 +9332,7 @@
         elev = Math.max(0, (baseH - seaLevel) * 0.0072) + mSmooth * mRidgeSq * 0.0024 + loc.localH;
       }
       let craterD = 0, craterR = 0;
-      const isBrittleCPU = (bId === 1 || bId === 4);
+      const isBrittleCPU = (bId === 1 || bId === 4 || bId >= 10);
       const dscRCPU = Math.max(0.0002, ((this.body && this.body.dSC_m) ? this.body.dSC_m : 3200) / 2000 / this.getBodyRadiusKm());
       if (isSolid) for (let i = 0; i < this.impacts.length; i++) {
         const im = this.impacts[i];
@@ -8627,7 +9417,12 @@
         if (bId === 6) return 'Jovian Cloud Belt';
         if (bId === 7) return 'Saturnian Cloud Deck';
         if (bId === 8) return 'Uranian Methane Haze';
-        return 'Neptunian Storm Band';
+        if (bId === 9) return 'Neptunian Storm Band';
+        const bn = this.body ? this.body.name : 'Moon';
+        if (this.body && this.body.key === 'titan') return surf.baseH < 0.41 ? 'Methane Sea' : 'Titan Dunes';
+        if (this.body && this.body.key === 'io') return 'Sulfur Volcanic Plains';
+        if (this.body && this.body.isIcy) return surf.baseH > 0.54 ? `${bn} Ice Highlands` : `${bn} Cryo-Plains`;
+        return surf.baseH > 0.54 ? `${bn} Highlands` : `${bn} Crater Basin`;
       }
       const h = surf.baseH, seaLevel = surf.seaLevel;
       if (h <= seaLevel) return (seaLevel - h) < 0.012 ? 'Coastal Surf' : 'Ocean';
@@ -8792,6 +9587,12 @@
     saveCurrentBodyState() {
       const impSrc = (this.mode === 'horizon' && this._horizonSavedState && this._horizonSavedState.bodyKey === this.bodyKey)
         ? this._horizonSavedState.impacts : this.impacts;
+      const hasDmg = impSrc.length > 0 || this.impactCount > 0 || this.disintegrated;
+      if (!hasDmg) {
+        delete this.bodyStates[this.bodyKey];
+        if (this.damagedBodyKey === this.bodyKey) this.damagedBodyKey = null;
+        return;
+      }
       const siteSrc = (this.mode === 'horizon' && this._horizonSavedState && this._horizonSavedState.bodyKey === this.bodyKey)
         ? this._horizonSavedState.impactSites : this.impactSites;
       const seqSrc = (this.mode === 'horizon' && this._horizonSavedState && this._horizonSavedState.bodyKey === this.bodyKey)
@@ -8820,12 +9621,16 @@
       if (!def || key === this.bodyKey) return;
       const fromFlight = (opts === true) || !!(opts && opts.fromFlight);
       const silentTransit = !!(opts && opts.silentTransit);
+      const preserveFlight = !!(opts && opts.preserveFlight);
       this.saveCurrentBodyState();
       this.bodyKey = key;
       this.body = def;
       this._horizonSavedState = null;
       this._navBeaconsKey = '';
       this._frameSil = null;
+      this._lastSurf = null;
+      this._biomeCacheBody = '';
+      this._sunApproachTimer = 0;
 
       const saved = this.bodyStates[key];
       this.projectiles.length = 0;
@@ -8835,6 +9640,7 @@
       this.shake = 0;
       this.hoverTarget = null;
       this.companionHover = false;
+      this.companionHoverKey = '';
       this.spawnBeaconDir = null;
       this.spawnHoverDir = null;
       this.spawnSelectedSiteId = null;
@@ -8876,7 +9682,7 @@
       this.escapedCount = 0;
       this.syncImpactUniforms();
       this.cancelSurveyStrike(true);
-      if (!silentTransit) {
+      if (!silentTransit && !preserveFlight) {
         if (this.mode === 'survey') {
           const arriveMi = fromFlight ? 420 : (def.hasSolidSurface !== false ? this.spawnAltMiles : 180);
           this.initSurveyShip(false, null, arriveMi);
@@ -8900,74 +9706,240 @@
       if (!silentTransit && this.onImpactEvent) this.onImpactEvent(`ARRIVED AT ${def.name.toUpperCase()} · ${def.subtitle.toUpperCase()}`);
     }
 
-    // ---- Live 3D Companion Body Position (True Earth/Moon Relative Radius 3.668:1 at Proportional Scenic Distance!) ----
-    getCompanionBody() {
-      const c = this._compBody;
-      if (this.bodyKey === 'earth') {
-        const a = 0.85 + this.simTime * 0.014;
-        c.key = 'moon'; c.name = 'Moon';
-        c.pos[0] = Math.cos(a) * 14.5; c.pos[1] = 1.65; c.pos[2] = Math.sin(a) * 14.5;
-        c.radius = 0.2727;
+    // ---- Multi-Body Local Orbital System (Planets -> All Moons, Moons -> Parent Planet + Siblings, Belt <-> Belt, Sun -> Inner Planets!) ----
+    _fillCompVisual(c, def) {
+      c.key = def.key;
+      c.name = def.name;
+      c.radiusKm = def.radiusKm;
+      c.hasRings = !!def.hasRings;
+      c.ringInner = def.ringInner || 1.24;
+      c.ringOuter = def.ringOuter || 2.34;
+      c.ringTilt = def.ringTilt || 0.44;
+      c.heat = 0.0;
+      c.seed = (def.orbitPhase || 1.3) * 3.1 + (def.radiusKm % 17) * 0.2;
+      if (def.key === 'moon') {
+        c.bodyMode = 1;
         c.color[0] = 0.68; c.color[1] = 0.69; c.color[2] = 0.72;
-        c.heat = 0.0;
-        return c;
-      }
-      if (this.bodyKey === 'moon') {
-        const a = -1.1 + this.simTime * 0.008;
-        c.key = 'earth'; c.name = 'Earth';
-        c.pos[0] = Math.cos(a) * 53.0; c.pos[1] = 5.8; c.pos[2] = Math.sin(a) * 53.0;
-        c.radius = 3.668;
+        c.colB[0] = 0.68; c.colB[1] = 0.69; c.colB[2] = 0.72;
+        c.colC[0] = 0.85; c.colC[1] = 0.86; c.colC[2] = 0.88;
+        c.feat[0] = 0.8; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 0;
+      } else if (def.key === 'earth') {
+        c.bodyMode = 2;
         c.color[0] = 0.22; c.color[1] = 0.52; c.color[2] = 0.88;
-        c.heat = 0.0;
-        return c;
+        c.colB[0] = 0.22; c.colB[1] = 0.52; c.colB[2] = 0.88;
+        c.colC[0] = 0.28; c.colC[1] = 0.68; c.colC[2] = 1.00;
+        c.feat[0] = 0; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 0;
+      } else {
+        c.bodyMode = 3;
+        if (def.key === 'jupiter') {
+          c.color[0] = 0.72; c.color[1] = 0.42; c.color[2] = 0.24;
+          c.colB[0] = 0.90; c.colB[1] = 0.84; c.colB[2] = 0.74;
+          c.colC[0] = 0.88; c.colC[1] = 0.72; c.colC[2] = 0.52;
+          c.feat[0] = 0; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 2.0;
+        } else if (def.key === 'saturn') {
+          c.color[0] = 0.78; c.color[1] = 0.68; c.color[2] = 0.48;
+          c.colB[0] = 0.93; c.colB[1] = 0.87; c.colB[2] = 0.68;
+          c.colC[0] = 0.94; c.colC[1] = 0.86; c.colC[2] = 0.64;
+          c.feat[0] = 0; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 2.0;
+        } else if (def.key === 'uranus') {
+          c.color[0] = 0.46; c.color[1] = 0.80; c.color[2] = 0.86;
+          c.colB[0] = 0.68; c.colB[1] = 0.92; c.colB[2] = 0.96;
+          c.colC[0] = 0.64; c.colC[1] = 0.92; c.colC[2] = 0.98;
+          c.feat[0] = 0; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 2.0;
+        } else if (def.key === 'neptune') {
+          c.color[0] = 0.12; c.color[1] = 0.28; c.color[2] = 0.76;
+          c.colB[0] = 0.28; c.colB[1] = 0.54; c.colB[2] = 0.96;
+          c.colC[0] = 0.40; c.colC[1] = 0.66; c.colC[2] = 1.00;
+          c.feat[0] = 0; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 2.0;
+        } else if (def.key === 'mars') {
+          c.color[0] = 0.36; c.color[1] = 0.16; c.color[2] = 0.11;
+          c.colB[0] = 0.82; c.colB[1] = 0.40; c.colB[2] = 0.22;
+          c.colC[0] = 0.90; c.colC[1] = 0.54; c.colC[2] = 0.36;
+          c.feat[0] = 0.4; c.feat[1] = 0.2; c.feat[2] = 0; c.feat[3] = 0;
+        } else if (def.key === 'venus') {
+          c.color[0] = 0.78; c.color[1] = 0.60; c.color[2] = 0.32;
+          c.colB[0] = 0.96; c.colB[1] = 0.84; c.colB[2] = 0.56;
+          c.colC[0] = 0.98; c.colC[1] = 0.82; c.colC[2] = 0.46;
+          c.feat[0] = 0; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 2.0;
+        } else if (def.key === 'mercury') {
+          c.color[0] = 0.32; c.color[1] = 0.30; c.color[2] = 0.28;
+          c.colB[0] = 0.58; c.colB[1] = 0.54; c.colB[2] = 0.50;
+          c.colC[0] = 0.68; c.colC[1] = 0.65; c.colC[2] = 0.62;
+          c.feat[0] = 0.85; c.feat[1] = 0; c.feat[2] = 0; c.feat[3] = 0;
+        } else {
+          const ca = def.surfColA || [0.35, 0.35, 0.37];
+          const cb = def.surfColB || [0.72, 0.72, 0.74];
+          const cc = def.surfColC || [0.88, 0.90, 0.92];
+          const ft = def.surfFeat || [0.7, 0, 0, 0];
+          c.color[0] = ca[0]; c.color[1] = ca[1]; c.color[2] = ca[2];
+          c.colB[0] = cb[0]; c.colB[1] = cb[1]; c.colB[2] = cb[2];
+          c.colC[0] = cc[0]; c.colC[1] = cc[1]; c.colC[2] = cc[2];
+          c.feat[0] = ft[0]; c.feat[1] = ft[1]; c.feat[2] = ft[2]; c.feat[3] = ft[3];
+        }
       }
-      return null;
+    }
+
+    getSystemCompanions() {
+      if (!this._sysComps) {
+        this._sysComps = [];
+        for (let i = 0; i < 10; i++) {
+          this._sysComps.push({
+            key: '', name: '', radius: 0.2, radiusKm: 1000, bodyMode: 3, seed: 1,
+            hasRings: false, ringInner: 1.24, ringOuter: 2.34, ringTilt: 0.44,
+            pos: [0, 0, 0], color: [0.5, 0.5, 0.5], colB: [0.7, 0.7, 0.7], colC: [0.9, 0.9, 0.9],
+            feat: [0, 0, 0, 0], heat: 0
+          });
+        }
+      }
+      const cur = this.body || SOLAR_BODIES.earth;
+      const list = this._sysComps;
+      let n = 0;
+      const t = this.simTime;
+
+      const addOrbital = (def, dist, ang, incl, visR, offX = 0, offY = 0, offZ = 0) => {
+        if (n >= list.length) return;
+        const c = list[n++];
+        this._fillCompVisual(c, def);
+        c.radius = visR;
+        const lx = Math.cos(ang) * dist;
+        const lz = Math.sin(ang) * dist;
+        const ci = Math.cos(incl), si = Math.sin(incl);
+        c.pos[0] = offX + lx;
+        c.pos[1] = offY - lz * si;
+        c.pos[2] = offZ + lz * ci;
+      };
+
+      const children = SOLAR_CHILDREN[this.bodyKey];
+      if (children && children.length > 0) {
+        // Parent Planet -> render ALL its moons in orbit (Earth->Moon exact 14.5 / 0.2727!)
+        const baseTilt = cur.hasRings ? (cur.ringTilt || 0.44) : 0;
+        for (let i = 0; i < children.length; i++) {
+          const ch = SOLAR_BODIES[children[i]];
+          const ang = (ch.orbitPhase || i * 1.4) + t * (ch.orbitSpeed || 0.015);
+          const dist = ch.orbitDistR || (4.0 + i * 2.2);
+          const visR = (cur.key === 'earth' && ch.key === 'moon')
+            ? 0.2727
+            : Math.max(0.085, Math.min(0.42, (ch.radiusKm / cur.radiusKm) * (ch.radiusKm < 600 ? 1.8 : 1.0)));
+          const incl = cur.hasRings ? baseTilt : (ch.orbitIncl || 0.08);
+          addOrbital(ch, dist, ang, incl, visR);
+          if (cur.key === 'earth' && ch.key === 'moon') list[n - 1].pos[1] = 1.65;
+        }
+      } else if (cur.parent) {
+        // Moon -> render Parent Planet looming in sky + up to 4 sibling moons orbiting around the parent!
+        const par = SOLAR_BODIES[cur.parent];
+        if (par) {
+          const isEarthMoon = (cur.key === 'moon' && par.key === 'earth');
+          const parVisR = isEarthMoon ? 3.668 : Math.min(9.2, Math.max(2.2, Math.pow(par.radiusKm / Math.max(50, cur.radiusKm), 0.52) * 1.9));
+          const parDist = isEarthMoon ? 53.0 : Math.max(parVisR * 3.8, Math.min(44.0, parVisR * 4.4));
+          const parAng = -1.1 + t * 0.008;
+          const parIncl = isEarthMoon ? 0.0 : (par.hasRings ? 0.14 : 0.10);
+          addOrbital(par, parDist, parAng, parIncl, parVisR);
+          const pRef = list[n - 1];
+          if (isEarthMoon) pRef.pos[1] = 5.8;
+
+          // Sibling moons orbiting around the parent planet!
+          const sibs = SOLAR_CHILDREN[par.key] || [];
+          let addedSib = 0;
+          for (let i = 0; i < sibs.length && addedSib < 4; i++) {
+            const sk = sibs[i];
+            if (sk === cur.key) continue;
+            const sd = SOLAR_BODIES[sk];
+            const sDist = Math.max(parVisR * (par.hasRings ? 2.6 : 1.8), (sd.orbitDistR || 4.0) * (parVisR * 0.48));
+            const sAng = (sd.orbitPhase || i * 1.7) + t * (sd.orbitSpeed || 0.014);
+            const sVisR = Math.max(0.28, Math.min(1.6, sd.radiusKm / Math.max(120, cur.radiusKm)));
+            const sIncl = par.hasRings ? (par.ringTilt || 0.44) : (sd.orbitIncl || 0.08);
+            addOrbital(sd, sDist, sAng, sIncl, sVisR, pRef.pos[0], pRef.pos[1], pRef.pos[2]);
+            addedSib++;
+          }
+        }
+      } else if (cur.inAsteroidBelt) {
+        // Asteroid Belt -> show sibling Belt dwarf worlds across the live 3D Asteroid Belt!
+        const beltSibs = ['ceres', 'vesta', 'pallas'].filter(k => k !== cur.key);
+        for (let i = 0; i < beltSibs.length; i++) {
+          const bd = SOLAR_BODIES[beltSibs[i]];
+          const dist = 14.0 + i * 8.5;
+          const ang = 0.7 + i * 2.5 + t * 0.01;
+          const visR = Math.max(0.42, Math.min(1.4, bd.radiusKm / Math.max(180, cur.radiusKm)));
+          addOrbital(bd, dist, ang, 0.12 * (i + 1), visR);
+        }
+      } else if (cur.key === 'sun') {
+        // Sun -> show Mercury, Venus, Earth & Mars at reachable coronal orbital radii so player can fly straight out to them!
+        const inner = [
+          ['mercury', 15.0, 0.45, 0.022, 0.36],
+          ['venus',   22.5, 2.05, 0.016, 0.54],
+          ['earth',   31.0, 3.65, 0.012, 0.62],
+          ['mars',    40.0, 5.10, 0.009, 0.44]
+        ];
+        for (let i = 0; i < inner.length; i++) {
+          const [ik, dist, ph, sp, vr] = inner[i];
+          addOrbital(SOLAR_BODIES[ik], dist, ph + t * sp, 0.05 * (i % 2 ? 1 : -1), vr);
+        }
+      }
+      this._sysCompCount = n;
+      return { list, count: n };
+    }
+
+    getCompanionBody() {
+      const { list, count } = this.getSystemCompanions();
+      return count > 0 ? list[0] : null;
+    }
+
+    getCompanionScreenInfos(w, h, dpr) {
+      if (this.disintegrated || this.mode === 'horizon' || this.mode === 'survey') return [];
+      const { list, count } = this.getSystemCompanions();
+      const out = [];
+      const tanH = Math.tan((21 * Math.PI) / 180);
+      for (let i = 0; i < count; i++) {
+        const comp = list[i];
+        const cp = project3D(this.vpMat, comp.pos[0], comp.pos[1], comp.pos[2], w, h, _projOut2);
+        if (!cp || cp[2] > 1.0) continue;
+        const dCam = Math.hypot(comp.pos[0] - this.camPos[0], comp.pos[1] - this.camPos[1], comp.pos[2] - this.camPos[2]);
+        const projR = (comp.radius / Math.max(0.1, dCam * tanH)) * (h * 0.5);
+        out.push({ x: cp[0], y: cp[1], rPx: Math.max(16 * dpr, projR), comp });
+      }
+      return out;
     }
 
     getCompanionScreenInfo(w, h, dpr) {
-      if (this.disintegrated || this.mode === 'horizon' || this.mode === 'survey') return null;
-      const comp = this.getCompanionBody();
-      if (!comp) return null;
-      const cp = project3D(this.vpMat, comp.pos[0], comp.pos[1], comp.pos[2], w, h, _projOut2);
-      if (!cp || cp[2] > 1.0) return null;
-      const dCam = Math.hypot(comp.pos[0] - this.camPos[0], comp.pos[1] - this.camPos[1], comp.pos[2] - this.camPos[2]);
-      const projR = (comp.radius / Math.max(0.1, dCam * Math.tan((21 * Math.PI) / 180))) * (h * 0.5);
-      const cs = this._compScreen;
-      cs.x = cp[0];
-      cs.y = cp[1];
-      cs.rPx = Math.max(22 * dpr, projR);
-      cs.comp = comp;
-      return cs;
+      const infos = this.getCompanionScreenInfos(w, h, dpr);
+      return infos.length > 0 ? infos[0] : null;
     }
 
-    // ---- 3D Heliocentric Nav Beacons Aligned 1:1 with Live Sky Objects (Sun -> sunDir, Moon/Earth -> compBody!) ----
+    // ---- 3D Heliocentric Nav Beacons Aligned 1:1 with Live Sky Objects (Sun -> sunDir, System Companions -> Exact 3D Positions!) ----
     getSolarNavBeacons() {
       if (!this._navBeaconsCache || this._navBeaconsKey !== this.bodyKey) {
         const cur = this.body || SOLAR_BODIES.earth;
         const cx = cur.orbitAU * Math.cos(cur.orbitAng);
         const cz = cur.orbitAU * Math.sin(cur.orbitAng);
         const out = [];
+        // Keep space nav clean: show primary planets, Sun, Ceres (Asteroid Belt), Pluto, PLUS all local moons/parent/siblings!
+        const localSet = new Set();
+        const { list: sysL, count: sysN } = this.getSystemCompanions();
+        for (let j = 0; j < sysN; j++) localSet.add(sysL[j].key);
         for (let i = 0; i < SOLAR_ORDER.length; i++) {
           const k = SOLAR_ORDER[i];
           if (k === this.bodyKey) continue;
           const b = SOLAR_BODIES[k];
+          const isMajor = !b.parent || localSet.has(k);
+          if (!isMajor) continue;
           const bx = b.orbitAU * Math.cos(b.orbitAng) - cx;
           const bz = b.orbitAU * Math.sin(b.orbitAng) - cz;
-          const by = Math.sin(b.id * 1.37) * 0.08 * Math.max(0.25, Math.hypot(bx, bz));
+          const by = Math.sin((i + 1) * 1.37) * 0.08 * Math.max(0.25, Math.hypot(bx, bz));
           const auDist = Math.hypot(bx, bz);
           const l = Math.hypot(bx, by, bz) || 1;
           out.push({
-            key: k, name: b.name, color: b.navColor,
+            key: k, name: b.inAsteroidBelt && k === 'ceres' ? 'Ceres (Belt)' : b.name, color: b.navColor,
             dir: [bx / l, by / l, bz / l],
-            auDist
+            auDist,
+            isLocal: localSet.has(k)
           });
         }
         this._navBeaconsCache = out;
         this._navBeaconsKey = this.bodyKey;
       }
-      // Dynamically lock SUN beacon onto live sunDir and MOON/EARTH companion beacon onto live 3D companion sphere (zero alloc!)
+      // Dynamically lock SUN beacon onto live sunDir and all local 3D companions onto their live orbital positions!
       const out = this._navBeaconsCache;
-      const comp = this.getCompanionBody();
+      const { list: sysL, count: sysN } = this.getSystemCompanions();
       const isSurvey = this.mode === 'survey';
       for (let i = 0; i < out.length; i++) {
         const bc = out[i];
@@ -8975,14 +9947,20 @@
           bc.dir[0] = this.sunDir[0];
           bc.dir[1] = this.sunDir[1];
           bc.dir[2] = this.sunDir[2];
-        } else if (comp && bc.key === comp.key) {
-          const dx = comp.pos[0] - (isSurvey ? this.shipPos[0] : 0);
-          const dy = comp.pos[1] - (isSurvey ? this.shipPos[1] : 0);
-          const dz = comp.pos[2] - (isSurvey ? this.shipPos[2] : 0);
-          const l = Math.hypot(dx, dy, dz) || 1;
-          bc.dir[0] = dx / l;
-          bc.dir[1] = dy / l;
-          bc.dir[2] = dz / l;
+        } else if (bc.isLocal) {
+          for (let j = 0; j < sysN; j++) {
+            const comp = sysL[j];
+            if (comp.key === bc.key) {
+              const dx = comp.pos[0] - (isSurvey ? this.shipPos[0] : 0);
+              const dy = comp.pos[1] - (isSurvey ? this.shipPos[1] : 0);
+              const dz = comp.pos[2] - (isSurvey ? this.shipPos[2] : 0);
+              const l = Math.hypot(dx, dy, dz) || 1;
+              bc.dir[0] = dx / l;
+              bc.dir[1] = dy / l;
+              bc.dir[2] = dz / l;
+              break;
+            }
+          }
         }
       }
       return out;
@@ -9281,7 +10259,56 @@
       this.needsRender = true;
       this.syncImpactUniforms();
       this.cancelSurveyStrike(true);
-      this.saveCurrentBodyState();
+      if (this.damagedBodyKey === this.bodyKey) this.damagedBodyKey = null;
+      delete this.bodyStates[this.bodyKey];
+    }
+
+    needsResetOtherBodyConfirm() {
+      if (!this.damagedBodyKey || this.damagedBodyKey === this.bodyKey) return null;
+      const prev = SOLAR_BODIES[this.damagedBodyKey];
+      const cur = this.body || SOLAR_BODIES.earth;
+      if (!prev) { this.damagedBodyKey = null; return null; }
+      return { prevKey: this.damagedBodyKey, prevName: prev.name, curName: cur.name };
+    }
+
+    clearDamagedBodyState() {
+      if (this.damagedBodyKey && this.damagedBodyKey !== this.bodyKey) {
+        delete this.bodyStates[this.damagedBodyKey];
+        this.damagedBodyKey = null;
+      }
+    }
+
+    // ---- Closest Planet / Moon / Sun Metrics for Reframed Orbital & Deep-Space Altitude (> 100 mi!) ----
+    getClosestBodyMetrics(agl, rBodyKm) {
+      const b = this.body || SOLAR_BODIES.earth;
+      const curMiles = Math.max(0, agl * rBodyKm * 0.621371);
+      let bestKey = b.key;
+      let bestName = b.name;
+      let bestMiles = curMiles;
+      let bestSurfUnits = agl;
+      let isCurrent = true;
+      let isStar = b.kind === 'star';
+
+      if (curMiles > 100 && !this.disintegrated) {
+        const { list, count } = this.getSystemCompanions();
+        for (let i = 0; i < count; i++) {
+          const c = list[i];
+          const dx = this.shipPos[0] - c.pos[0];
+          const dy = this.shipPos[1] - c.pos[1];
+          const dz = this.shipPos[2] - c.pos[2];
+          const surfUnits = Math.max(0, Math.hypot(dx, dy, dz) - c.radius);
+          // Only switch reference to a companion when physically closer to its surface in 3D space (prevents distant tiny moons overriding Saturn/Sun!)
+          if (surfUnits < bestSurfUnits * 0.92) {
+            bestSurfUnits = surfUnits;
+            bestMiles = surfUnits * rBodyKm * 0.621371;
+            bestKey = c.key;
+            bestName = c.name;
+            isCurrent = false;
+            isStar = c.key === 'sun';
+          }
+        }
+      }
+      return { key: bestKey, name: bestName, miles: bestMiles, curMiles, isCurrent, isStar };
     }
 
     spawnParticle(x, y, z, vx, vy, vz, r, g, b, a, size, kind, life, temp = 300, buoy = 0) {
@@ -9403,6 +10430,11 @@
     // ---- Exact Predicted Impact Silhouette & Entry Trajectory (Matches launchImpactor & triggerImpact 1:1!) ----
     getPredictedImpactSilhouette(tx, ty, tz, isSurveyMode = false, rightRef = null, isCutTarget = false, cutN = null) {
       const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon' } = this.cfg;
+      // Enforce single damaged world at a time: clear any prior damaged world's saved state
+      if (this.damagedBodyKey && this.damagedBodyKey !== this.bodyKey) {
+        delete this.bodyStates[this.damagedBodyKey];
+      }
+      this.damagedBodyKey = this.bodyKey;
       const phys = computeImpactPhysics(diam, speed, angle, mat, shape, orient, this.body);
       const stretch = phys.craterStretch || 1.0;
       const { craterRad: globeCraterRad } = computeCraterVisuals(phys, angle, phys.isAirburst, false, this.body);
@@ -9579,6 +10611,11 @@
         return null;
       }
       const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon' } = this.cfg;
+      // Enforce single damaged world at a time: clear any prior damaged world's saved state
+      if (this.damagedBodyKey && this.damagedBodyKey !== this.bodyKey) {
+        delete this.bodyStates[this.damagedBodyKey];
+      }
+      this.damagedBodyKey = this.bodyKey;
       const matDef = IMPACTOR_MATS[mat];
       const shapeDef = IMPACTOR_SHAPES[shape] || IMPACTOR_SHAPES.sphere;
       const orientDef = IMPACTOR_ORIENTS[orient] || IMPACTOR_ORIENTS.headon;
@@ -11121,8 +12158,9 @@
 
       if (!this.disintegrated) {
         const rNow = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
-        if (rNow > 28.0) {
-          const invR = 28.0 / rNow;
+        // Wide 95-radius local orbital arena so player can fly freely Moon <-> Parent Planet <-> Sibling Moons <-> Sun!
+        if (rNow > 95.0) {
+          const invR = 95.0 / rNow;
           this.shipPos[0] *= invR; this.shipPos[1] *= invR; this.shipPos[2] *= invR;
         }
       }
@@ -11258,35 +12296,59 @@
       this.needsRender = true;
       if (this._warpCooldown > 0) this._warpCooldown = Math.max(0, this._warpCooldown - realDt);
 
-      // ---- 1. Continuous Physical Earth <-> Moon Fly-Through Hand-Off (Guarded behind warpLockEnabled!) ----
-      if (this.warpLockEnabled && this.mode === 'survey' && !this.disintegrated && !this.warpState.active && this._warpCooldown <= 0) {
-        const comp = this.getCompanionBody();
-        if (comp) {
+      // ---- 1. Free-Flight Physical Proximity Hand-Off (Moons <-> Planets <-> Belt <-> Sun — ALWAYS active, zero glitches/ping-pong!) ----
+      if (this.mode === 'survey' && !this.disintegrated && !this.warpState.active && this._warpCooldown <= 0) {
+        const { list: sysList, count: sysCnt } = this.getSystemCompanions();
+        let handedOff = false;
+        for (let ci = 0; ci < sysCnt; ci++) {
+          const comp = sysList[ci];
           const dx = this.shipPos[0] - comp.pos[0];
           const dy = this.shipPos[1] - comp.pos[1];
           const dz = this.shipPos[2] - comp.pos[2];
           const dComp = Math.hypot(dx, dy, dz);
-          const sinApp = Math.min(0.95, comp.radius / Math.max(1e-6, dComp));
+          if (dComp < 1e-6) continue;
+          const invD = 1.0 / dComp;
+          const ux = dx * invD, uy = dy * invD, uz = dz * invD;
+          // Require positive closing velocity toward companion -> mathematically prevents ping-pong oscillation!
+          const closing = -(this.shipVelDir[0] * ux + this.shipVelDir[1] * uy + this.shipVelDir[2] * uz);
+          if (closing < 0.10 || this.shipSpeedMph < 8) continue;
+          const sinApp = Math.min(0.95, comp.radius / dComp);
           const thetaApp = Math.asin(sinApp);
-          if (thetaApp >= 0.24) {
-            const invD = 1.0 / Math.max(1e-6, dComp);
-            const ux = dx * invD, uy = dy * invD, uz = dz * invD;
-            const dNew = 1.0 / Math.max(0.08, sinApp); // exact apparent angular size match -> 0 visual jump!
-            const targetKey = comp.key;
-            this.setBody(targetKey, { silentTransit: true });
+          if (thetaApp >= 0.22 || dComp <= comp.radius * 4.2) {
+            const targetDef = SOLAR_BODIES[comp.key];
+            const minSafeR = targetDef && targetDef.kind === 'star' ? 2.45 : (targetDef && targetDef.hasRings ? 2.85 : 2.15);
+            const dNew = Math.max(minSafeR, Math.min(14.0, 1.0 / Math.max(0.08, sinApp)));
+            this.setBody(comp.key, { silentTransit: true, preserveFlight: true });
             this.shipPos[0] = ux * dNew;
             this.shipPos[1] = uy * dNew;
             this.shipPos[2] = uz * dNew;
-            // Scale extreme cruise speeds gently so arrival in the new gravity well stays effortless to fly
-            if (this.shipSpeedMph > 65000) {
-              this.shipSpeedMph = 42000;
-              this.shipTargetMph = Math.min(this.shipTargetMph, 32000);
+            // Scale extreme cruise speeds cleanly to target world radius so tiny moons like Phobos never zip past in 1 frame!
+            const maxArriveMph = Math.max(1200, Math.min(55000, (targetDef ? targetDef.radiusKm : 1737) * 28));
+            if (this.shipSpeedMph > maxArriveMph) {
+              this.shipSpeedMph = maxArriveMph;
+              this.shipTargetMph = Math.min(this.shipTargetMph, maxArriveMph * 0.78);
             }
-            this._warpCooldown = 3.0;
+            this._warpCooldown = 2.6;
             this.shipWarpLockKey = '';
             this.shipWarpLockTimer = 0;
             this.sound.playWarpArrival(this.body ? this.body.kind : 'terrestrial');
-            if (this.onImpactEvent) this.onImpactEvent(`ENTERING ${this.body.name.toUpperCase()} GRAVITY WELL`);
+            if (this.onImpactEvent) this.onImpactEvent(`ENTERING ${this.body.name.toUpperCase()} ORBIT · ${this.body.subtitle.toUpperCase()}`);
+            handedOff = true;
+            break;
+          }
+        }
+        // Direct high-speed free flight toward the Sun from ANY planet or moon!
+        if (!handedOff && this.bodyKey !== 'sun') {
+          const rCurSun = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
+          const sunAlign = this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2];
+          if (rCurSun > 7.5 && this.shipSpeedMph > 120000 && sunAlign > 0.955) {
+            this._sunApproachTimer = (this._sunApproachTimer || 0) + Math.min(0.05, realDt);
+            if (this._sunApproachTimer >= 0.75) {
+              this._sunApproachTimer = 0;
+              this.startWarpTransit('sun');
+            }
+          } else if (this._sunApproachTimer > 0) {
+            this._sunApproachTimer = Math.max(0, this._sunApproachTimer - Math.min(0.05, realDt) * 2.0);
           }
         }
       }
@@ -12328,6 +13390,11 @@
           if (r < 0.89)       return { layer: 'Martian Silicate Mantle', temp: Math.round(1650 - (r - outerCoreR) * 2400), state: depthStr, extraLabel: 'Seismic', extraVal: 'vP 8.1 / vS 4.5', hit };
           return { layer: 'Iron-Oxide Basalt Crust', temp: 210, state: 'Solid Basalt', extraLabel: 'Gravity', extraVal: '3.72 m/s²', hit };
         }
+        if (bId >= 10) {
+          if (r < coreR)      return { layer: `${b.name} Core`, temp: b.coreTempK || 600, state: b.isIcy ? 'Silicate Core' : 'Dense Core', extraLabel: 'Depth', extraVal: depthStr, hit };
+          if (r < outerCoreR) return { layer: b.isIcy ? 'Subsurface Ice / Ocean' : 'Silicate Mantle', temp: Math.max(b.baseTempK || 80, Math.round(interpT * 0.65)), state: b.isIcy ? 'H₂O Ice / Brine' : 'Rigid Rock', extraLabel: 'Depth', extraVal: depthStr, hit };
+          return { layer: b.isIcy ? `${b.name} Ice Shell` : `${b.name} Regolith`, temp: b.baseTempK || 120, state: b.isIcy ? 'Cryogenic Ice' : 'Cratered Rock', extraLabel: 'Gravity', extraVal: `${b.gravity} m/s²`, hit };
+        }
         // EARTH (PREM)
         if (r < coreR + 0.005) return { layer: 'Inner Core (Solid Fe-Ni)', temp: 5720, state: 'Solid Iron', extraLabel: 'Seismic', extraVal: 'vP 11.2 / vS 3.6', hit };
         if (r < outerCoreR)    return { layer: 'Outer Core (Liquid Fe-Ni)', temp: 4420, state: 'Liquid Metal', extraLabel: 'Seismic', extraVal: 'vP 9.5 / vS 0.0', hit };
@@ -12577,6 +13644,10 @@
         gl.uniform1f(this.uEarth.uOuterCoreR, b.outerCoreR || 0.48);
         gl.uniform3fv(this.uEarth.uCoreColor, b.coreColor || SOLAR_BODIES.earth.coreColor);
         gl.uniform3fv(this.uEarth.uAtmoDay, bodyAtmoDay);
+        gl.uniform3fv(this.uEarth.uMoonColA, b.surfColA || [0.3, 0.3, 0.32]);
+        gl.uniform3fv(this.uEarth.uMoonColB, b.surfColB || [0.64, 0.64, 0.66]);
+        gl.uniform3fv(this.uEarth.uMoonColC, b.surfColC || [0.85, 0.88, 0.92]);
+        gl.uniform4fv(this.uEarth.uMoonFeat, b.surfFeat || [0.75, 0.0, 0.0, 0.0]);
         gl.uniform4f(this.uEarth.uTargetMarker, tgtX, tgtY, tgtZ, tgtR);
         gl.uniform1f(this.uEarth.uTargetActive, tgtActive);
         if (this.impacts.length > 0) {
@@ -12675,6 +13746,10 @@
           gl.uniform1f(this.uSurvey.uCloudFog, cloudFog);
           gl.uniform1i(this.uSurvey.uBodyId, bId);
           gl.uniform3fv(this.uSurvey.uAtmoDay, bodyAtmoDay);
+          gl.uniform3fv(this.uSurvey.uMoonColA, b.surfColA || [0.3, 0.3, 0.32]);
+          gl.uniform3fv(this.uSurvey.uMoonColB, b.surfColB || [0.64, 0.64, 0.66]);
+          gl.uniform3fv(this.uSurvey.uMoonColC, b.surfColC || [0.85, 0.88, 0.92]);
+          gl.uniform4fv(this.uSurvey.uMoonFeat, b.surfFeat || [0.75, 0.0, 0.0, 0.0]);
           gl.uniform3fv(this.uSurvey.uSunDir, this.sunDir);
           gl.uniform1f(this.uSurvey.uShipAlt, shipAlt);
           gl.uniform1f(this.uSurvey.uTrueAltKm, trueAltKm);
@@ -12744,9 +13819,9 @@
         }
       }
 
-      // 2. Flying 3D Impactors, Disintegrated Planetary Slabs/Magma Lobes, Cracking-Crust Inner Molten Mantle & Orbital Companion!
-      const compBody = (!isHorizon && !this.disintegrated) ? this.getCompanionBody() : null;
-      const drawCompInPass2 = compBody && !isSurvey;
+      // 2. Flying 3D Impactors, Disintegrated Planetary Slabs/Magma Lobes, Cracking-Crust Inner Molten Mantle & Multi-Body Orbital Companions!
+      const sysCompData = (!isHorizon && !this.disintegrated) ? this.getSystemCompanions() : { list: [], count: 0 };
+      const drawCompInPass2 = sysCompData.count > 0 && !isSurvey;
       const drawInnerMantle = !isHorizon && !this.disintegrated && this.breakage > 0.45 && b.hasSolidSurface !== false;
       if (this.projectiles.length > 0 || this.planetChunks.length > 0 || drawCompInPass2 || drawInnerMantle) {
         gl.useProgram(this.progBody);
@@ -12784,17 +13859,23 @@
 
         if (drawCompInPass2) {
           gl.bindVertexArray(this.bodyVao.vao);
-          gl.uniform3f(this.uBody.uOffset, compBody.pos[0], compBody.pos[1], compBody.pos[2]);
-          gl.uniform3f(this.uBody.uScaleVec, compBody.radius, compBody.radius, compBody.radius);
-          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.04, 0));
-          gl.uniform1f(this.uBody.uLumpy, 0.0);
-          gl.uniform1f(this.uBody.uSeed, 4.1);
-          gl.uniform3fv(this.uBody.uColor, compBody.color);
-          gl.uniform1f(this.uBody.uHeat, compBody.heat);
-          gl.uniform1f(this.uBody.uRelativistic, 0.0);
-          gl.uniform1i(this.uBody.uBodyMode, compBody.key === 'moon' ? 1 : 2);
-          gl.uniform1f(this.uBody.uViscous, 0.0);
-          gl.drawElements(gl.TRIANGLES, this.bodyIdxCount, this.bodyVao.idxType, 0);
+          for (let ci = 0; ci < sysCompData.count; ci++) {
+            const cb = sysCompData.list[ci];
+            gl.uniform3f(this.uBody.uOffset, cb.pos[0], cb.pos[1], cb.pos[2]);
+            gl.uniform3f(this.uBody.uScaleVec, cb.radius, cb.radius, cb.radius);
+            gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.04 + ci * 0.7, 0));
+            gl.uniform1f(this.uBody.uLumpy, 0.0);
+            gl.uniform1f(this.uBody.uSeed, cb.seed || 4.1);
+            gl.uniform3fv(this.uBody.uColor, cb.color);
+            gl.uniform3fv(this.uBody.uMoonColB, cb.colB);
+            gl.uniform3fv(this.uBody.uMoonColC, cb.colC);
+            gl.uniform4fv(this.uBody.uMoonFeat, cb.feat);
+            gl.uniform1f(this.uBody.uHeat, cb.heat);
+            gl.uniform1f(this.uBody.uRelativistic, 0.0);
+            gl.uniform1i(this.uBody.uBodyMode, cb.bodyMode);
+            gl.uniform1f(this.uBody.uViscous, 0.0);
+            gl.drawElements(gl.TRIANGLES, this.bodyIdxCount, this.bodyVao.idxType, 0);
+          }
         }
 
         gl.uniform1i(this.uBody.uBodyMode, 0);
@@ -12864,20 +13945,11 @@
         gl.depthFunc(gl.LESS);
       }
 
-      // 3.5 Survey Companion Body (Moon / Apollo Earthrise): drawn AFTER Sky-Dome & BEFORE Stars/Clouds!
-      // Mountains/Earth depth-occlude Moon; Moon depth-occludes night & twilight stars; daytime Moon blends 100% seamlessly into SKY_FS blue!
-      if (isSurvey && compBody) {
-        const skyVeiledMoon = compBody.key === 'moon' && atmoHealth01 > 0.01 && trueAltKm < 85.0 && !this.showThermal;
+      // 3.5 Survey Companion Bodies (Parent Planet + Moons / Apollo Earthrise / Saturn Rings in Titan Sky!): drawn AFTER Sky-Dome & BEFORE Stars/Clouds!
+      if (isSurvey && sysCompData.count > 0) {
         gl.depthFunc(gl.LESS);
-        gl.depthMask(!skyVeiledMoon || starVis > 0.02);
         gl.enable(gl.CULL_FACE);
         gl.cullFace(gl.BACK);
-        if (skyVeiledMoon) {
-          gl.enable(gl.BLEND);
-          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        } else {
-          gl.disable(gl.BLEND);
-        }
         gl.useProgram(this.progBody);
         gl.uniformMatrix4fv(this.uBody.uVP, false, this.vpMat);
         gl.uniform1f(this.uBody.uLogC, logC);
@@ -12895,17 +13967,31 @@
         gl.uniform1f(this.uBody.uExposure, this.camExposure);
         gl.uniform1f(this.uBody.uStarVis, starVis);
         gl.bindVertexArray(this.bodyVao.vao);
-        gl.uniform3f(this.uBody.uOffset, compBody.pos[0], compBody.pos[1], compBody.pos[2]);
-        gl.uniform3f(this.uBody.uScaleVec, compBody.radius, compBody.radius, compBody.radius);
-        gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.04, 0));
-        gl.uniform1f(this.uBody.uLumpy, 0.0);
-        gl.uniform1f(this.uBody.uSeed, 4.1);
-        gl.uniform3fv(this.uBody.uColor, compBody.color);
-        gl.uniform1f(this.uBody.uHeat, compBody.heat);
-        gl.uniform1f(this.uBody.uRelativistic, 0.0);
-        gl.uniform1i(this.uBody.uBodyMode, compBody.key === 'moon' ? 1 : 2);
-        gl.uniform1f(this.uBody.uViscous, 0.0);
-        gl.drawElements(gl.TRIANGLES, this.bodyIdxCount, this.bodyVao.idxType, 0);
+        for (let ci = 0; ci < sysCompData.count; ci++) {
+          const cb = sysCompData.list[ci];
+          const skyVeiledMoon = cb.key === 'moon' && atmoHealth01 > 0.01 && trueAltKm < 85.0 && !this.showThermal;
+          gl.depthMask(!skyVeiledMoon || starVis > 0.02);
+          if (skyVeiledMoon) {
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          } else {
+            gl.disable(gl.BLEND);
+          }
+          gl.uniform3f(this.uBody.uOffset, cb.pos[0], cb.pos[1], cb.pos[2]);
+          gl.uniform3f(this.uBody.uScaleVec, cb.radius, cb.radius, cb.radius);
+          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.04 + ci * 0.7, 0));
+          gl.uniform1f(this.uBody.uLumpy, 0.0);
+          gl.uniform1f(this.uBody.uSeed, cb.seed || 4.1);
+          gl.uniform3fv(this.uBody.uColor, cb.color);
+          gl.uniform3fv(this.uBody.uMoonColB, cb.colB);
+          gl.uniform3fv(this.uBody.uMoonColC, cb.colC);
+          gl.uniform4fv(this.uBody.uMoonFeat, cb.feat);
+          gl.uniform1f(this.uBody.uHeat, cb.heat);
+          gl.uniform1f(this.uBody.uRelativistic, 0.0);
+          gl.uniform1i(this.uBody.uBodyMode, cb.bodyMode);
+          gl.uniform1f(this.uBody.uViscous, 0.0);
+          gl.drawElements(gl.TRIANGLES, this.bodyIdxCount, this.bodyVao.idxType, 0);
+        }
         gl.disable(gl.CULL_FACE);
         gl.disable(gl.BLEND);
         gl.depthMask(true);
@@ -12929,6 +14015,8 @@
         gl.uniform1f(this.uCrown.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uCrown.uExposure, this.camExposure);
         gl.uniform3fv(this.uCrown.uAtmoDay, bodyAtmoDay);
+        gl.uniform3fv(this.uCrown.uMoonColA, b.surfColA || [0.3, 0.3, 0.32]);
+        gl.uniform3fv(this.uCrown.uMoonColB, b.surfColB || [0.64, 0.64, 0.66]);
         gl.uniform1i(this.uCrown.uBodyId, bId);
         gl.bindVertexArray(this.crownVao);
         for (let i = 0; i < this.crowns.length; i++) {
@@ -13000,26 +14088,133 @@
       }
       gl.depthFunc(gl.LESS);
 
-      // 4B. 3D Procedural Planetary Rings (AFTER Pass 4 Stars -> additive stars NEVER punch through Saturn's 94%-opaque B-ring!)
+      // 4B. 3D Planetary Rings (ACTUAL 3D Tumbling Ice-Rocks + Close-Up Ring Flythrough + Far-Field Optical Scatter!)
       if (this.body && this.body.hasRings && !isHorizon && !this.disintegrated) {
+        const rIn = this.body.ringInner || 1.24;
+        const rOut = this.body.ringOuter || 2.34;
+        const rTilt = this.body.ringTilt || 0.44;
+        const isU = this.bodyKey === 'uranus' ? 1.0 : 0.0;
+
+        // 4B-1: Opaque Depth-Tested 3D Orbiting Ring Rocks (18,000 desktop / 7,500 mobile — 1 instanced draw call!)
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        gl.useProgram(this.progRockField);
+        gl.uniformMatrix4fv(this.uRockField.uVP, false, this.vpMat);
+        gl.uniform1f(this.uRockField.uLogC, logC);
+        gl.uniform1f(this.uRockField.uLogF, logF);
+        gl.uniform1i(this.uRockField.uFieldMode, 0);
+        gl.uniform1f(this.uRockField.uInnerR, rIn);
+        gl.uniform1f(this.uRockField.uOuterR, rOut);
+        gl.uniform1f(this.uRockField.uTilt, rTilt);
+        gl.uniform1f(this.uRockField.uTime, this.simTime);
+        gl.uniform1f(this.uRockField.uIsUranus, isU);
+        gl.uniform3fv(this.uRockField.uCamPos, this.camPos);
+        gl.uniform3fv(this.uRockField.uSunDir, this.sunDir);
+        gl.uniform1f(this.uRockField.uThermal, this.showThermal ? 1.0 : 0.0);
+        gl.uniform1f(this.uRockField.uExposure, this.camExposure);
+        gl.bindVertexArray(this.rockFieldVao);
+        gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, IS_MOBILE ? 7500 : 18000);
+
+        // 4B-2: Close-Up Survey Ring-Plane Flythrough Boulders (Camera-Relative 3D Lattice when flying near/inside rings!)
+        if (isSurvey) {
+          const ct = Math.cos(rTilt), st = Math.sin(rTilt);
+          // Transform camPos into ring-local coordinates (x, y_normal, z_plane)
+          const rLocX = this.camPos[0];
+          const rLocY = this.camPos[1] * ct + this.camPos[2] * st;
+          const rLocZ = -this.camPos[1] * st + this.camPos[2] * ct;
+          const camRadPlane = Math.hypot(rLocX, rLocZ);
+          if (Math.abs(rLocY) < 0.28 && camRadPlane > rIn - 0.22 && camRadPlane < rOut + 0.22) {
+            const cellStep = Math.max(0.0025, Math.min(0.018, 0.0032 + Math.abs(rLocY) * 0.055));
+            const sx = Math.round(rLocX / cellStep);
+            const sy = Math.round(rLocY / cellStep);
+            const sz = Math.round(rLocZ / cellStep);
+            gl.uniformMatrix4fv(this.uRockField.uVP, false, this.vpRelMat);
+            gl.uniform1i(this.uRockField.uFieldMode, 1);
+            gl.uniform3f(this.uRockField.uSnapOrigin, sx, sy, sz);
+            gl.uniform3f(this.uRockField.uSnapFrac, sx * cellStep - rLocX, sy * cellStep - rLocY, sz * cellStep - rLocZ);
+            gl.uniform1f(this.uRockField.uCellStep, cellStep);
+            gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, 24 * 7 * 24);
+          }
+        }
+        gl.disable(gl.CULL_FACE);
+
+        // 4B-3: Translucent Far-Field Optical Scattering Sheet (fades out cleanly near camera so close-up is 100% 3D rocks!)
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        gl.disable(gl.CULL_FACE);
         gl.useProgram(this.progRing);
         gl.uniformMatrix4fv(this.uRing.uVP, false, this.vpMat);
         gl.uniform1f(this.uRing.uLogC, logC);
         gl.uniform1f(this.uRing.uLogF, logF);
-        gl.uniform1f(this.uRing.uInnerR, this.body.ringInner || 1.24);
-        gl.uniform1f(this.uRing.uOuterR, this.body.ringOuter || 2.34);
-        gl.uniform1f(this.uRing.uTilt, this.body.ringTilt || 0.44);
+        gl.uniform1f(this.uRing.uInnerR, rIn);
+        gl.uniform1f(this.uRing.uOuterR, rOut);
+        gl.uniform1f(this.uRing.uTilt, rTilt);
+        gl.uniform3f(this.uRing.uRingCenter, 0, 0, 0);
+        gl.uniform1f(this.uRing.uRingScale, 1.0);
         gl.uniform3fv(this.uRing.uSunDir, this.sunDir);
         gl.uniform3fv(this.uRing.uCamPos, this.camPos);
-        gl.uniform1f(this.uRing.uIsUranus, this.bodyKey === 'uranus' ? 1.0 : 0.0);
+        gl.uniform1f(this.uRing.uIsUranus, isU);
         gl.uniform1f(this.uRing.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uRing.uExposure, this.camExposure);
         gl.bindVertexArray(this.ringVao);
         gl.drawElements(gl.TRIANGLES, this.ringIdxCount, gl.UNSIGNED_SHORT, 0);
+        gl.bindVertexArray(null);
+      }
+
+      // 4B-4: Companion Ringed Planet Rings in the Sky (See Saturn's & Uranus's rings looming from Titan, Enceladus, Miranda, etc.!)
+      if (sysCompData.count > 0 && !isHorizon && !this.disintegrated) {
+        for (let ci = 0; ci < sysCompData.count; ci++) {
+          const cb = sysCompData.list[ci];
+          if (!cb.hasRings) continue;
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+          gl.disable(gl.CULL_FACE);
+          gl.useProgram(this.progRing);
+          gl.uniformMatrix4fv(this.uRing.uVP, false, this.vpMat);
+          gl.uniform1f(this.uRing.uLogC, logC);
+          gl.uniform1f(this.uRing.uLogF, logF);
+          gl.uniform1f(this.uRing.uInnerR, cb.ringInner);
+          gl.uniform1f(this.uRing.uOuterR, cb.ringOuter);
+          gl.uniform1f(this.uRing.uTilt, cb.ringTilt);
+          gl.uniform3f(this.uRing.uRingCenter, cb.pos[0], cb.pos[1], cb.pos[2]);
+          gl.uniform1f(this.uRing.uRingScale, cb.radius);
+          gl.uniform3fv(this.uRing.uSunDir, this.sunDir);
+          gl.uniform3fv(this.uRing.uCamPos, this.camPos);
+          gl.uniform1f(this.uRing.uIsUranus, cb.key === 'uranus' ? 1.0 : 0.0);
+          gl.uniform1f(this.uRing.uThermal, this.showThermal ? 1.0 : 0.0);
+          gl.uniform1f(this.uRing.uExposure, this.camExposure);
+          gl.bindVertexArray(this.ringVao);
+          gl.drawElements(gl.TRIANGLES, this.ringIdxCount, gl.UNSIGNED_SHORT, 0);
+          gl.bindVertexArray(null);
+        }
+      }
+
+      // 4C. 3D Main Asteroid Belt Field (Sweeping Tumbling Rocky & Metallic Asteroids around Ceres, Vesta & Pallas!)
+      if (this.body && this.body.inAsteroidBelt && !isHorizon) {
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        gl.useProgram(this.progRockField);
+        gl.uniformMatrix4fv(this.uRockField.uVP, false, this.vpMat);
+        gl.uniform1f(this.uRockField.uLogC, logC);
+        gl.uniform1f(this.uRockField.uLogF, logF);
+        gl.uniform1i(this.uRockField.uFieldMode, 2);
+        gl.uniform1f(this.uRockField.uInnerR, 3.6);
+        gl.uniform1f(this.uRockField.uOuterR, 26.0);
+        gl.uniform1f(this.uRockField.uTilt, 0.16);
+        gl.uniform1f(this.uRockField.uTime, this.simTime);
+        gl.uniform1f(this.uRockField.uIsUranus, 0.0);
+        gl.uniform3fv(this.uRockField.uCamPos, this.camPos);
+        gl.uniform3fv(this.uRockField.uSunDir, this.sunDir);
+        gl.uniform1f(this.uRockField.uThermal, this.showThermal ? 1.0 : 0.0);
+        gl.uniform1f(this.uRockField.uExposure, this.camExposure);
+        gl.bindVertexArray(this.rockFieldVao);
+        gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, IS_MOBILE ? 1800 : 4500);
+        gl.disable(gl.CULL_FACE);
         gl.bindVertexArray(null);
       }
 
@@ -13405,49 +14600,48 @@
         return;
       }
 
-      // 0D. Interactive clickable tag & hover ring for orbiting 3D companion body (Moon around Earth / Earth around Moon)
-      const compInfo = this.getCompanionScreenInfo(w, h, dpr);
-      if (compInfo) {
-        const { x: cpx, y: cpy, rPx, comp } = compInfo;
-        if (cpx > 24 * dpr && cpx < w - 24 * dpr && cpy > 48 * dpr && cpy < h - 48 * dpr) {
-          ctx.save();
-          if (this.companionHover) {
-            ctx.strokeStyle = 'rgba(165, 226, 255, 0.78)';
-            ctx.lineWidth = 1.45 * dpr;
-            ctx.beginPath();
-            ctx.arc(cpx, cpy, rPx + 4 * dpr, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          const lblY = cpy + Math.max(24 * dpr, rPx + 8 * dpr);
-          const nameTxt = comp.name.toUpperCase();
-          ctx.font = `600 ${Math.round(9.5 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
-          const tw = ctx.measureText(nameTxt).width;
-          const padX = 7 * dpr;
-          const pillH = (this.companionHover ? 25 : 15) * dpr;
-          const pillW = Math.max(tw + padX * 2, this.companionHover ? 78 * dpr : 0);
-          // Crisp dark optical backing so companion label stays sharp over bright limbs & solar lens flare
-          ctx.fillStyle = this.companionHover ? 'rgba(6, 12, 22, 0.78)' : 'rgba(6, 12, 22, 0.56)';
-          ctx.strokeStyle = this.companionHover ? 'rgba(170, 228, 255, 0.48)' : 'rgba(195, 224, 255, 0.22)';
-          ctx.lineWidth = 1.0 * dpr;
+      // 0D. Interactive clickable tags & hover rings for all orbiting 3D companion moons & parent planets!
+      const compInfos = this.getCompanionScreenInfos(w, h, dpr);
+      for (let ci = 0; ci < compInfos.length; ci++) {
+        const { x: cpx, y: cpy, rPx, comp } = compInfos[ci];
+        if (cpx <= 24 * dpr || cpx >= w - 24 * dpr || cpy <= 48 * dpr || cpy >= h - 48 * dpr) continue;
+        const isHov = this.companionHover && this.companionHoverKey === comp.key;
+        ctx.save();
+        if (isHov) {
+          ctx.strokeStyle = 'rgba(165, 226, 255, 0.78)';
+          ctx.lineWidth = 1.45 * dpr;
           ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH, 7 * dpr);
-          else ctx.rect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH);
-          ctx.fill();
+          ctx.arc(cpx, cpy, rPx + 4 * dpr, 0, Math.PI * 2);
           ctx.stroke();
-
-          ctx.shadowColor = 'rgba(2, 6, 14, 0.90)';
-          ctx.shadowBlur = 5 * dpr;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = this.companionHover ? 'rgba(238, 248, 255, 0.98)' : 'rgba(222, 238, 255, 0.88)';
-          ctx.fillText(nameTxt, cpx, lblY);
-          if (this.companionHover) {
-            ctx.font = `600 ${Math.round(7.8 * dpr)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`;
-            ctx.fillStyle = 'rgba(155, 224, 255, 0.94)';
-            ctx.fillText('CLICK TO VISIT', cpx, lblY + 11.5 * dpr);
-          }
-          ctx.restore();
         }
+        const lblY = cpy + Math.max(18 * dpr, rPx + 6 * dpr);
+        const nameTxt = comp.name.toUpperCase();
+        ctx.font = `600 ${Math.round(9.0 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
+        const tw = ctx.measureText(nameTxt).width;
+        const padX = 6.5 * dpr;
+        const pillH = (isHov ? 25 : 15) * dpr;
+        const pillW = Math.max(tw + padX * 2, isHov ? 78 * dpr : 0);
+        ctx.fillStyle = isHov ? 'rgba(6, 12, 22, 0.80)' : 'rgba(6, 12, 22, 0.52)';
+        ctx.strokeStyle = isHov ? 'rgba(170, 228, 255, 0.52)' : 'rgba(195, 224, 255, 0.20)';
+        ctx.lineWidth = 1.0 * dpr;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH, 7 * dpr);
+        else ctx.rect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowColor = 'rgba(2, 6, 14, 0.90)';
+        ctx.shadowBlur = 5 * dpr;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = isHov ? 'rgba(238, 248, 255, 0.98)' : 'rgba(222, 238, 255, 0.86)';
+        ctx.fillText(nameTxt, cpx, lblY);
+        if (isHov) {
+          ctx.font = `600 ${Math.round(7.8 * dpr)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`;
+          ctx.fillStyle = 'rgba(155, 224, 255, 0.94)';
+          ctx.fillText('CLICK TO VISIT', cpx, lblY + 11.5 * dpr);
+        }
+        ctx.restore();
       }
 
       // 1. Live 3D Pre-Launch Trajectory Preview (Hidden during active strike so only physical plasma/smoke trail shows!)
@@ -13543,7 +14737,32 @@
         this._biomeCacheBody = this.bodyKey;
       }
       const biomeStr = this._biomeCacheStr;
-      const zoneStr  = this.shipBlackout ? 'MESOSPHERE · RF BLACKOUT' : `${this.shipAtmoZone} · ${biomeStr}`;
+      const bHud = this.body || SOLAR_BODIES.earth;
+      const closestM = this.getClosestBodyMetrics(agl, rBodyKm);
+      const highSpaceFrame = !isLanded && (closestM.curMiles > 100 || !closestM.isCurrent || bHud.kind === 'star');
+      const inRingPlaneHud = !!(bHud.hasRings && (() => {
+        const tR = bHud.ringTilt || 0.44;
+        const ctR = Math.cos(tR), stR = Math.sin(tR);
+        const ryR = this.shipPos[1] * ctR + this.shipPos[2] * stR;
+        const rzR = -this.shipPos[1] * stR + this.shipPos[2] * ctR;
+        const rPl = Math.hypot(this.shipPos[0], rzR);
+        return Math.abs(ryR) < 0.22 && rPl > (bHud.ringInner || 1.24) - 0.18 && rPl < (bHud.ringOuter || 2.34) + 0.18;
+      })());
+      let spaceZoneStr;
+      if (bHud.kind === 'star') {
+        spaceZoneStr = closestM.miles < 50000 ? 'SOLAR CORONA' : `HELIOSPHERE · NEAREST ${closestM.name.toUpperCase()}`;
+      } else if (inRingPlaneHud) {
+        spaceZoneStr = `${bHud.name.toUpperCase()} RING PLANE`;
+      } else if (bHud.inAsteroidBelt && closestM.curMiles > 100) {
+        spaceZoneStr = `MAIN ASTEROID BELT · NEAREST ${closestM.name.toUpperCase()}`;
+      } else if (!closestM.isCurrent) {
+        spaceZoneStr = `APPROACHING ${closestM.name.toUpperCase()} · ${formatSpaceDistMiles(closestM.miles)}`;
+      } else if (closestM.miles > 25000) {
+        spaceZoneStr = `DEEP SPACE · CLOSEST ${closestM.name.toUpperCase()}`;
+      } else {
+        spaceZoneStr = `${closestM.miles > 2000 ? 'HIGH' : 'LOW'} ORBIT · ${bHud.name.toUpperCase()}`;
+      }
+      const zoneStr = this.shipBlackout ? 'MESOSPHERE · RF BLACKOUT' : (highSpaceFrame ? spaceZoneStr : `${this.shipAtmoZone} · ${biomeStr}`);
 
       const heat   = Number.isFinite(this.shipHeat) ? Math.max(0, Math.min(1, this.shipHeat)) : 0;
       const plasma = Number.isFinite(this.shipPlasma) ? Math.max(0, Math.min(1, this.shipPlasma)) : 0;
@@ -13554,7 +14773,6 @@
         : `${vFps >= 0 ? '+' : ''}${vFps.toLocaleString()} ft/s`;
 
       // Physical velocity readout: Mach + Q kPa in continuum atmosphere; switches to Orbital km/s above body Karman line (or always on vacuum worlds)!
-      const bHud = this.body || SOLAR_BODIES.earth;
       const gHud = this.getBodyGravity();
       const vOrbKms = Math.sqrt(gHud * rBodyKm * 1e-3);
       const vEscKms = vOrbKms * Math.SQRT2;
@@ -13824,48 +15042,55 @@
       setTextShadow(true);
       ctx.font = mono(10);
       ctx.fillStyle = col(0.92);
-      ctx.fillText(`${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°  ·  ${latStr}  ${lonStr}`, cx, tapeY + 15 * dpr);
+      const topLineStr = highSpaceFrame
+        ? `${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°  ·  ${closestM.name.toUpperCase()}  ${formatSpaceDistMiles(closestM.miles)}`
+        : `${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°  ·  ${latStr}  ${lonStr}`;
+      ctx.fillText(topLineStr, cx, tapeY + 15 * dpr);
       ctx.font = sans(8.5);
       ctx.fillStyle = this.shipBlackout ? 'rgba(255, 130, 90, 0.92)' : dim(0.68);
       ctx.fillText(zoneStr, cx, tapeY + 29 * dpr);
       setTextShadow(false);
 
-      // 2. GRAVITY-ALIGNED ARTIFICIAL HORIZON & PITCH LADDER
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(-rollRad);
-      const pxPerRad = h * 0.44;
-      const horizonY = pitchRad * pxPerRad;
-      ctx.beginPath();
-      ctx.arc(0, 0, 118 * dpr, 0, Math.PI * 2);
-      ctx.clip();
-
-      ctx.strokeStyle = col(0.36);
-      ctx.lineWidth = 1.1 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(-76 * dpr, horizonY); ctx.lineTo(-24 * dpr, horizonY);
-      ctx.moveTo(24 * dpr, horizonY);  ctx.lineTo(76 * dpr, horizonY);
-      ctx.stroke();
-
-      ctx.strokeStyle = col(0.20);
-      ctx.lineWidth = 1.0 * dpr;
-      for (let deg = -60; deg <= 60; deg += 15) {
-        if (deg === 0) continue;
-        const py = horizonY - ((deg * Math.PI) / 180) * pxPerRad;
-        if (Math.abs(py) > 116 * dpr) continue;
-        const hw = (deg % 30 === 0 ? 30 : 18) * dpr;
+      // 2. GRAVITY-ALIGNED ARTIFICIAL HORIZON & PITCH LADDER (Fades out smoothly above 100 mi into clean deep-space framing!)
+      const horizonVis = bHud.kind === 'star' ? 0.0 : (1.0 - smoothstepCPU(100, 360, closestM.curMiles));
+      if (horizonVis > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = horizonVis;
+        ctx.translate(cx, cy);
+        ctx.rotate(-rollRad);
+        const pxPerRad = h * 0.44;
+        const horizonY = pitchRad * pxPerRad;
         ctx.beginPath();
-        ctx.moveTo(-hw, py); ctx.lineTo(-14 * dpr, py);
-        ctx.moveTo(14 * dpr, py); ctx.lineTo(hw, py);
+        ctx.arc(0, 0, 118 * dpr, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.strokeStyle = col(0.36);
+        ctx.lineWidth = 1.1 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(-76 * dpr, horizonY); ctx.lineTo(-24 * dpr, horizonY);
+        ctx.moveTo(24 * dpr, horizonY);  ctx.lineTo(76 * dpr, horizonY);
         ctx.stroke();
+
+        ctx.strokeStyle = col(0.20);
+        ctx.lineWidth = 1.0 * dpr;
+        for (let deg = -60; deg <= 60; deg += 15) {
+          if (deg === 0) continue;
+          const py = horizonY - ((deg * Math.PI) / 180) * pxPerRad;
+          if (Math.abs(py) > 116 * dpr) continue;
+          const hw = (deg % 30 === 0 ? 30 : 18) * dpr;
+          ctx.beginPath();
+          ctx.moveTo(-hw, py); ctx.lineTo(-14 * dpr, py);
+          ctx.moveTo(14 * dpr, py); ctx.lineTo(hw, py);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
-      ctx.restore();
 
       // 3. ELITE DANGEROUS / STARFIELD CURVED FLANKING TELEMETRY ARCS
       const arcR = Math.min(w * 0.24, 178 * dpr);
       const arcSpan = 0.50;
 
-      // Left Arc: Altitude / RADALT & Attitude
+      // Left Arc: Altitude / RADALT (<= 100 mi) -> Reframed Orbital / Closest Body Distance (> 100 mi!)
       ctx.strokeStyle = col(0.28);
       ctx.lineWidth = 1.2 * dpr;
       ctx.beginPath();
@@ -13873,7 +15098,7 @@
       ctx.stroke();
 
       // Low-Altitude RADALT Ground-Proximity Bar (< 1,500 ft AGL)
-      const showRadAlt = aglFt < 1500 && !this.disintegrated;
+      const showRadAlt = !highSpaceFrame && aglFt < 1500 && !this.disintegrated;
       if (showRadAlt) {
         const altFrac = Math.max(0.02, Math.min(1, aglFt / 1500));
         ctx.strokeStyle = isLanded ? 'rgba(128, 240, 190, 0.82)' : (aglFt < 150 && vFps < -26 ? 'rgba(255, 118, 86, 0.90)' : col(0.68));
@@ -13891,23 +15116,35 @@
       setTextShadow(true);
       ctx.font = sans(8);
       ctx.fillStyle = dim(0.62);
-      ctx.fillText(showRadAlt ? 'RADALT' : 'ALTITUDE', lx, cy - 28 * dpr);
+      const altHeader = highSpaceFrame
+        ? (closestM.isStar ? 'CORONA · SUN' : (!closestM.isCurrent ? `CLOSEST · ${closestM.name.toUpperCase()}` : (closestM.miles >= 25000 ? `DIST · ${closestM.name.toUpperCase()}` : `ORBIT · ${closestM.name.toUpperCase()}`)))
+        : (showRadAlt ? 'RADALT' : 'ALTITUDE');
+      ctx.fillText(altHeader, lx, cy - 28 * dpr);
       ctx.font = mono(13);
       ctx.fillStyle = isLanded ? 'rgba(148, 245, 200, 0.96)' : col(0.96);
-      ctx.fillText(formatAltitude(agl, isLanded, rBodyKm), lx, cy - 12 * dpr);
+      const altDisplayVal = highSpaceFrame ? formatSpaceDistMiles(closestM.miles) : formatAltitude(agl, isLanded, rBodyKm);
+      ctx.fillText(altDisplayVal, lx, cy - 12 * dpr);
 
       const isSolidHud = bHud.hasSolidSurface !== false;
       const safeSinkHud = 26 / Math.sqrt(Math.max(0.25, gHud / G_SURFACE));
       const sinkWarn = isSolidHud && showRadAlt && !isLanded && aglFt < 400 && vFps < -safeSinkHud;
       ctx.font = mono(9);
       ctx.fillStyle = sinkWarn ? 'rgba(255, 128, 92, 0.96)' : dim(0.72);
-      ctx.fillText(`V/S ${vsStr}`, lx, cy + 4 * dpr);
+      if (highSpaceFrame) {
+        const radKms = speedKms * sinVel;
+        const radStr = Math.abs(radKms) < 0.05 ? 'RAD 0.0 km/s' : `RAD ${radKms >= 0 ? '+' : ''}${Math.abs(radKms) < 10 ? radKms.toFixed(1) : Math.round(radKms)} km/s`;
+        ctx.fillText(radStr, lx, cy + 4 * dpr);
+      } else {
+        ctx.fillText(`V/S ${vsStr}`, lx, cy + 4 * dpr);
+      }
 
-      // Flight State / Landing Envelope Tag
-      let stateTag = this.shipState === 'landed' ? 'LANDED · GEAR'
-        : this.shipState === 'takeoff' ? 'TAKEOFF'
-        : this.shipState === 'hover' ? (!bHud.hasAtmo ? 'RCS HOVER' : 'VTOL HOVER')
-        : (sinkWarn ? 'FLARE / PULL UP' : (isSolidHud && showRadAlt && this.shipSpeedMph < 220 && Math.abs(rollDeg) < 22 ? 'LAND OK' : ''));
+      // Flight State / Landing Envelope Tag (or Orbital Region tag above 100 mi!)
+      let stateTag = highSpaceFrame
+        ? (inRingPlaneHud ? 'RING FIELD' : (bHud.inAsteroidBelt ? 'BELT FIELD' : (!closestM.isCurrent ? `SOI · ${closestM.name.toUpperCase()}` : '')))
+        : (this.shipState === 'landed' ? 'LANDED · GEAR'
+          : this.shipState === 'takeoff' ? 'TAKEOFF'
+          : this.shipState === 'hover' ? (!bHud.hasAtmo ? 'RCS HOVER' : 'VTOL HOVER')
+          : (sinkWarn ? 'FLARE / PULL UP' : (isSolidHud && showRadAlt && this.shipSpeedMph < 220 && Math.abs(rollDeg) < 22 ? 'LAND OK' : '')));
       if (stateTag) {
         ctx.font = sans(8);
         ctx.fillStyle = sinkWarn ? 'rgba(255, 120, 86, 0.95)' : (stateTag === 'LAND OK' || isLanded ? 'rgba(138, 242, 195, 0.92)' : col(0.82));
@@ -14694,7 +15931,45 @@
     syncImpactorUI();
   });
 
-  document.getElementById('btnLaunch').addEventListener('click', () => sim.launchImpactor());
+  // Single-Damaged-World Confirmation Guard (Only 1 damaged planet/moon allowed; reminds user previous world will reset!)
+  const resetOtherConfirmEl = document.getElementById('resetOtherConfirm');
+  const resetOtherTextEl    = document.getElementById('resetOtherText');
+  const btnConfirmResetOther = document.getElementById('btnConfirmResetOther');
+  const btnCancelResetOther  = document.getElementById('btnCancelResetOther');
+  let pendingStrikeAction = null;
+
+  function hideResetOtherConfirm() {
+    pendingStrikeAction = null;
+    resetOtherConfirmEl?.classList.add('hidden');
+  }
+
+  function requestStrikeWithGuard(executeFn) {
+    const conflict = sim.needsResetOtherBodyConfirm();
+    if (!conflict) {
+      executeFn();
+      return;
+    }
+    pendingStrikeAction = executeFn;
+    if (resetOtherTextEl) {
+      resetOtherTextEl.textContent = `Striking ${conflict.curName} will reset ${conflict.prevName}`;
+    }
+    if (btnConfirmResetOther) {
+      btnConfirmResetOther.textContent = `Reset ${conflict.prevName} & Strike`;
+    }
+    resetOtherConfirmEl?.classList.remove('hidden');
+  }
+
+  btnConfirmResetOther?.addEventListener('click', () => {
+    const fn = pendingStrikeAction;
+    hideResetOtherConfirm();
+    sim.clearDamagedBodyState();
+    if (fn) fn();
+  });
+  btnCancelResetOther?.addEventListener('click', hideResetOtherConfirm);
+
+  document.getElementById('btnLaunch').addEventListener('click', () => {
+    requestStrikeWithGuard(() => sim.launchImpactor());
+  });
 
   const btnMoreImpactor  = document.getElementById('btnMoreImpactor');
   const moreImpactorOpts = document.getElementById('moreImpactorOpts');
@@ -14703,9 +15978,31 @@
     btnMoreImpactor.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
 
-  // Solar System Body Navigator (#bodySelect & #pauseBodySelect) + Dynamic Layer Legend Update!
+  // Solar System Body Navigator (#bodySelect & #pauseBodySelect) — Populated dynamically from SOLAR_ORDER with system <optgroup>s!
   const bodySelect = document.getElementById('bodySelect');
   const pauseBodySelect = document.getElementById('pauseBodySelect');
+  function populateBodySelect(sel) {
+    if (!sel) return;
+    sel.innerHTML = '';
+    const groups = new Map();
+    for (const key of SOLAR_ORDER) {
+      const def = SOLAR_BODIES[key];
+      const gName = def.group || 'Solar System';
+      if (!groups.has(gName)) {
+        const og = document.createElement('optgroup');
+        og.label = gName;
+        groups.set(gName, og);
+        sel.appendChild(og);
+      }
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = def.selectLabel || def.name;
+      if (key === 'earth') opt.selected = true;
+      groups.get(gName).appendChild(opt);
+    }
+  }
+  populateBodySelect(bodySelect);
+  populateBodySelect(pauseBodySelect);
   const layerLegendEl = document.getElementById('layerLegend');
   const btnResetEl = document.getElementById('btnReset');
   const surfaceAltBtn = document.querySelector('.spawn-alt-group .speed-btn[data-spawn-mi="0"]');
@@ -14725,6 +16022,7 @@
 
   function syncBodyUI(def = sim.body) {
     if (!def) return;
+    hideResetOtherConfirm();
     if (bodySelect && bodySelect.value !== def.key) bodySelect.value = def.key;
     if (pauseBodySelect && pauseBodySelect.value !== def.key) pauseBodySelect.value = def.key;
     if (btnResetEl) btnResetEl.title = `Rebuild ${def.name} (R)`;
@@ -15131,7 +16429,7 @@
       return;
     }
     if (sim.surveyStrikeState === 'idle') sim.armSurveyStrike();
-    else if (sim.surveyStrikeState === 'armed') sim.confirmSurveyStrike();
+    else if (sim.surveyStrikeState === 'armed') requestStrikeWithGuard(() => sim.confirmSurveyStrike());
   });
   btnSurveyCancel?.addEventListener('click', () => { sim.cancelSurveyStrike(); });
 
@@ -15459,10 +16757,11 @@
       return;
     }
 
-    // Escape key priority: Close Pause -> Cancel Spawn Picker / Armed Strike -> Open Pause Menu!
+    // Escape key priority: Close Pause -> Dismiss Reset-Other Confirm -> Cancel Spawn Picker / Armed Strike -> Open Pause Menu!
     if (e.key === 'Escape') {
       e.preventDefault();
       if (pauseMenuOpen) { closePauseMenu(false); return; }
+      if (resetOtherConfirmEl && !resetOtherConfirmEl.classList.contains('hidden')) { hideResetOtherConfirm(); return; }
       if (sim.surveyPickMode) { cancelSurveyPickMode(); return; }
       if (sim.mode === 'survey') {
         if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown') {
@@ -15500,7 +16799,7 @@
           const aim = sim.raycastSurveyPoint(null, null);
           if (aim) sim.pickSurveyStrikeTarget(aim);
         }
-        else if (sim.surveyStrikeState === 'armed') sim.confirmSurveyStrike();
+        else if (sim.surveyStrikeState === 'armed') requestStrikeWithGuard(() => sim.confirmSurveyStrike());
         return;
       }
     }
@@ -15515,9 +16814,9 @@
           const aim = sim.raycastSurveyPoint(null, null);
           if (aim) sim.pickSurveyStrikeTarget(aim);
         } else if (sim.surveyStrikeState === 'armed') {
-          sim.confirmSurveyStrike();
+          requestStrikeWithGuard(() => sim.confirmSurveyStrike());
         }
-      } else sim.launchImpactor();
+      } else requestStrikeWithGuard(() => sim.launchImpactor());
     }
     else if (e.key === 'r' || e.key === 'R') {
       if (sim.mode === 'survey' && !sim.disintegrated) {
@@ -15871,16 +17170,25 @@
       return;
     }
 
-    // Hover check for orbiting 3D companion body (Moon around Earth / Earth around Moon)
+    // Hover check for ANY orbiting 3D companion moon or parent planet!
     if (sim.mode !== 'horizon') {
       const rect = simCanvas.getBoundingClientRect();
       const dpr = simCanvas.width / Math.max(1, rect.width);
-      const compInfo = sim.getCompanionScreenInfo(simCanvas.width, simCanvas.height, dpr);
+      const compInfos = sim.getCompanionScreenInfos(simCanvas.width, simCanvas.height, dpr);
       const ptrX = (e.clientX - rect.left) * dpr;
       const ptrY = (e.clientY - rect.top) * dpr;
-      if (compInfo && Math.hypot(compInfo.x - ptrX, compInfo.y - ptrY) <= compInfo.rPx * 1.12) {
-        if (!sim.companionHover) {
+      let hitComp = null;
+      for (let ci = 0; ci < compInfos.length; ci++) {
+        const ciObj = compInfos[ci];
+        if (Math.hypot(ciObj.x - ptrX, ciObj.y - ptrY) <= Math.max(22 * dpr, ciObj.rPx * 1.15)) {
+          hitComp = ciObj;
+          break;
+        }
+      }
+      if (hitComp) {
+        if (!sim.companionHover || sim.companionHoverKey !== hitComp.comp.key) {
           sim.companionHover = true;
+          sim.companionHoverKey = hitComp.comp.key;
           simCanvas.style.cursor = 'pointer';
           sim.needsRender = true;
         }
@@ -15889,6 +17197,7 @@
         return;
       } else if (sim.companionHover) {
         sim.companionHover = false;
+        sim.companionHoverKey = '';
         simCanvas.style.cursor = '';
         sim.needsRender = true;
       }
@@ -15971,16 +17280,22 @@
       return;
     }
     if (!wasSun && dragMoved < tapThresh && e && e.type === 'pointerup') {
-      // Allow clicking anywhere on the orbiting 3D companion Moon/Earth disc in Globe/Cutaway/Slice mode to navigate!
+      // Allow clicking ANY orbiting 3D companion moon or parent planet in Globe/Cutaway/Slice mode to navigate!
       if (!sim.surveyPickMode && sim.mode !== 'horizon') {
         const rect = simCanvas.getBoundingClientRect();
         const dpr = simCanvas.width / Math.max(1, rect.width);
-        const compInfo = sim.getCompanionScreenInfo(simCanvas.width, simCanvas.height, dpr);
-        if (compInfo && Math.hypot(compInfo.x - (e.clientX - rect.left) * dpr, compInfo.y - (e.clientY - rect.top) * dpr) <= compInfo.rPx * 1.12) {
-          sim.companionHover = false;
-          simCanvas.style.cursor = '';
-          selectBodyByKey(compInfo.comp.key);
-          return;
+        const compInfos = sim.getCompanionScreenInfos(simCanvas.width, simCanvas.height, dpr);
+        const ptrX = (e.clientX - rect.left) * dpr;
+        const ptrY = (e.clientY - rect.top) * dpr;
+        for (let ci = 0; ci < compInfos.length; ci++) {
+          const ciObj = compInfos[ci];
+          if (Math.hypot(ciObj.x - ptrX, ciObj.y - ptrY) <= Math.max(22 * dpr, ciObj.rPx * 1.15)) {
+            sim.companionHover = false;
+            sim.companionHoverKey = '';
+            simCanvas.style.cursor = '';
+            selectBodyByKey(ciObj.comp.key);
+            return;
+          }
         }
       }
       const hit = sim.raycastEarth(e.clientX, e.clientY);
@@ -16006,7 +17321,7 @@
         }
         return;
       }
-      if (hit) sim.launchImpactor([hit.x, hit.y, hit.z], false, !!hit.onCut, hit.cutN || null);
+      if (hit) requestStrikeWithGuard(() => sim.launchImpactor([hit.x, hit.y, hit.z], false, !!hit.onCut, hit.cutN || null));
       else if (sim.disintegrated) sim.launchImpactor(); // shows helpful Reset toast
     }
   };

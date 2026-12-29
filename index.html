@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=26" />
 </head>
 <body>
   <div id="app">
@@ -721,8 +721,20 @@
 
     <!-- Impact Event Glass Toast -->
     <div id="impactToast" class="impact-toast hidden"></div>
+
+    <!-- Single-Damaged-World Confirmation Pill -->
+    <div id="resetOtherConfirm" class="glass-pane reset-other-confirm hidden" role="dialog" aria-label="Reset Previous Damaged World Confirmation">
+      <div class="pane-surface"></div>
+      <div class="pane-content reset-other-inner">
+        <span id="resetOtherText">Striking this world will reset Earth</span>
+        <div class="reset-other-actions">
+          <button id="btnConfirmResetOther" class="dock-btn danger-btn" type="button">Reset &amp; Strike</button>
+          <button id="btnCancelResetOther" class="dock-btn" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="sim.js?v=70"></script>
+  <script src="sim.js?v=74"></script>
 </body>
 </html>

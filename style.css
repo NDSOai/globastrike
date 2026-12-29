@@ -999,9 +999,15 @@ select::picker-icon {
   outline-offset: 2px;
 }
 
-.glass-select option {
+.glass-select option,
+.glass-select optgroup {
   background: #0d1420;
   color: #edf4fc;
+}
+
+.glass-select optgroup {
+  color: #8ccaff;
+  font-weight: 600;
 }
 
 .select-chev {
@@ -1511,6 +1517,48 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .impact-toast.hidden {
   opacity: 0;
   display: block !important;
+}
+
+.reset-other-confirm {
+  position: fixed;
+  top: calc(66px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  border-radius: 18px;
+  max-width: calc(100vw - 24px);
+  border-color: rgba(255, 178, 132, 0.36);
+}
+
+.reset-other-inner {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 13px;
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.reset-other-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (max-width: 540px) {
+  .reset-other-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .reset-other-actions {
+    justify-content: center;
+  }
 }
 
 @media (max-width: 1040px) {
