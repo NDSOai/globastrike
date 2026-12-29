@@ -1087,6 +1087,62 @@ select::picker-icon {
   gap: 3px;
 }
 
+.impact-geom-wrap {
+  margin: 6px 0 8px;
+}
+
+.impact-geom-stage {
+  display: block;
+  width: 100%;
+  height: 112px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 60% 100%, rgba(28, 56, 86, 0.36), rgba(5, 10, 20, 0.62) 72%);
+  border: 1px solid rgba(210, 238, 255, 0.14);
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.impact-geom-stage:active {
+  cursor: grabbing;
+}
+
+.pitch-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini-pill-btn {
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(210, 238, 255, 0.16);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-secondary);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.mini-pill-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.mini-pill-btn.is-active {
+  color: #e8f8ff;
+  background: linear-gradient(180deg, rgba(130, 212, 255, 0.32), rgba(75, 168, 224, 0.18));
+  border-color: rgba(165, 230, 255, 0.48);
+}
+
+.control-group.is-disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
 /* Compact Sliders */
 .control-group {
   margin-bottom: 7px;

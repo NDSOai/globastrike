@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=29" />
 </head>
 <body>
   <div id="app">
@@ -243,14 +243,6 @@
           <div id="moreImpactorOpts" class="more-opts hidden">
             <div class="control-group">
               <div class="control-row">
-                <label for="sliderAngle">Entry Angle</label>
-                <span class="val" id="valAngle">55&deg;</span>
-              </div>
-              <input type="range" id="sliderAngle" min="10" max="90" step="1" value="55" />
-            </div>
-
-            <div class="control-group">
-              <div class="control-row">
                 <label>Shape</label>
                 <span class="val" id="valShape">Sphere</span>
               </div>
@@ -273,17 +265,27 @@
               </div>
             </div>
 
-            <div class="control-group hidden" id="orientGroup">
+            <div class="impact-geom-wrap">
+              <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
+            </div>
+
+            <div class="control-group">
               <div class="control-row">
-                <label>Impact Attitude</label>
-                <span class="val" id="valOrient">Head-On</span>
+                <label for="sliderAngle">Approach Angle</label>
+                <span class="val" id="valAngle">55&deg; &middot; Oblique</span>
               </div>
-              <div class="orient-selector" id="orientSelector">
-                <button class="mat-btn is-active" data-orient="headon" title="Head-On (0° minimal cross-section)">Head-On</button>
-                <button class="mat-btn" data-orient="angled" title="Angled (45° oblique attitude)">45&deg;</button>
-                <button class="mat-btn" data-orient="broadside" title="Broadside (90° flat sideways impact)">Sideways</button>
-                <button class="mat-btn" data-orient="tumbling" title="Tumbling end-over-end in flight">Tumble</button>
+              <input type="range" id="sliderAngle" min="5" max="90" step="1" value="55" />
+            </div>
+
+            <div class="control-group is-disabled" id="orientGroup">
+              <div class="control-row">
+                <label for="sliderShapePitch">Shape Rotation</label>
+                <span class="pitch-row-right">
+                  <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
+                  <span class="val" id="valShapePitch">Symmetric</span>
+                </span>
               </div>
+              <input type="range" id="sliderShapePitch" min="-90" max="90" step="1" value="0" />
             </div>
           </div>
 
@@ -663,7 +665,7 @@
                   <div class="pref-row">
                     <div class="pref-copy">
                       <strong>Space Nav</strong>
-                      <span>Survey planet markers &amp; warp lock</span>
+                      <span>Planet/moon tags &amp; warp lock</span>
                     </div>
                     <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
                       <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
@@ -772,6 +774,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=84"></script>
+  <script src="sim.js?v=85"></script>
 </body>
 </html>

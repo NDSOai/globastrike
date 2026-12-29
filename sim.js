@@ -75,7 +75,7 @@
       id: 0, key: 'sun', name: 'Sun', group: 'Star', subtitle: 'G2V Star', kind: 'star',
       radiusKm: 696340, gravity: 274.0, eBind: 2.28e41,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 0.90, hasClouds: false, cloudAlpha: 0.0,
-      rho0: 0.0002, scaleH_km: 24000.0, karmanKm: 38000, soundCoeff: 128.0, sgK: 6.0e-4, flightFloorKm: 1800,
+      rho0: 0.0002, scaleH_km: 350.0, karmanKm: 12000, soundCoeff: 128.0, sgK: 6.0e-4, flightFloorKm: 1800,
       coreR: 0.25, outerCoreR: 0.70, coreColor: [2.20, 2.35, 2.75], hasShearInterior: false, dSC_m: 0,
       impactArchetype: 'star', isBrightWorld: true, telemetryLabels: { primary: 'Photosphere', secondary: 'Corona' },
       hasRings: false, atmoDay: [1.0, 0.72, 0.22], atmoNight: [1.0, 0.50, 0.12], cloudTint: [1.0, 0.88, 0.56],
@@ -125,7 +125,7 @@
       radiusKm: 6371, gravity: 9.81, eBind: 2.24e32,
       hasSolidSurface: true, hasOcean: true, hasAtmo: true, atmoDens: 1.0, hasClouds: true, cloudAlpha: 0.80,
       rho0: 1.225, scaleH_km: 7.6, karmanKm: 100, soundCoeff: 20.05, sgK: 1.7415e-4, flightFloorKm: 0,
-      coreR: 0.242, outerCoreR: 0.48, coreColor: [1.65, 1.48, 1.02], hasShearInterior: true, dSC_m: 3200,
+      coreR: 0.242, outerCoreR: 0.546, coreColor: [1.65, 1.48, 1.02], hasShearInterior: true, dSC_m: 3200,
       impactArchetype: 'terrestrial', isBrightWorld: false, telemetryLabels: { primary: 'Crust', secondary: 'Oceans' },
       hasRings: false, atmoDay: [0.26, 0.66, 1.0], atmoNight: [0.05, 0.14, 0.36], cloudTint: [0.97, 0.98, 1.0],
       baseTempK: 288, coreTempK: 5700, orbitAU: 1.0, orbitAng: 0.0, navColor: '#6ec4ff',
@@ -163,7 +163,7 @@
       radiusKm: 3390, gravity: 3.72, eBind: 4.90e30,
       hasSolidSurface: true, hasOcean: false, hasAtmo: true, atmoDens: 0.34, hasClouds: true, cloudAlpha: 0.22,
       rho0: 0.020, scaleH_km: 11.1, karmanKm: 125, soundCoeff: 15.6, sgK: 1.898e-4, flightFloorKm: 0,
-      coreR: 0.22, outerCoreR: 0.46, coreColor: [1.46, 0.96, 0.42], hasShearInterior: true, dSC_m: 8440,
+      coreR: 0.0, outerCoreR: 0.54, coreColor: [1.46, 0.96, 0.42], hasShearInterior: true, dSC_m: 8440,
       impactArchetype: 'terrestrial', isBrightWorld: false, telemetryLabels: { primary: 'Crust', secondary: 'Polar Ice' },
       hasRings: false, atmoDay: [0.88, 0.50, 0.34], atmoNight: [0.16, 0.06, 0.04], cloudTint: [0.95, 0.72, 0.58],
       baseTempK: 210, coreTempK: 2200, orbitAU: 1.52, orbitAng: 3.8, navColor: '#e27b52',
@@ -579,11 +579,18 @@
     return kms >= 100 ? `${Math.round(kms)} km/s` : `${kms.toFixed(1)} km/s`;
   }
 
-  // ---- Universal Impact Physics Scaling (Relativistic KE + Shape/Attitude Aero-Drag + Holsapple/Melosh Crater for ANY Solar Body!) ----
-  function computeImpactPhysics(diamM, speedKms, angleDeg, matKey, shapeKey = 'sphere', orientKey = 'headon', bodyDef = SOLAR_BODIES.earth) {
+  // ---- Universal Impact Physics Scaling (Relativistic KE + Shape/Attitude Aero-Drag + Oblique Trench + Holsapple/Melosh Crater for ANY Solar Body!) ----
+  function computeImpactPhysics(diamM, speedKms, angleDeg, matKey, shapeKey = 'sphere', orientKey = 'headon', bodyDef = SOLAR_BODIES.earth, isOceanTarget = false) {
     const mat = IMPACTOR_MATS[matKey] || IMPACTOR_MATS.rock;
     const shp = IMPACTOR_SHAPES[shapeKey] || IMPACTOR_SHAPES.sphere;
-    const ori = IMPACTOR_ORIENTS[orientKey] || IMPACTOR_ORIENTS.headon;
+    let ori;
+    if (orientKey && typeof orientKey === 'object') {
+      const pitchRad = ((orientKey.pitchDeg || 0) * Math.PI) / 180;
+      const tumble = !!orientKey.tumble;
+      ori = { pitchRad, sideFrac: tumble ? 0.55 : Math.abs(Math.sin(pitchRad)), tumble };
+    } else {
+      ori = IMPACTOR_ORIENTS[orientKey] || IMPACTOR_ORIENTS.headon;
+    }
     const b = bodyDef || SOLAR_BODIES.earth;
 
     const r = diamM * 0.5;
@@ -597,19 +604,21 @@
     const tonsTNT = energyJ / 4.184e9;
     const bindPct = (energyJ / (b.eBind || E_BIND_EARTH)) * 100;
 
-    // Effective aerodynamic cross-sectional area ratio (head-on Rod slices cleanly; broadside Rod/Disc slams wide!)
+    // Effective aerodynamic cross-sectional area ratio + Pierazzo & Melosh (2000) Oblique Trench Elongation (< 18 deg)!
     const areaRatio = shp.areaHead + (shp.areaSide - shp.areaHead) * ori.sideFrac;
     const depthMod  = Math.pow(1.0 / Math.max(0.22, areaRatio), 0.36);
     const widthMod  = Math.pow(Math.max(0.22, areaRatio), 0.18);
-    const craterStretch = 1.0 + (shp.stretchSide - 1.0) * ori.sideFrac;
+    const obliqStretch = angleDeg < 18 ? (1.0 + Math.pow((18 - Math.max(5, angleDeg)) / 13, 1.35) * 2.15) : 1.0;
+    const craterStretch = (1.0 + (shp.stretchSide - 1.0) * ori.sideFrac) * obliqStretch;
 
-    const sinA = Math.max(0.17, Math.sin((angleDeg * Math.PI) / 180));
+    const sinA = Math.max(0.09, Math.sin((Math.max(5, angleDeg) * Math.PI) / 180));
     const effBreakDiam = diamM / Math.sqrt(Math.max(0.3, areaRatio));
     const rho0Air = b.rho0 || 0;
     const scaleHAir = b.scaleH_km || 0;
-    const hasAir = b.hasAtmo && b.hasSolidSurface !== false && rho0Air > 0.001 && scaleHAir > 0.5;
+    // Allow tropospheric SL9-style airbursts on Gas/Ice Giants as well as solid atmospheric worlds (never the Sun!)
+    const hasAir = b.hasAtmo && b.kind !== 'star' && rho0Air > 0.001 && scaleHAir > 0.5;
     const isRelGroundBeam = beta >= 0.08 && energyJ > 1e14;
-    // Analytic ram-pressure pancake breakup from real rho0 & scaleH_km (Mars 0.006 bar rarely airbursts; Venus 92 bar destroys <2 km rocks; Sun never airbursts!)
+    // Analytic ram-pressure pancake breakup from real rho0 & scaleH_km (Mars 0.006 bar rarely airbursts; Venus 92 bar destroys <2 km rocks; Jupiter/Saturn burst in 1-10 bar deck!)
     const colMassKgM2 = rho0Air * (scaleHAir * 1000);
     const impColMass = mat.density * Math.max(0.01, effBreakDiam) * sinA;
     const colRatio = colMassKgM2 / Math.max(1e-3, impColMass);
@@ -631,16 +640,17 @@
       airburstKm = Math.max(minBurst, Math.min(maxBurst, zbKm * 0.48 + matOffset - pancakeDrop * 0.65 + Math.log(1 / sinA) * scaleHAir * 0.36));
     }
 
-    const rhoT = b.kind === 'gas' ? 1200 : (b.kind === 'ice' ? 1500 : (b.kind === 'star' ? 1400 : 2750));
+    const isIcyTarget = !!(b.isIcy || b.kind === 'icy-moon');
+    const rhoT = b.kind === 'gas' ? 1200 : (b.kind === 'ice' ? 1500 : (b.kind === 'star' ? 1400 : (isIcyTarget ? 930 : (isOceanTarget ? 1025 : 2750))));
     const gSurf = b.gravity || G_SURFACE;
     const vCap = Math.min(vMs, 1e7);
     const dGravity = 1.161 * Math.pow(mat.density / rhoT, 1 / 3) *
       Math.pow(diamM, 0.78) * Math.pow(vCap, 0.44) *
       Math.pow(gSurf, -0.22) * Math.pow(sinA, 1 / 3) * widthMod;
-    // Holsapple strength-regime limit for small 1 cm - 10 m projectiles on solid rocky/regolith targets (smooth harmonic blend!)
+    // Holsapple strength-regime limit for small 1 cm - 10 m projectiles on solid rocky/regolith/icy targets (smooth harmonic blend!)
     let dTransient = dGravity;
-    if (b.hasSolidSurface !== false && diamM < 500) {
-      const Yt = b.impactArchetype === 'regolith' ? 0.5e6 : 2.0e6;
+    if (b.hasSolidSurface !== false && diamM < 500 && !isOceanTarget) {
+      const Yt = isIcyTarget ? 1.2e6 : (b.impactArchetype === 'regolith' ? 0.5e6 : 2.0e6);
       const dStrength = 1.03 * Math.pow(mat.density / rhoT, 1 / 3) *
         diamM * Math.pow((rhoT * vCap * vCap) / Yt, 0.205) *
         Math.pow(sinA, 1 / 3) * widthMod;
@@ -784,6 +794,27 @@
   // CPU 3D noise matching GLSL continents, ridges & biome fields 1:1
   function fract(v) { return v - Math.floor(v); }
   function hash3(x, y, z) { return fract(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123); }
+  function fastHash3CPU(x, y, z) {
+    let px = fract(x * 0.1031), py = fract(y * 0.1030), pz = fract(z * 0.0973);
+    const d = px * (py + 33.33) + py * (px + 33.33) + pz * (pz + 33.33);
+    px += d; py += d; pz += d;
+    return fract((px + py) * pz);
+  }
+  function fastNoise3CPU(x, y, z) {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const fx = x - ix, fy = y - iy, fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+    const n000 = fastHash3CPU(ix, iy, iz),         n100 = fastHash3CPU(ix + 1, iy, iz);
+    const n010 = fastHash3CPU(ix, iy + 1, iz),     n110 = fastHash3CPU(ix + 1, iy + 1, iz);
+    const n001 = fastHash3CPU(ix, iy, iz + 1),     n101 = fastHash3CPU(ix + 1, iy, iz + 1);
+    const n011 = fastHash3CPU(ix, iy + 1, iz + 1), n111 = fastHash3CPU(ix + 1, iy + 1, iz + 1);
+    const nx00 = n000 + (n100 - n000) * ux, nx10 = n010 + (n110 - n010) * ux;
+    const nx01 = n001 + (n101 - n001) * ux, nx11 = n011 + (n111 - n011) * ux;
+    return (nx00 + (nx10 - nx00) * uy) * (1 - uz) + (nx01 + (nx11 - nx01) * uy) * uz;
+  }
+  function fastFbm2CPU(x, y, z) {
+    return 0.54 * fastNoise3CPU(x, y, z) + 0.2484 * fastNoise3CPU(x * 2.12, y * 2.12, z * 2.12);
+  }
   function noise3CPU(x, y, z) {
     const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
     const fx = x - ix, fy = y - iy, fz = z - iz;
@@ -804,14 +835,31 @@
     }
     return v;
   }
-  function continentHeightCPU(nx, ny, nz) {
-    const px = nx * 2.15 + 1.3, py = ny * 2.15 - 0.7, pz = nz * 2.15 + 2.1;
-    let v = 0, a = 0.52, f = 1.0;
+  // Domain-warped continents + band-gated fractal bays, fjords & island archipelagos (matches GLSL evalCoastHeight 1:1!)
+  function continentHeightCPU(nx, ny, nz, seaLevel = 0.505) {
+    const wx = fastNoise3CPU(nx * 3.1 + 4.1, ny * 3.1 - 2.3, nz * 3.1 + 1.7) - 0.5;
+    const wy = fastNoise3CPU(nx * 3.1 - 1.9, ny * 3.1 + 3.7, nz * 3.1 - 2.8) - 0.5;
+    const wz = fastNoise3CPU(nx * 3.1 + 2.6, ny * 3.1 + 1.4, nz * 3.1 + 4.5) - 0.5;
+    const px = nx * 2.15 + wx * 0.34 + 1.3;
+    const py = ny * 2.15 + wy * 0.34 - 0.7;
+    const pz = nz * 2.15 + wz * 0.34 + 2.1;
+    let h0 = 0, a = 0.52, f = 1.0;
     for (let i = 0; i < 4; i++) {
-      v += a * noise3CPU(px * f, py * f, pz * f);
+      h0 += a * noise3CPU(px * f, py * f, pz * f);
       f *= 2.08; a *= 0.48;
     }
-    return v;
+    const band = 1.0 - smoothstepCPU(0.032, 0.105, Math.abs(h0 - seaLevel));
+    if (band < 0.002) return h0;
+    const fjord = 1.0 + 0.75 * smoothstepCPU(0.42, 0.72, Math.abs(ny));
+    const c1 = (fastFbm2CPU(nx * 14.5 + 1.2, ny * 14.5 - 2.7, nz * 14.5 + 3.4) - 0.394) * 0.058 * fjord;
+    const c2 = (fastNoise3CPU(nx * 58.0 - 3.1, ny * 58.0 + 4.2, nz * 58.0 - 1.8) - 0.5) * 0.024 * fjord;
+    const archBand = smoothstepCPU(seaLevel - 0.068, seaLevel - 0.014, h0) * (1.0 - smoothstepCPU(seaLevel - 0.012, seaLevel + 0.010, h0));
+    let arch = 0;
+    if (archBand > 0.01) {
+      const isl = fastNoise3CPU(nx * 34.0 + 5.7, ny * 34.0 - 1.3, nz * 34.0 + 2.9);
+      arch = smoothstepCPU(0.64, 0.84, isl) * 0.044 * archBand;
+    }
+    return h0 + (c1 + c2) * band + arch;
   }
   function ridgedMountainCPU(nx, ny, nz) {
     const v = fbm3CPU(nx * 9.5 - 1.4, ny * 9.5 + 2.1, nz * 9.5 + 0.7);
@@ -840,7 +888,8 @@
   // Shared Inner-Atmosphere Sculpted Hills, Alpine Peaks, Canyons, Close-Ground Knolls & Winding Rivers (matches GLSL 1:1!)
   function evalInnerReliefCPU(nx, ny, nz, baseH, seaLevel, mRidgeSq, innerAtmo, closeBlend = 0, allowRivers = true, cellAng = 0) {
     if (innerAtmo < 0.001 || (allowRivers && baseH <= seaLevel)) return { localH: 0, riverMask: 1, rv: 1 };
-    const inland = allowRivers ? smoothstepCPU(seaLevel, seaLevel + 0.025, baseH) : 1.0;
+    const cliffTight = 0.024 - 0.017 * smoothstepCPU(0.45, 0.75, Math.sqrt(mRidgeSq));
+    const inland = allowRivers ? smoothstepCPU(seaLevel, seaLevel + cliffTight, baseH) : 1.0;
     const mtnAmp = 0.45 + mRidgeSq * 2.6;
     const bw1  = cellAng > 0 ? smoothstepCPU(0.0028, 0.0012, cellAng) : 1.0;
     const bw2  = cellAng > 0 ? smoothstepCPU(0.00062, 0.00027, cellAng) : 1.0;
@@ -2843,7 +2892,8 @@
     // Returns vec3(localElevDelta, riverMask [0=water..1=land], rawRiverDist)
     vec3 evalInnerReliefBand(vec3 d, float baseH, float seaLevel, float mRidge, float innerAtmo, float closeBlend, bool allowRivers, float cellAng) {
       if (innerAtmo < 0.001 || (allowRivers && baseH <= seaLevel)) return vec3(0.0, 1.0, 1.0);
-      float inland = allowRivers ? smoothstep(seaLevel, seaLevel + 0.025, baseH) : 1.0;
+      float cliffTight = mix(0.024, 0.007, smoothstep(0.45, 0.75, mRidge));
+      float inland = allowRivers ? smoothstep(seaLevel, seaLevel + cliffTight, baseH) : 1.0;
       float mRidgeSq = mRidge * mRidge;
       float mtnAmp = 0.45 + mRidgeSq * 2.6;
 
@@ -2949,19 +2999,52 @@
       }
       return lit;
     }
-    // Shared Deterministic Warped 3D Voronoi Tectonic Plates (~12-14 interlocking lithospheric plates)
-    // Returns vec2(edgeDist [0 at plate boundary], plateId [0..1])
-    vec2 tectonicPlate(vec3 worldP) {
-      vec3 warp = vec3(
-        noise3(worldP * 4.2 + vec3(1.2, 4.1, 0.7)),
-        noise3(worldP * 4.2 + vec3(5.4, 1.9, 3.3)),
-        noise3(worldP * 4.2 + vec3(2.7, 6.2, 8.1))
+    // Domain-Warped Macro Continents + Band-Gated Fractal Coastlines, Fjords & Island Archipelagos (0 extra textures, ~80% early-out!)
+    float evalContinentBase(vec3 d) {
+      vec3 w = vec3(
+        fastNoise3(d * 3.1 + vec3(4.1, -2.3, 1.7)),
+        fastNoise3(d * 3.1 + vec3(-1.9, 3.7, -2.8)),
+        fastNoise3(d * 3.1 + vec3(2.6, 1.4, 4.5))
       ) - 0.5;
-      vec3 p = (worldP + warp * 0.22) * 2.6;
+      return fbm4(d * 2.15 + w * 0.34 + vec3(1.3, -0.7, 2.1));
+    }
+    float evalCoastHeight(vec3 d, float seaLevel, float detailFade) {
+      float h0 = evalContinentBase(d);
+      float band = 1.0 - smoothstep(0.032, 0.105, abs(h0 - seaLevel));
+      if (band < 0.002) return h0;
+      float fjord = mix(1.0, 1.75, smoothstep(0.42, 0.72, abs(d.y)));
+      float c1 = (fastFbm2(d * 14.5 + vec3(1.2, -2.7, 3.4)) - 0.394) * 0.058 * fjord;
+      float c2 = detailFade > 0.01 ? ((fastNoise3(d * 58.0 + vec3(-3.1, 4.2, -1.8)) - 0.5) * 0.024 * fjord * detailFade) : 0.0;
+      float archBand = smoothstep(seaLevel - 0.068, seaLevel - 0.014, h0) * (1.0 - smoothstep(seaLevel - 0.012, seaLevel + 0.010, h0));
+      float arch = 0.0;
+      if (archBand > 0.01) {
+        float isl = fastNoise3(d * 34.0 + vec3(5.7, -1.3, 2.9));
+        arch = smoothstep(0.64, 0.84, isl) * 0.044 * archBand;
+      }
+      return h0 + (c1 + c2) * band + arch;
+    }
+
+    // Real 3D Structural Tectonic Plate Network (exact perpendicular bisector, creased fault micro-kinks, step-fault IDs & drift vector!)
+    struct PlateHit {
+      float edgeDist;
+      float pid1;
+      float pid2;
+      vec3 edgeDirT;
+      vec3 localOff;
+      vec3 driftDir;
+    };
+    PlateHit tectonicPlateFull(vec3 worldP) {
+      vec3 warp = vec3(
+        fastNoise3(worldP * 3.8 + vec3(1.2, 4.1, 0.7)),
+        fastNoise3(worldP * 3.8 + vec3(5.4, 1.9, 3.3)),
+        fastNoise3(worldP * 3.8 + vec3(2.7, 6.2, 8.1))
+      ) - 0.5;
+      vec3 p = (worldP + warp * 0.085) * 2.6;
       vec3 ip = floor(p - 0.5);
       vec3 fp = p - ip;
       float d1 = 8.0, d2 = 8.0;
-      vec3 bestCell = vec3(0.0);
+      vec3 bestDiff = vec3(0.0), secDiff = vec3(1.0, 0.0, 0.0);
+      vec3 bestCell = vec3(0.0), secCell = vec3(1.0, 0.0, 0.0);
       for (int z = 0; z <= 1; z++) {
         for (int y = 0; y <= 1; y++) {
           for (int x = 0; x <= 1; x++) {
@@ -2972,14 +3055,88 @@
               hash3(cell + vec3(5.2, 1.7, 9.1)),
               hash3(cell + vec3(8.3, 4.1, 2.5))
             );
-            vec3 diff = nb + 0.1 + rnd * 0.8 - fp;
+            vec3 diff = nb + 0.22 + rnd * 0.56 - fp;
             float d = dot(diff, diff);
-            if (d < d1) { d2 = d1; d1 = d; bestCell = cell; }
-            else if (d < d2) { d2 = d; }
+            if (d < d1) {
+              d2 = d1; secDiff = bestDiff; secCell = bestCell;
+              d1 = d; bestDiff = diff; bestCell = cell;
+            } else if (d < d2) {
+              d2 = d; secDiff = diff; secCell = cell;
+            }
           }
         }
       }
-      return vec2(sqrt(d2) - sqrt(d1), hash3(bestCell + vec3(13.7, 7.3, 4.9)));
+      vec3 eVec = secDiff - bestDiff;
+      float eLen = max(1e-5, length(eVec));
+      vec3 eDir = eVec / eLen;
+      float edgeDist = dot(0.5 * (bestDiff + secDiff), eDir);
+      // Angular creased fault micro-kinks gated strictly near plate seams (zero cost on plate interiors!)
+      if (edgeDist < 0.14) {
+        float kink = (fastNoise3(worldP * 18.0 + vec3(3.1, -1.7, 2.4)) - 0.5) * 0.022
+                   + (fastNoise3(worldP * 46.0 - vec3(2.3, 4.1, -1.9)) - 0.5) * 0.008;
+        edgeDist = max(0.0, edgeDist + kink * smoothstep(0.14, 0.02, edgeDist));
+      }
+      vec3 nW = normalize(worldP + vec3(1e-6));
+      vec3 edgeDirT = normalize(eDir - nW * dot(eDir, nW) + vec3(1e-6));
+      vec3 dRaw = vec3(
+        hash3(bestCell + vec3(21.3, 4.7, 8.9)) - 0.5,
+        hash3(bestCell + vec3(6.1, 19.3, 2.7)) - 0.5,
+        hash3(bestCell + vec3(11.9, 3.1, 17.5)) - 0.5
+      );
+      PlateHit hit;
+      hit.edgeDist = edgeDist;
+      hit.pid1 = hash3(bestCell + vec3(13.7, 7.3, 4.9));
+      hit.pid2 = hash3(secCell + vec3(13.7, 7.3, 4.9));
+      hit.edgeDirT = edgeDirT;
+      hit.localOff = -bestDiff;
+      hit.driftDir = normalize(dRaw - nW * dot(dRaw, nW) + vec3(1e-6));
+      return hit;
+    }
+    vec2 tectonicPlate(vec3 worldP) {
+      PlateHit h = tectonicPlateFull(worldP);
+      return vec2(h.edgeDist, h.pid1);
+    }
+
+    // Fast 2D Voronoi Polygonal Crater Shatter Slabs (exact bisector distance, opposing cliff vector & per-shard step IDs!)
+    struct CraterShard {
+      float edgeDist;
+      vec2 edgeDir;
+      float id1;
+      float id2;
+    };
+    CraterShard evalCraterVoronoi(vec2 q, float seed) {
+      vec2 ip = floor(q);
+      vec2 fp = q - ip;
+      float d1 = 8.0, d2 = 8.0;
+      vec2 bDiff = vec2(0.0), sDiff = vec2(1.0, 0.0);
+      vec2 bCell = vec2(0.0), sCell = vec2(1.0, 0.0);
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 nb = vec2(float(x), float(y));
+          vec2 cell = ip + nb;
+          vec2 rnd = vec2(
+            fastHash3(vec3(cell, seed + 1.7)),
+            fastHash3(vec3(cell.yx, seed + 9.3))
+          );
+          vec2 diff = nb + 0.18 + rnd * 0.64 - fp;
+          float d = dot(diff, diff);
+          if (d < d1) {
+            d2 = d1; sDiff = bDiff; sCell = bCell;
+            d1 = d; bDiff = diff; bCell = cell;
+          } else if (d < d2) {
+            d2 = d; sDiff = diff; sCell = cell;
+          }
+        }
+      }
+      vec2 eV = sDiff - bDiff;
+      float eL = max(1e-5, length(eV));
+      vec2 eDir = eV / eL;
+      CraterShard cs;
+      cs.edgeDist = dot(0.5 * (bDiff + sDiff), eDir);
+      cs.edgeDir = eDir;
+      cs.id1 = fastHash3(vec3(bCell, seed + 23.1));
+      cs.id2 = fastHash3(vec3(sCell, seed + 23.1));
+      return cs;
     }
   `;
 
@@ -3112,7 +3269,7 @@
       float seaLevelV = uBodyId == 3 ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
       bool needElevV = isSolid && (aFaceType < 0.5 || (aFaceType < 1.5 && r > 0.88));
       if (needElevV) {
-        landHV = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
+        landHV = evalCoastHeight(dir, seaLevelV, 1.0);
       }
       bool isEarthOceanV = (uBodyId == 3) && (aFaceType < 0.5) && (landHV <= seaLevelV);
 
@@ -3231,24 +3388,28 @@
       }
       craterD = min(0.72, craterD);
 
-      // Shared Tectonic Plate Network: pre-existing plate orogeny + impact-stress-localized brittle plate unzipping!
+      // Shared Real 3D Tectonic Plate Network: early step-faults, rigid plate tilt & recessed magma chasms!
       float plateSep = 0.0;
       float plateEdge = 1.0;
       if (isSolid && aFaceType < 1.5 && r > 0.46) {
-        vec2 pb = tectonicPlate(dir * min(1.0, r));
-        plateEdge = pb.x;
-        float pid = pb.y;
+        PlateHit ph = tectonicPlateFull(dir * min(1.0, r));
+        plateEdge = ph.edgeDist;
+        float pid = ph.pid1;
         float localDmg = clamp(max(uBreakage, uCrustDamage * 0.72), 0.0, 1.0);
         // Unzip tectonic plates first around struck impact basins, spreading globally as breakage rises!
         float stressMask = clamp(mix(stressProx, 1.0, smoothstep(0.28, 0.78, localDmg)), 0.0, 1.0);
         float effBreak = localDmg * (0.28 + 0.72 * stressMask);
         if (effBreak > 0.03) {
-          float faultW = 0.020 + effBreak * 0.052;
-          crackAmt = smoothstep(faultW, 0.0, plateEdge) * smoothstep(0.03, 0.30, effBreak);
-          if (effBreak > 0.26) {
-            float shatter = (effBreak - 0.26) / 0.74;
+          float faultW = 0.020 + effBreak * 0.056;
+          crackAmt = smoothstep(faultW, 0.0, plateEdge) * smoothstep(0.03, 0.28, effBreak);
+          if (effBreak > 0.04) {
+            float stepAmp = smoothstep(0.04, 0.52, effBreak);
+            float shatter = smoothstep(0.22, 0.96, effBreak);
             float rMask = smoothstep(0.48, 0.92, r);
-            plateSep = shatter * (0.012 + pid * 0.048) * rMask - crackAmt * shatter * 0.075 * rMask;
+            vec3 tiltAxis = normalize(cross(dir, ph.driftDir) + vec3(1e-5));
+            float plateTilt = (pid - 0.5) * 0.026 + dot(ph.localOff, tiltAxis) * 0.015;
+            float edgeTaper = smoothstep(0.0, faultW * 0.85, plateEdge);
+            plateSep = (stepAmp * plateTilt * edgeTaper + shatter * (0.010 + pid * 0.038) * edgeTaper - crackAmt * (0.014 * stepAmp + 0.068 * shatter)) * rMask;
           }
         }
       }
@@ -3302,6 +3463,7 @@
     uniform float uThermal;
     uniform float uShowShock;
     uniform float uBreakage;
+    uniform float uCrustDamage;
     uniform float uDisintegrate;
     uniform float uOceanHealth;
     uniform float uAtmoHealth;
@@ -3324,6 +3486,7 @@
     uniform vec4 uImpData[${MAX_IMPACTS}];
     uniform vec4 uImpAxis[${MAX_IMPACTS}];
     uniform int uImpCount;
+    uniform vec4 uBolideLight;   // xyz = world pos of blazing entry bolide, w = intensity (negative = cyan/ice/relativistic)
 
     out vec4 fragColor;
 
@@ -3667,32 +3830,39 @@
                 float subFade = 1.0 - smoothstep(0.032, 0.055, curRadS);
                 craterNormPush += tUnit * (clamp(slopeMag, -0.78, 0.78) * subFade * 0.65);
               }
-              // Land Rupture: branching radial fault fissures (0.78..2.45 R) + scalloped concentric terrace slumps!
-              if (vFaceType < 0.5 && rRatio > 0.52 && rRatio < 2.55 && tLen > 1e-6) {
-                float nFreq = clamp(18.0 / max(cRad, 0.00001), 24.0, 24000.0);
-                float fWarp = (noise3(dir * nFreq + impDir * 7.3) - 0.5) * 1.45;
-                float fWarp2 = (noise3(dir * (nFreq * 2.3) - impDir * 4.1) - 0.5) * 0.65;
-                float nRays = 7.0 + floor(fract(abs(impDir.x * 17.3 + impDir.z * 31.7)) * 5.0);
-                float phaseR = (rayAng + fWarp * 0.24 + fWarp2 * 0.12) * (nRays * 0.5) + impDir.y * 9.0;
-                float radWave = abs(sin(phaseR));
-                float crackW = mix(0.085, 0.028, smoothstep(0.78, 2.45, rRatio));
-                float radCrack = (1.0 - smoothstep(0.0, crackW, radWave))
-                               * smoothstep(0.68, 0.92, rRatio) * (1.0 - smoothstep(1.95, 2.48, rRatio));
+              // 2D Voronoi Polygonal Crater Shatter Shards + per-shard 3D tilt + concentric terrace slumps (15-25% faster & real broken slabs!)
+              if (vFaceType < 0.5 && rRatio > 0.52 && rRatio < 2.45 && tLen > 1e-6) {
+                vec2 qLoc = vec2(dot(tang, rX), dot(tang, rY)) / max(1e-6, curRadS);
+                float shardFreq = mix(2.6, 4.4, smoothstep(0.75, 2.2, rRatio));
+                CraterShard cs = evalCraterVoronoi(qLoc * shardFreq, impDir.x * 13.7 + impDir.z * 29.3);
+                float crackW = mix(0.115, 0.026, smoothstep(0.68, 2.35, rRatio));
+                float fwV = max(crackW * 0.28, fwidth(cs.edgeDist) * 1.25);
+                float radEnv = smoothstep(0.60, 0.88, rRatio) * (1.0 - smoothstep(1.88, 2.42, rRatio));
+                float vorCrack = (1.0 - smoothstep(crackW - fwV, crackW + fwV, cs.edgeDist)) * radEnv;
+                float vorCore  = (1.0 - smoothstep(0.0, crackW * 0.42 + fwV, cs.edgeDist)) * radEnv;
                 float slump = 0.0;
                 if (cRad > 0.00025) {
-                  float rS = rRatio + fWarp * 0.055;
+                  float rS = rRatio + (cs.id1 - 0.5) * 0.09;
                   float s1 = 1.0 - smoothstep(0.0, 0.042, abs(rS - 0.72));
-                  float s2 = 1.0 - smoothstep(0.0, 0.048, abs(rS - 0.95));
-                  float s3 = 1.0 - smoothstep(0.0, 0.052, abs(rS - 1.22));
+                  float s2 = 1.0 - smoothstep(0.0, 0.048, abs(rS - 0.96));
+                  float s3 = 1.0 - smoothstep(0.0, 0.052, abs(rS - 1.24));
                   slump = max(s1 * 0.85, max(s2, s3 * 0.78)) * smoothstep(0.00025, 0.0009, cRad);
                 }
-                float rup = clamp(max(radCrack, slump * 0.88) * smoothstep(0.06, 0.52, uES), 0.0, 1.0);
+                float rupGrow = smoothstep(0.06, 0.52, uES);
+                float rup = clamp(max(vorCrack, slump * 0.88) * rupGrow, 0.0, 1.0);
+                // Per-shard rigid slab tilt inside the shattered ejecta collar (0.68..1.85 R)
+                float slabZone = smoothstep(0.64, 0.92, rRatio) * (1.0 - smoothstep(1.45, 2.05, rRatio)) * rupGrow;
+                if (slabZone > 0.01) {
+                  vec3 shardTilt = (rX * (cs.id1 - 0.5) + rY * (fract(cs.id1 * 17.3) - 0.5)) * (0.24 * slabZone * (1.0 - vorCrack));
+                  ruptureNormPush += shardTilt;
+                }
                 if (rup > 0.005) {
                   ruptureMask = max(ruptureMask, rup);
-                  ruptureHeat = max(ruptureHeat, rup * heatLvl * cooling);
-                  vec3 tangOrtho = normalize(cross(impDir, tUnit));
-                  float sideSgn = sin(phaseR) >= 0.0 ? 1.0 : -1.0;
-                  ruptureNormPush += (tangOrtho * (radCrack * sideSgn * 0.48) - tUnit * (slump * 0.54)) * smoothstep(0.06, 0.52, uES);
+                  ruptureHeat = max(ruptureHeat, clamp(max(vorCore, slump * 0.65) * rupGrow, 0.0, 1.0) * heatLvl * cooling);
+                  vec3 edge3D = normalize(rX * cs.edgeDir.x + rY * cs.edgeDir.y);
+                  // Opposing recessed slab cliff bevel (points INTO the chasm on both sides -> zero centerline ridge!)
+                  float bevelProf = smoothstep(0.0, crackW * 0.45 + fwV, cs.edgeDist) * (1.0 - smoothstep(crackW * 0.72, crackW * 1.5 + fwV, cs.edgeDist));
+                  ruptureNormPush += (edge3D * (bevelProf * radEnv * 0.54) - tUnit * (slump * 0.50)) * rupGrow;
                 }
               }
               // Earth Deep Ocean Displacement Cavity, Real-Speed Shallow-Water Bore Refill (~198 m/s) & Polar Glacier Moat!
@@ -3771,8 +3941,12 @@
             float pBand = exp(-pow((d3 - pFront) / 0.034, 2.0));
             pWave = max(pWave, pBand * waveFade * min(0.95, heatLvl * 0.48));
 
-            // Real geophysical shear-wave physics: ZERO S-waves in fluid/plasma interiors (Sun, Gas/Ice Giants) or blocked by liquid Outer Core!
-            if (isSolid && r >= outerCoreR && !blockedByOuterCore(impPt, vPos, outerCoreR)) {
+            // Real geophysical shear-wave physics: ZERO S-waves in fluid/plasma interiors, liquid outer core, OR subsurface ocean of icy moons!
+            bool isIcySubOcean = (uBodyId >= 10 && (uMoonFeat.w > 0.35 || uMoonFeat.w < -0.2));
+            bool sWaveAllowed = isIcySubOcean
+              ? (r >= 0.88 || r <= outerCoreR)
+              : (isSolid && r >= outerCoreR && !blockedByOuterCore(impPt, vPos, outerCoreR));
+            if (isSolid && sWaveAllowed) {
               float sFront = shockR * 0.56;
               float sBand = exp(-pow((d3 - sFront) / 0.030, 2.0));
               sWave = max(sWave, sBand * waveFade * min(0.88, heatLvl * 0.44));
@@ -3839,8 +4013,8 @@
           float earthSeaC  = 0.505;
           bool isContCut = false;
           if (uBodyId == 3) {
-            earthLandC = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
             earthSeaC = 0.505 - (1.0 - uOceanHealth) * 0.24;
+            earthLandC = evalCoastHeight(dir, earthSeaC, 0.0);
             isContCut = earthLandC > earthSeaC;
           }
           // Real Moho crustal thickness contrast: thin dense oceanic basalt (~7 km) vs thick buoyant continental granite (~45 km)!
@@ -3929,18 +4103,49 @@
 
       // ---- MODE C: 3D OUTER PLANETARY / SOLAR SURFACE (ALL 10 SOLAR BODIES!) ----
       vec3 dirDisp = uIsHorizon > 0.5 ? dir : normalize(dir + shockDisp);
+      // Pre-Lighting 3D Tectonic Plate Evaluation (0% ALU cost when intact! Drives jigsaw drift, flooded rifts, sunlit cliff walls & step shadows!)
+      bool hasPlateDmg = isSolid && uIsHorizon < 0.5 && (vCrack > 0.004 || uBreakage > 0.08);
+      PlateHit pHit;
+      pHit.edgeDist = 1.0; pHit.pid1 = 0.5; pHit.pid2 = 0.5;
+      pHit.edgeDirT = vec3(1.0, 0.0, 0.0); pHit.localOff = vec3(0.0); pHit.driftDir = vec3(0.0);
+      vec3 geoDir = dirDisp;
+      if (hasPlateDmg) {
+        pHit = tectonicPlateFull(dir);
+        if (uBreakage > 0.32) {
+          // Jigsaw continental separation during severe global tectonic breakup!
+          geoDir = normalize(dirDisp - pHit.driftDir * smoothstep(0.32, 0.96, uBreakage) * 0.055);
+        }
+      }
+
       vec3 terrainCoord = uIsHorizon > 0.5
         ? vec3((vPos.x + shockDisp.x) * 1.15 + 1.3, 0.65, (vPos.z + shockDisp.z) * 1.15 + 2.1)
-        : (dirDisp * 2.15 + vec3(1.3, -0.7, 2.1));
-      // Gate solid-continent FBM & skip 8 wasted noise3 calls on Earth's 71% ocean!
-      float landH = (isSolid && !isAirless) ? fbm4(terrainCoord) : 0.55;
-      float lat = uIsHorizon > 0.5 ? 0.35 : abs(dirDisp.y);
+        : (geoDir * 2.15 + vec3(1.3, -0.7, 2.1));
+      float lat = uIsHorizon > 0.5 ? 0.35 : abs(geoDir.y);
       float seaBase = uIsHorizon > 0.5 ? 0.485 : 0.505;
       float seaLevel = seaBase - (1.0 - uOceanHealth) * 0.24;
+      // Domain-warped fractal coastlines, bays, fjords & island archipelagos (band-gated -> ~80% early-out!)
+      float landH = 0.55;
+      if (isSolid && !isAirless) {
+        if (uIsHorizon > 0.5) {
+          float h0H = fbm4(terrainCoord);
+          float bH = 1.0 - smoothstep(0.032, 0.105, abs(h0H - seaLevel));
+          landH = h0H + (bH > 0.002 ? ((fastFbm2(terrainCoord * 6.5) - 0.394) * 0.055 * bH) : 0.0);
+        } else {
+          landH = evalCoastHeight(geoDir, seaLevel, 1.0);
+        }
+      }
+      // Flooded Coastal Rift Valleys: early tectonic cracks (breakage 0.06..0.46) depress terrain into flooded blue/turquoise rift seas!
+      float floodedRift = 0.0;
+      if (uBodyId == 3 && uOceanHealth > 0.25 && hasPlateDmg && vCrack > 0.015 && uBreakage < 0.52) {
+        float riftStage = smoothstep(0.05, 0.24, uBreakage) * (1.0 - smoothstep(0.32, 0.52, uBreakage));
+        float riftDep = smoothstep(0.015, 0.35, vCrack) * riftStage;
+        if (landH > seaLevel && landH - riftDep * 0.14 <= seaLevel) floodedRift = riftDep;
+        landH -= riftDep * 0.14;
+      }
       bool isOcean = (uBodyId == 3) && (landH <= seaLevel);
       bool needSurfaceNoise = (!isSun && (!isOcean || oceanCavity > 0.01 || lat > 0.76));
       float detail = needSurfaceNoise ? fbm3(terrainCoord * 4.6 + vec3(-2.1, 1.4, 0.6)) : 0.5;
-      float ridgeM = (isSolid && !isOcean) ? (1.0 - abs(fbm3(dirDisp * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0)) : 0.0;
+      float ridgeM = (isSolid && !isOcean) ? (1.0 - abs(fbm3(geoDir * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0)) : 0.0;
       float fineH  = (isSolid && (!isOcean || oceanCavity > 0.01))
         ? (0.65 * noise3(terrainCoord * 22.0 + vec3(3.1, -1.9, 2.4)) + 0.35 * noise3(terrainCoord * 54.0 + vec3(-1.2, 4.3, -2.7)))
         : 0.5;
@@ -3968,13 +4173,41 @@
         microBump = clamp(-(dPdxE * wdx + dPdyE * wdy) * pxInvW * 0.90, vec3(-0.14), vec3(0.14));
       }
 
+      // Pre-Lighting 3D Tectonic Rim Bevel & Step-Fault Shadow (turns flat painted cracks into crisp 3D stepped rock ledges!)
+      vec3 plateRimNorm = vec3(0.0);
+      float plateStepSh = 1.0;
+      float plateCliffMask = 0.0;
+      float plateAbyssMask = 0.0;
+      float plateChasmStr = 0.0;
+      float plateWallU = 0.0;
+      if (hasPlateDmg && vCrack > 0.005) {
+        float crNoise = 0.72 + 0.28 * fastNoise3(vPos * 26.0);
+        plateChasmStr = clamp(vCrack * crNoise, 0.0, 1.0);
+        if (uBreakage > 0.70 && plateChasmStr > 0.68) discard;
+        // Jagged rock lip bevel tilting into the fault edge
+        float lipZone = smoothstep(0.02, 0.28, plateChasmStr) * (1.0 - smoothstep(0.36, 0.72, plateChasmStr));
+        plateRimNorm = pHit.edgeDirT * (lipZone * 0.52);
+        // Step-fault cast shadow: if neighboring plate is higher (pid2 > pid1) and sun shines from neighbor side!
+        float stepH = max(0.0, pHit.pid2 - pHit.pid1) * smoothstep(0.04, 0.55, max(uBreakage, uCrustDamage * 0.72));
+        float sunFromNeighbor = max(0.0, dot(L, pHit.edgeDirT));
+        float shRange = max(0.005, stepH * 0.14 * sunFromNeighbor);
+        plateStepSh = mix(1.0, 0.34, (1.0 - smoothstep(0.0, shRange, pHit.edgeDist)) * smoothstep(0.02, 0.18, stepH * sunFromNeighbor));
+        // Ray-projected vertical exposed cliff face inside open chasm when viewing past the overhanging lip!
+        float openFactor = smoothstep(0.22, 0.62, plateChasmStr);
+        float wallVis = max(0.0, -dot(V, pHit.edgeDirT)) / max(0.24, dot(V, smoothN));
+        float cliffBand = clamp(wallVis * (0.28 + 0.32 * uBreakage), 0.0, 0.68);
+        plateAbyssMask = smoothstep(0.30, 0.66, plateChasmStr);
+        plateCliffMask = openFactor * (1.0 - smoothstep(0.32 + cliffBand * 0.45, 0.66 + cliffBand * 0.45, plateChasmStr));
+        plateWallU = clamp((plateChasmStr - 0.22) / max(0.12, 0.44 + cliffBand * 0.45), 0.0, 1.0);
+      }
+
       float reliefWeight = clamp((vCraterDepth + vCraterRim) * 8.5 + (isOcean || !isSolid ? 0.12 : (uIsHorizon > 0.5 ? 0.76 : 0.44)), 0.0, 0.90);
-      vec3 surfN = normalize(mix(smoothN, geomN, reliefWeight) + microBump + (isOcean ? vec3(0.0) : (craterNormPush + ruptureNormPush)) - shockNormPush);
+      vec3 surfN = normalize(mix(smoothN, geomN, reliefWeight) + microBump + plateRimNorm + (isOcean ? vec3(0.0) : (craterNormPush + ruptureNormPush)) - shockNormPush);
 
       float ndlRaw = dot(smoothN, L);
       float ndl = dot(surfN, L);
       float day = (uIsHorizon > 0.5 || isSun) ? 1.0 : smoothstep(-0.14, 0.22, ndlRaw);
-      float diff = max(0.0, ndl);
+      float diff = max(0.0, ndl) * plateStepSh;
 
       // Cheap 1-tap sun-offset cloud shadow on Earth's sunlit surface!
       float clSh = 0.0;
@@ -4175,12 +4408,22 @@
         tempK = 248.0;
         polarIceG = 1.0;
       } else if (isOcean) {
-        float shallow = smoothstep(seaLevel - 0.14, seaLevel, landH);
-        vec3 deepCol = vec3(0.022, 0.13, 0.34);
-        vec3 midCol  = vec3(0.042, 0.27, 0.55);
-        vec3 shoal   = vec3(0.078, 0.53, 0.68);
-        col = mix(deepCol, midCol, smoothstep(seaLevel - 0.22, seaLevel - 0.04, landH));
-        col = mix(col, shoal, pow(shallow, 3.0));
+        float shoreD = seaLevel - landH;
+        // Realistic Continental Shelf Drop-Off, Mottled Turquoise Shoals & Breaking White Surf Foam!
+        float shelfDrop = 1.0 - smoothstep(0.026, 0.105, shoreD);
+        float shoalM = (1.0 - smoothstep(0.001, 0.032, shoreD));
+        float shoalVar = shoalM > 0.01 ? (0.65 + 0.55 * fastNoise3(geoDir * 38.0 + vec3(2.1, -1.4, 3.3))) : 1.0;
+        vec3 deepCol = vec3(0.018, 0.115, 0.31);
+        vec3 midCol  = vec3(0.038, 0.26, 0.54);
+        vec3 shoal   = mix(vec3(0.062, 0.49, 0.65), vec3(0.11, 0.66, 0.72), clamp(shoalVar - 0.35, 0.0, 1.0));
+        col = mix(deepCol, midCol, shelfDrop);
+        col = mix(col, shoal, clamp(pow(shoalM, 1.65) * shoalVar + floodedRift * 0.45, 0.0, 0.95));
+        float surfBand = smoothstep(0.0065, 0.0004, shoreD) * (1.0 - oceanCavity);
+        if (surfBand > 0.01) {
+          float sN = fastNoise3(geoDir * 68.0 + vec3(1.7, -2.9, 0.6));
+          float surfLine = surfBand * (0.48 + 0.52 * sin(shoreD * 1450.0 - uTime * 1.45 + sN * 6.0));
+          col = mix(col, vec3(0.90, 0.95, 0.99), clamp(surfLine * 0.72, 0.0, 0.80));
+        }
         if (oceanCavity > 0.01) {
           vec3 seabedCol = mix(vec3(0.055, 0.062, 0.068), vec3(0.14, 0.13, 0.12), detail) * (0.72 + 0.35 * fineH);
           col = mix(col, seabedCol, oceanCavity);
@@ -4189,32 +4432,41 @@
           col = mix(col, vec3(0.10, 0.62, 0.72), clamp(oceanCaldera * 0.82 * (1.0 - oceanCavity), 0.0, 0.82));
           col = mix(col, vec3(0.92, 0.96, 1.0), clamp(oceanFoam * 0.85, 0.0, 0.90));
         }
-        specStr = mix(0.72 * (1.0 - clSh * 0.65), 0.22, oceanCavity) * (1.0 - clamp(oceanFoam * 0.78, 0.0, 0.78));
+        specStr = mix(0.72 * (1.0 - clSh * 0.65), 0.22, oceanCavity) * (1.0 - clamp(oceanFoam * 0.78 + surfBand * 0.55, 0.0, 0.82));
         tempK = 286.0 + oceanCaldera * 115.0 + oceanCavity * 160.0;
       } else {
         float elev = clamp((landH - seaBase) / 0.26, 0.0, 1.0);
         float slope = clamp(1.0 - dot(surfN, smoothN), 0.0, 1.0);
+        float coastD = landH - seaLevel;
+        float cliffCoast = smoothstep(0.46, 0.74, ridgeM);
+        float fwCoast = max(0.0005, fwidth(coastD) * 1.4);
+        float wetShore = (1.0 - smoothstep(0.0045 - fwCoast, 0.0070 + fwCoast, coastD)) * clamp(uOceanHealth * 1.8, 0.0, 1.0);
         if (landH <= seaBase) {
           col = mix(vec3(0.22, 0.18, 0.15), vec3(0.36, 0.28, 0.20), detail);
           tempK = 480.0;
+          specStr = 0.04;
         } else {
-          vec3 sand   = vec3(0.66, 0.58, 0.42);
+          vec3 sand   = mix(vec3(0.66, 0.58, 0.42), vec3(0.56, 0.49, 0.36), fineH * 0.45);
           vec3 forest = mix(vec3(0.10, 0.31, 0.14), vec3(0.22, 0.42, 0.17), detail);
           vec3 dirt   = mix(vec3(0.46, 0.35, 0.23), vec3(0.60, 0.48, 0.32), detail);
           vec3 stone  = mix(vec3(0.36, 0.34, 0.32), vec3(0.56, 0.54, 0.51), detail);
           vec3 ice    = vec3(0.90, 0.94, 0.98);
           float desertMask = smoothstep(0.45, 0.12, lat) * smoothstep(0.38, 0.68, detail);
           desertG = desertMask;
-          col = mix(sand, forest, smoothstep(0.02, 0.10, elev));
+          // Rocky sea cliffs rise right at mountain-rimmed shorelines; flat shorelines get glossy wet tide-line beaches!
+          vec3 shoreMat = mix(sand, stone * 0.72, cliffCoast);
+          col = mix(shoreMat, forest, smoothstep(0.015, 0.088, elev));
           col = mix(col, dirt, desertMask * 0.75 + smoothstep(0.30, 0.58, elev) * 0.45);
-          col = mix(col, stone, clamp(smoothstep(0.45, 0.78, elev) + smoothstep(0.06, 0.24, slope), 0.0, 1.0));
+          col = mix(col, stone, clamp(smoothstep(0.45, 0.78, elev) + smoothstep(0.06, 0.24, slope) + cliffCoast * (1.0 - smoothstep(0.008, 0.032, coastD)) * 0.85, 0.0, 1.0));
+          // Darkened glossy wet tide-line sand / wet coastal basalt
+          col = mix(col, col * mix(0.52, 0.64, cliffCoast), wetShore * 0.85);
           float alpIce = smoothstep(0.76, 0.94, elev) * (1.0 - smoothstep(0.14, 0.30, slope)) * clamp(uOceanHealth * 1.4, 0.0, 1.0);
           col = mix(col, ice, alpIce);
           polarIceG = alpIce;
           col = mix(col, vec3(0.14, 0.11, 0.10), smoothstep(0.20, 0.75, uBreakage) * 0.85);
           tempK = 294.0 + uBreakage * 850.0;
+          specStr = max(0.04, wetShore * mix(0.46, 0.22, cliffCoast));
         }
-        specStr = 0.04;
       }
 
       // Scale-independent Solid Land Biome Destruction, Normalized Crater Bowls & Land Rupture Scars (Globe + Horizon!)
@@ -4312,22 +4564,39 @@
         float rimStrength = isAirless ? 0.05 : (isSun ? 0.95 : 1.0);
         lit += rimCol * rim * (0.12 + 0.75 * day) * rimStrength * clamp(uOceanHealth + 0.45, 0.25, 1.0);
 
-        // 3D Parallax-Depth Tectonic Chasms: beveled overhanging crust cliffs looking down into churning convective magma below the shell!
-        if (isSolid && vCrack > 0.05) {
-          float crRidge = 0.68 + 0.32 * noise3(vPos * 24.0);
-          float cStr = vCrack * crRidge;
-          if (uBreakage > 0.70 && cStr > 0.68) discard;
-          // Parallax-shift magma lookup along tangent view ray so lava visibly sits DEEP beneath the crust shell!
+        // Real 3D Structural Tectonic Chasms: sunlit/shadowed stratified vertical cliff walls + overhanging parallax magma abyss!
+        if (hasPlateDmg && vCrack > 0.005) {
+          float cStr = plateChasmStr;
           vec3 vTangC = V - smoothN * dot(V, smoothN);
-          float chasmDepth = smoothstep(0.18, 0.82, cStr);
-          vec3 deepMagmaP = dir * 14.0 - vTangC * (0.42 + chasmDepth * 0.55) + vec3(uTime * 0.05, -uTime * 0.04, 0.0);
-          float convCell = fbm3(deepMagmaP);
-          float convVein = pow(1.0 - abs(convCell * 2.0 - 1.0), 2.0);
-          // Beveled darkened rock cliff walls bordering the glowing sub-crust magma chasm
-          float cliffLip = smoothstep(0.05, 0.34, cStr) * (1.0 - smoothstep(0.42, 0.74, cStr) * 0.55);
-          lit = mix(lit, vec3(0.045, 0.038, 0.035) * (0.4 + 0.6 * diff), cliffLip * 0.88);
-          vec3 faultGlow = blackbody(1450.0 + cStr * 2200.0 + convVein * 1450.0 + uBreakage * 900.0) * (0.62 + 0.58 * convCell);
-          lit = mix(lit, faultGlow, smoothstep(0.28, 0.76, cStr) * 0.97);
+          // 1. Stratified vertical crust-to-upper-mantle cliff wall lit by vertical cliff normal (-edgeDirT) + opposite-wall shadow!
+          if (plateCliffMask > 0.01) {
+            vec3 cliffN = normalize(-pHit.edgeDirT * 0.90 + smoothN * 0.44);
+            float cliffDiff = max(0.0, dot(cliffN, L)) * (0.28 + 0.72 * smoothstep(-0.15, 0.35, dot(-pHit.edgeDirT, L)));
+            float strata = 0.5 + 0.5 * sin(plateWallU * 22.0 + fastNoise3(vPos * 32.0) * 4.5);
+            vec3 wallAlbedo = mix(vec3(0.26, 0.23, 0.20), vec3(0.14, 0.09, 0.07), plateWallU) * (0.72 + 0.42 * strata);
+            vec3 wallLit = wallAlbedo * (vec3(0.04, 0.04, 0.06) + sunTint * cliffDiff * 1.25)
+                         + blackbody(1350.0 + plateWallU * 1150.0) * pow(plateWallU, 2.2) * (0.35 + 0.65 * uBreakage);
+            lit = mix(lit, wallLit, clamp(plateCliffMask * 0.94, 0.0, 0.94));
+          } else {
+            // Jagged fractured rock lip along closed/incipient fault line
+            float cliffLip = smoothstep(0.04, 0.30, cStr) * (1.0 - smoothstep(0.36, 0.68, cStr) * 0.55);
+            lit = mix(lit, vec3(0.055, 0.046, 0.042) * (0.38 + 0.62 * diff), cliffLip * 0.84);
+          }
+          // 2. Parallax-occluded deep convective magma floor beneath the overhanging crust lip!
+          if (plateAbyssMask > 0.01) {
+            float chasmDepth = smoothstep(0.24, 0.82, cStr);
+            vec3 deepMagmaP = dir * 14.0 - vTangC * (0.52 + chasmDepth * 0.72) + vec3(uTime * 0.05, -uTime * 0.04, 0.0);
+            float convCell = fbm3(deepMagmaP);
+            float convVein = pow(1.0 - abs(convCell * 2.0 - 1.0), 2.0);
+            vec3 faultGlow = blackbody(1450.0 + cStr * 2200.0 + convVein * 1450.0 + uBreakage * 900.0) * (0.62 + 0.58 * convCell);
+            float abyssW = plateAbyssMask * (1.0 - plateCliffMask * 0.88);
+            lit = mix(lit, faultGlow, clamp(abyssW * 0.97, 0.0, 0.97));
+          }
+        } else if (isSolid && vCrack > 0.05) {
+          // Horizon-mode fracture fallback
+          float cStrH = vCrack * (0.68 + 0.32 * fastNoise3(vPos * 24.0));
+          lit = mix(lit, vec3(0.05, 0.04, 0.04) * (0.4 + 0.6 * diff), smoothstep(0.05, 0.34, cStrH) * 0.85);
+          lit = mix(lit, blackbody(1500.0 + cStrH * 2200.0), smoothstep(0.32, 0.78, cStrH) * 0.95);
         }
 
         if (isSolid && vCraterDepth > 0.34) {
@@ -4364,6 +4633,19 @@
         vec3 shockTint = isSun ? vec3(1.15, 0.92, 0.48) : (isIce ? vec3(0.62, 0.84, 0.96) : vec3(0.84, 0.88, 0.92));
         float shockLight = isSun ? 1.0 : (0.16 + 0.84 * day);
         lit += shockTint * shockRing * 0.30 * shockLight;
+
+        // Live blazing atmospheric entry bolide illuminating continents, oceans & night side below!
+        if (!isSun && abs(uBolideLight.w) > 0.01) {
+          vec3 toBol = uBolideLight.xyz - vPos;
+          float dBol = length(toBol);
+          float bInt = abs(uBolideLight.w);
+          float rBol = max(0.08, 0.14 + bInt * 0.12);
+          float bAtten = exp(-dBol / rBol) * bInt;
+          vec3 bCol = uBolideLight.w < 0.0 ? vec3(0.58, 0.92, 1.35) : vec3(1.45, 0.88, 0.42);
+          vec3 bDir = toBol / max(1e-6, dBol);
+          float ndb = max(0.10, dot(surfN, bDir));
+          lit += col * bCol * bAtten * ndb * 1.35 + bCol * pow(max(0.0, dot(surfN, normalize(bDir + V))), 24.0) * specStr * bAtten * 1.15;
+        }
       }
 
       // Ground-hugging 3D Topographic Strike Target Reticle (visible in BOTH standard AND Thermal FLIR modes!)
@@ -5003,6 +5285,8 @@
     uniform float uLumpy;
     uniform float uSeed;
     uniform float uViscous;
+    uniform float uHeat;
+    uniform vec3 uVelDir;     // world unit velocity dir for directional bow-shock plasma & wake extrusion!
     uniform float uTime;
     out vec3 vLocal;
     out vec3 vNorm;
@@ -5013,7 +5297,18 @@
     void main() {
       vec3 localP;
       vec3 localN = aNorm;
-      if (uViscous > 0.10 && uViscous < 0.60) {
+      if (uViscous < -0.5) {
+        // Detached additive atmospheric bow-shock plasma shroud & tapered fiery wake (reuses progBody + bodyVao!)
+        vec3 vLoc = transpose(uRot) * uVelDir;
+        float vLen = length(vLoc);
+        vec3 vHat = vLen > 0.05 ? (vLoc / vLen) : vec3(0.0, 0.0, 1.0);
+        float along = dot(aPos, vHat);
+        float pStr = clamp(uHeat, 0.0, 2.4);
+        float radialExp = 1.12 + 0.11 * pStr + max(0.0, -along) * (0.14 + 0.08 * pStr);
+        float tailStretch = pow(max(0.0, -along), 1.32) * (1.85 + 1.55 * pStr);
+        localP = (aPos * radialExp - vHat * tailStretch) * uScaleVec;
+        localN = normalize(aNorm);
+      } else if (uViscous > 0.10 && uViscous < 0.60) {
         // Exact azimuthal-equidistant spherical cap on R=1.0 planet sphere (ZERO potato warp, curvature independent of thin sy!)
         float wx = aPos.x * uScaleVec.x;
         float wz = aPos.z * uScaleVec.z;
@@ -5103,7 +5398,8 @@
     uniform vec3 uMoonColB;
     uniform vec3 uMoonColC;
     uniform vec4 uMoonFeat;
-    uniform float uViscous;     // 0 = solid impactor, 0.25 = crispy crust peel slab, 1.0 = viscous molten interior lobe
+    uniform float uViscous;     // -1 = detached bow-shock plasma shroud, 0 = solid impactor, 0.25 = crust slab, 0.50 = icy shell, 0.72 = metal core, 1.0 = molten lobe
+    uniform vec3 uVelDir;       // world unit velocity direction for directional stagnation heating & bow shock!
     uniform float uTime;
     out vec4 fragColor;
 
@@ -5114,6 +5410,31 @@
       // When viewing planets orbiting the Sun (uBodyId == 0), light radiates outward from the Sun at origin!
       vec3 L = (uBodyId == 0 && uBodyMode > 0) ? normalize(-vWorldPos) : normalize(uSunDir);
       vec3 Vb = normalize(uIsSurvey > 0.5 ? -vRelPos : (uCamPos - vWorldPos));
+
+      // PASS 2B: Detached Additive Atmospheric Bow-Shock Plasma Shroud & Sheared Ionized Wake!
+      if (uViscous < -0.5) {
+        vec3 vHat = length(uVelDir) > 0.05 ? normalize(uVelDir) : vec3(0.0, 0.0, 1.0);
+        float wind = dot(smoothN, vHat);
+        float edgeF = pow(1.0 - abs(dot(smoothN, Vb)), 1.65);
+        float noseCap = pow(max(0.0, wind), 1.45);
+        float wakeBand = smoothstep(-0.98, 0.25, wind);
+        vec3 turbP = vLocal * 4.5 - (transpose(uRot) * vHat) * (uTime * 15.0) + vec3(uSeed);
+        float turb = 0.55 + 0.65 * fastFbm2(turbP);
+        float pAmt = clamp(uHeat, 0.0, 2.4);
+        float alpha = clamp((noseCap * 0.88 + edgeF * (0.48 + 0.45 * wakeBand)) * turb * min(1.0, pAmt * 0.85), 0.0, 0.92);
+        if (alpha < 0.01) discard;
+        if (uThermal > 0.5) {
+          fragColor = vec4(thermalFLIR(2800.0 + noseCap * 5200.0 + pAmt * 1800.0), alpha * 0.85);
+          return;
+        }
+        vec3 noseCol = (uRelativistic > 0.5 || uColor.b > 0.92) ? vec3(0.76, 0.94, 1.55) : mix(vec3(1.55, 1.25, 0.72), vec3(0.92, 0.96, 1.45), smoothstep(1.1, 2.1, pAmt));
+        vec3 shoulderCol = (uRelativistic > 0.5 || uColor.b > 0.92) ? vec3(0.42, 0.78, 1.25) : vec3(1.38, 0.58, 0.14);
+        vec3 wakeCol = (uRelativistic > 0.5 || uColor.b > 0.92) ? vec3(0.24, 0.52, 0.96) : vec3(0.82, 0.18, 0.04);
+        vec3 shCol = mix(wakeCol, shoulderCol, smoothstep(-0.65, 0.15, wind));
+        shCol = mix(shCol, noseCol, smoothstep(0.15, 0.78, wind));
+        fragColor = vec4(filmicTonemap(shCol * (0.90 + noseCap * 0.95) * (0.55 + 0.45 * turb), uExposure), alpha);
+        return;
+      }
 
       // Real planet cylindrical umbra shadow on orbiting/incoming bodies (Sun itself never casts a shadow!)
       float sunVis = 1.0;
@@ -5162,7 +5483,7 @@
           return;
         } else if (uBodyMode == 2) {
           // Companion Earth (Apollo Earthrise in Moon's sky & Jewel-like Pale Blue Dot from Sun!)
-          float landH = fbm4(nLoc * 2.15 + vec3(1.3, -0.7, 2.1));
+          float landH = evalCoastHeight(nLoc, 0.505, 0.0);
           float det = fbm3(nLoc * 9.5 + vec3(-2.1, 1.4, 0.6));
           float lat = abs(nLoc.y);
           bool isOc = landH <= 0.505;
@@ -5358,15 +5679,19 @@
         float edgeGlow = pow(1.0 - max(0.0, dot(N, Vb)), 2.5) * (vFaceKind < 0.5 ? 0.65 : 0.22);
         col += blackbody(2500.0) * edgeGlow * clamp(uHeat * 0.55, 0.0, 0.85);
       } else if (uHeat > 0.05) {
-        // Dark charred volcanic rock outside, blazing fiery magma strictly inside cracked seams (core chunks glow fully!)
-        float coreMode = smoothstep(1.30, 1.60, uHeat);
-        float fissureMask = pow(cracks, 1.8) * clamp(uHeat * 1.15, 0.0, 1.0);
-        vec3 bb = blackbody(1000.0 + uHeat * 1400.0 + cracks * 1950.0);
-        vec3 rockLit = col * (0.38 + 0.62 * diff);
-        col = mix(rockLit, bb, clamp(fissureMask * 0.92 + coreMode * 0.88, 0.0, 0.98));
-        // Incandescent atmospheric bow-shock plasma rim during high-speed entry!
-        float bowRim = pow(1.0 - max(0.0, dot(N, Vb)), 2.2);
-        col += blackbody(2400.0 + uHeat * 2600.0) * bowRim * clamp(uHeat * 0.95, 0.0, 1.35);
+        // Directional leading-hemisphere stagnation heating when moving through air; cracked cooling rock/magma when embedded!
+        float hasVel = smoothstep(0.15, 0.50, length(uVelDir));
+        float wind = hasVel > 0.01 ? dot(N, normalize(uVelDir + vec3(1e-5))) : 0.0;
+        float stagCap = smoothstep(-0.12, 0.78, wind) * hasVel;
+        float leeRunoff = smoothstep(-0.68, 0.18, wind) * hasVel;
+        float coreMode = smoothstep(1.30, 1.75, uHeat) * mix(1.0, 0.35 + 0.65 * stagCap, hasVel);
+        float fissureMask = pow(cracks, 1.8) * clamp(uHeat * 1.15, 0.0, 1.0) * mix(1.0, 0.38 + 0.62 * leeRunoff, hasVel);
+        vec3 bb = blackbody(1050.0 + uHeat * 1450.0 + cracks * 1850.0 + stagCap * 2200.0);
+        vec3 rockLit = col * (0.34 + 0.66 * diff);
+        col = mix(rockLit, bb, clamp(fissureMask * 0.92 + coreMode * 0.88 + stagCap * min(1.0, uHeat * 0.82), 0.0, 0.98));
+        // Concentrated windward bow-shock plasma rim (not a uniform leeward halo!)
+        float bowRim = pow(1.0 - max(0.0, dot(N, Vb)), 2.0) * mix(0.55, 0.18 + 1.15 * smoothstep(-0.25, 0.65, wind), hasVel);
+        col += blackbody(2500.0 + uHeat * 2800.0) * bowRim * clamp(uHeat * 1.05, 0.0, 1.55);
       }
 
       // Unified 2-segment slant-path atmospheric perspective + cloud mist on bodies viewed in Survey mode!
@@ -5829,7 +6154,7 @@
       float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
       vec3 smoothN = dir;
       if ((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) {
-        baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
+        baseH = evalCoastHeight(dir, seaLevel, 1.0);
         isEarthOceanV = isEarth && (baseH <= seaLevel);
         nMacro = fbm3(dir * 9.5 + vec3(-1.4, 2.1, 0.7));
         float rRaw = nMacro * 2.0 - 1.0;
@@ -5863,7 +6188,7 @@
         }
 
         // Evaluate anchor elevation on GPU at the exact nadir cell spacing so (elev - cElevGPU) has ZERO step or drift!
-        float cBaseH = fbm4(uPatchCenter * 2.15 + vec3(1.3, -0.7, 2.1));
+        float cBaseH = evalCoastHeight(uPatchCenter, seaLevel, 1.0);
         float cRRaw = fbm3(uPatchCenter * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0;
         float cMRidge = 1.0 - sqrt(cRRaw * cRRaw + 0.018);
         float cMMask = smoothstep(seaLevel, seaLevel + 0.09, cBaseH);
@@ -6015,20 +6340,24 @@
       }
       craterD = min(0.72, craterD);
 
-      // Physical Tectonic Plate Magma Rifts & Crust Slab Heave in Survey Mode (matches EARTH_VS 1:1!)
+      // Real 3D Tectonic Step-Faults, Rigid Plate Tilt & Recessed Magma Rifts in Survey Mode (matches EARTH_VS 1:1!)
       float crackAmtS = 0.0;
       float plateSepS = 0.0;
       float localDmgS = clamp(max(uBreakage, uCrustDamage * 0.72), 0.0, 1.0);
       if (((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) && localDmgS > 0.03) {
-        vec2 pbS = tectonicPlate(dir);
+        PlateHit phS = tectonicPlateFull(dir);
         float stressMaskS = clamp(mix(stressProx, 1.0, smoothstep(0.28, 0.78, localDmgS)), 0.0, 1.0);
         float effBreakS = localDmgS * (0.28 + 0.72 * stressMaskS);
         if (effBreakS > 0.03) {
-          float faultWS = 0.020 + effBreakS * 0.052;
-          crackAmtS = smoothstep(faultWS, 0.0, pbS.x) * smoothstep(0.03, 0.30, effBreakS);
-          if (effBreakS > 0.26) {
-            float shS = (effBreakS - 0.26) / 0.74;
-            plateSepS = (shS * (0.004 + pbS.y * 0.014) - crackAmtS * shS * 0.024) * (isEarthOceanV ? 0.35 : 1.0);
+          float faultWS = 0.020 + effBreakS * 0.056;
+          crackAmtS = smoothstep(faultWS, 0.0, phS.edgeDist) * smoothstep(0.03, 0.28, effBreakS);
+          if (effBreakS > 0.04) {
+            float stepAmpS = smoothstep(0.04, 0.52, effBreakS);
+            float shS = smoothstep(0.22, 0.96, effBreakS);
+            vec3 tiltAxisS = normalize(cross(dir, phS.driftDir) + vec3(1e-5));
+            float plateTiltS = (phS.pid1 - 0.5) * 0.009 + dot(phS.localOff, tiltAxisS) * 0.005;
+            float edgeTaperS = smoothstep(0.0, faultWS * 0.85, phS.edgeDist);
+            plateSepS = (stepAmpS * plateTiltS * edgeTaperS + shS * (0.004 + phS.pid1 * 0.014) * edgeTaperS - crackAmtS * (0.0048 * stepAmpS + 0.022 * shS)) * (isEarthOceanV ? 0.35 : 1.0);
           }
         }
       }
@@ -6093,6 +6422,7 @@
     uniform vec3 uMoonColC;
     uniform vec4 uMoonFeat;
     uniform float uBreakage;
+    uniform float uCrustDamage;
     uniform float uDSCRad;
     uniform float uThermal;
     uniform float uShowShock;
@@ -6109,6 +6439,7 @@
     uniform vec3 uImpDelta[${MAX_IMPACTS}]; // exact 64-bit (im.dir - sCenter) for sub-mm small-crater accuracy!
     uniform int uImpCount;
     uniform vec4 uProjShadow;   // xyz = (pr.pos - camPos) 64-bit, w = effective shadow radius (0 = off)
+    uniform vec4 uBolideLight;  // xyz = (pr.pos - camPos) 64-bit, w = bolide flash intensity (negative = cyan/ice/relativistic)
     uniform vec4 uPlumeShadow0; // xyz = (impBase - camPos) 64-bit, w = stem base radius (0 = off)
     uniform vec4 uPlumeShadow1; // xyz = impDir unit up, w = plume height
     uniform vec4 uPlumeShadow2; // x = shadowOpacity, y = capRadius, z = transient flash bounce, w = colorMode (1=cyan water/ice)
@@ -6333,49 +6664,51 @@
                   float effCool = mix(exp(-age * 2.4), 0.04 + 0.96 * cooling, meltSizeW);
                   impactHeat = max(impactHeat, f * f * min(1.4, heatLvl) * effCool * (0.28 + 0.72 * meltSizeW));
                 }
-                // Crater-Local Sin-Free Jagged Branching Fissures (ZERO sin(5.5e7) Float32 collapse, fwidth AA, inward chasm cliff walls!)
-                if (!likelyOcean && rRatio > 0.48 && rRatio < 2.55 && tLen > 1e-8) {
-                  // Single-step parallax shift for 3D overhanging basalt chasm lips on medium/large craters!
+                // 2D Voronoi Polygonal Crater Shatter Shards + per-shard 3D tilt, opposing recessed slab bevel & parallax magma core!
+                if (!likelyOcean && rRatio > 0.48 && rRatio < 2.48 && tLen > 1e-8) {
                   vec3 lpQ = lp;
                   if (cRad > 0.00025) {
                     vec3 vTangC = V - dir * dot(V, dir);
                     lpQ -= (vTangC / max(0.35, dot(dir, V))) * 0.022;
                   }
-                  float fWarp  = (fastNoise3(lpQ * 5.5 + impDir * 7.3) - 0.5) * 1.45;
-                  float fWarp2 = (fastNoise3(lpQ * 14.3 - impDir * 4.1) - 0.5) * 0.85;
-                  float fWarp3 = (fastNoise3(lpQ * 35.0 + impDir * 11.7) - 0.5) * 0.42;
-                  float nRays = 7.0 + floor(fract(abs(impDir.x * 17.3 + impDir.z * 31.7)) * 5.0);
-                  float phaseR = (rayAng + fWarp * 0.22 + fWarp2 * 0.14 + fWarp3 * 0.07) * (nRays * 0.5) + impDir.y * 9.0;
-                  float sPh = sin(phaseR);
-                  float dCrack = abs(sPh) * rRatio / (nRays * 0.5);
-                  float wCrack = mix(0.024, 0.005, smoothstep(0.72, 2.45, rRatio)) * (0.72 + 0.50 * abs(fWarp3 * 2.0));
-                  float fwC = max(wCrack * 0.35, fwidth(dCrack) * 1.35);
-                  float radEnvC = smoothstep(0.62, 0.88, rRatio) * (1.0 - smoothstep(1.92, 2.48, rRatio));
-                  float radCrack = (1.0 - smoothstep(wCrack - fwC, wCrack + fwC, dCrack)) * radEnvC;
-                  float radCore  = (1.0 - smoothstep(0.0, wCrack * 0.40 + fwC, dCrack)) * radEnvC;
+                  vec2 qLocS = vec2(dot(lpQ, rX), dot(lpQ, rY));
+                  float shardFreqS = mix(2.8, 4.6, smoothstep(0.75, 2.2, rRatio));
+                  CraterShard csS = evalCraterVoronoi(qLocS * shardFreqS, impDir.x * 13.7 + impDir.z * 29.3);
+                  float kWarp = (fastNoise3(lpQ * 14.0 + impDir * 7.3) - 0.5) * 0.045;
+                  float dEdgeS = max(0.0, csS.edgeDist + kWarp);
+                  float wCrack = mix(0.105, 0.024, smoothstep(0.68, 2.35, rRatio));
+                  float fwC = max(wCrack * 0.28, fwidth(dEdgeS) * 1.25);
+                  float radEnvC = smoothstep(0.58, 0.86, rRatio) * (1.0 - smoothstep(1.88, 2.44, rRatio));
+                  float vorCrack = (1.0 - smoothstep(wCrack - fwC, wCrack + fwC, dEdgeS)) * radEnvC;
+                  float vorCore  = (1.0 - smoothstep(0.0, wCrack * 0.40 + fwC, dEdgeS)) * radEnvC;
                   float slump = 0.0, slumpCore = 0.0;
                   if (cRad > 0.00025) {
-                    float rS = rRatio + fWarp * 0.055;
+                    float rS = rRatio + (csS.id1 - 0.5) * 0.085;
                     float fwS = max(0.010, fwidth(rS) * 1.35);
                     float s1 = 1.0 - smoothstep(0.020 - fwS, 0.020 + fwS, abs(rS - 0.72));
-                    float s2 = 1.0 - smoothstep(0.024 - fwS, 0.024 + fwS, abs(rS - 0.95));
-                    float s3 = 1.0 - smoothstep(0.026 - fwS, 0.026 + fwS, abs(rS - 1.22));
+                    float s2 = 1.0 - smoothstep(0.024 - fwS, 0.024 + fwS, abs(rS - 0.96));
+                    float s3 = 1.0 - smoothstep(0.026 - fwS, 0.026 + fwS, abs(rS - 1.24));
                     float sAmt = smoothstep(0.00025, 0.0009, cRad);
                     slump = max(s1 * 0.85, max(s2, s3 * 0.78)) * sAmt;
-                    slumpCore = max(1.0 - smoothstep(0.0, 0.010 + fwS, abs(rS - 0.95)), 0.75 * (1.0 - smoothstep(0.0, 0.009 + fwS, abs(rS - 0.72)))) * sAmt;
+                    slumpCore = max(1.0 - smoothstep(0.0, 0.010 + fwS, abs(rS - 0.96)), 0.75 * (1.0 - smoothstep(0.0, 0.009 + fwS, abs(rS - 0.72)))) * sAmt;
                   }
                   float rupGrow = smoothstep(0.06, 0.52, uES);
-                  float rup = clamp(max(radCrack, slump * 0.88) * rupGrow, 0.0, 1.0);
+                  float rup = clamp(max(vorCrack, slump * 0.88) * rupGrow, 0.0, 1.0);
+                  float slabZoneS = smoothstep(0.62, 0.90, rRatio) * (1.0 - smoothstep(1.45, 2.05, rRatio)) * rupGrow;
+                  if (slabZoneS > 0.01) {
+                    vec3 shardTiltS = (rX * (csS.id1 - 0.5) + rY * (fract(csS.id1 * 17.3) - 0.5)) * (0.22 * slabZoneS * (1.0 - vorCrack));
+                    ruptureNormPush += shardTiltS;
+                  }
                   if (rup > 0.005) {
                     ruptureMask = max(ruptureMask, rup);
                     float rupLavaSize = smoothstep(0.00012, 0.0014, cRad);
-                    float coreNow = clamp(max(radCore, slumpCore) * rupGrow, 0.0, 1.0);
+                    float coreNow = clamp(max(vorCore, slumpCore) * rupGrow, 0.0, 1.0);
                     ruptureCore = max(ruptureCore, coreNow);
                     ruptureHeat = max(ruptureHeat, coreNow * min(1.25, heatLvl) * cooling * rupLavaSize);
-                    vec3 tangOrtho = normalize(cross(impDir, tUnit));
-                    // Opposing recessed cliff walls (zero bright ridge on centerline!)
-                    float wallProfile = smoothstep(0.0, wCrack * 0.45 + fwC, dCrack) * (1.0 - smoothstep(wCrack * 0.70, wCrack * 1.45 + fwC, dCrack)) * sign(sPh);
-                    ruptureNormPush += (-tangOrtho * (wallProfile * radEnvC * 0.55) - tUnit * (slump * 0.52)) * rupGrow;
+                    vec3 edge3DS = normalize(rX * csS.edgeDir.x + rY * csS.edgeDir.y);
+                    // Opposing recessed slab cliff walls (zero bright ridge on centerline!)
+                    float wallProfile = smoothstep(0.0, wCrack * 0.45 + fwC, dEdgeS) * (1.0 - smoothstep(wCrack * 0.72, wCrack * 1.48 + fwC, dEdgeS));
+                    ruptureNormPush += (edge3DS * (wallProfile * radEnvC * 0.55) - tUnit * (slump * 0.52)) * rupGrow;
                   }
                 }
                 // Earth Deep Ocean Displacement Cavity, Unified Bore Refill, Matched Shallow-Water Tsunamis & Cavitation Flash!
@@ -6483,15 +6816,61 @@
       float lodFrac = fract(lodF);
       float microBlend = 1.0 - smoothstep(0.0006, 0.10, camDist);
 
-      // Smoothly blend VS-hoisted macro continent & ridge across [0.045..0.075] -> ZERO hard biome seam at ~380 km!
+      // Pre-Lighting 3D Tectonic Plate Evaluation in Survey (0% cost when intact! Drives jigsaw drift, flooded rifts, sunlit cliff walls & step shadows!)
+      bool hasPlateDmgS = isSolid && (vCrack > 0.004 || uBreakage > 0.08);
+      PlateHit pHitS;
+      pHitS.edgeDist = 1.0; pHitS.pid1 = 0.5; pHitS.pid2 = 0.5;
+      pHitS.edgeDirT = vec3(1.0, 0.0, 0.0); pHitS.localOff = vec3(0.0); pHitS.driftDir = vec3(0.0);
+      vec3 geoDirS = sDir;
+      vec3 plateRimNormS = vec3(0.0);
+      float plateStepShS = 1.0;
+      float plateCliffMaskS = 0.0;
+      float plateAbyssMaskS = 0.0;
+      float plateChasmStrS = 0.0;
+      float plateWallUS = 0.0;
+      if (hasPlateDmgS) {
+        pHitS = tectonicPlateFull(sDir);
+        if (vCrack > 0.005) {
+          plateChasmStrS = clamp(vCrack * (0.72 + 0.28 * fastNoise3(sDir * 120.0)), 0.0, 1.0);
+          float lipZoneS = smoothstep(0.02, 0.28, plateChasmStrS) * (1.0 - smoothstep(0.36, 0.72, plateChasmStrS));
+          plateRimNormS = pHitS.edgeDirT * (lipZoneS * 0.52);
+          float stepHS = max(0.0, pHitS.pid2 - pHitS.pid1) * smoothstep(0.04, 0.55, max(uBreakage, uCrustDamage * 0.72));
+          float sunFromNbS = max(0.0, dot(L, pHitS.edgeDirT));
+          float shRangeS = max(0.005, stepHS * 0.14 * sunFromNbS);
+          plateStepShS = mix(1.0, 0.34, (1.0 - smoothstep(0.0, shRangeS, pHitS.edgeDist)) * smoothstep(0.02, 0.18, stepHS * sunFromNbS));
+          float openFS = smoothstep(0.22, 0.62, plateChasmStrS);
+          float wallVisS = max(0.0, -dot(V, pHitS.edgeDirT)) / max(0.24, dot(V, dir));
+          float cliffBandS = clamp(wallVisS * (0.28 + 0.32 * uBreakage), 0.0, 0.68);
+          plateAbyssMaskS = smoothstep(0.30, 0.66, plateChasmStrS);
+          plateCliffMaskS = openFS * (1.0 - smoothstep(0.32 + cliffBandS * 0.45, 0.66 + cliffBandS * 0.45, plateChasmStrS));
+          plateWallUS = clamp((plateChasmStrS - 0.22) / max(0.12, 0.44 + cliffBandS * 0.45), 0.0, 1.0);
+        }
+      }
+
+      // Smoothly blend VS-hoisted macro continent & ridge across [0.045..0.075], + per-pixel coastal fractal bays/coves ONLY inside coastal band!
       float macroBlend = smoothstep(0.045, 0.075, camDist);
       float baseH = 0.5;
       float nMacro = 0.5;
       if (uBodyId >= 1 && uBodyId <= 5) {
-        baseH  = macroBlend < 0.001 ? vBaseH  : (macroBlend > 0.999 ? fbm4(sDir * 2.15 + vec3(1.3, -0.7, 2.1)) : mix(vBaseH,  fbm4(sDir * 2.15 + vec3(1.3, -0.7, 2.1)), macroBlend));
-        nMacro = macroBlend < 0.001 ? vMacroN : (macroBlend > 0.999 ? fbm3(sDir * 9.5  + vec3(-1.4, 2.1, 0.7)) : mix(vMacroN, fbm3(sDir * 9.5  + vec3(-1.4, 2.1, 0.7)), macroBlend));
+        if (uBodyId == 3 && abs(vBaseH - seaLevel) < 0.115) {
+          baseH = evalCoastHeight(geoDirS, seaLevel, 1.0);
+          // Close-range micro-shore coves (stays strictly inside FOREST_VS's +0.006 treeline buffer -> ZERO trees in water!)
+          float microShore = (fastNoise3(geoDirS * 240.0 + vec3(2.7, -1.5, 4.1)) - 0.5) * 0.0052
+                           + (fastNoise3(geoDirS * 950.0 - vec3(1.8, 3.3, -2.6)) - 0.5) * 0.0020 * microBlend;
+          baseH += microShore * (1.0 - smoothstep(0.014, 0.055, abs(baseH - seaLevel)));
+        } else {
+          baseH = macroBlend < 0.001 ? vBaseH : (macroBlend > 0.999 ? evalCoastHeight(geoDirS, seaLevel, 1.0) : mix(vBaseH, evalCoastHeight(geoDirS, seaLevel, 1.0), macroBlend));
+        }
+        nMacro = macroBlend < 0.001 ? vMacroN : (macroBlend > 0.999 ? fbm3(geoDirS * 9.5 + vec3(-1.4, 2.1, 0.7)) : mix(vMacroN, fbm3(geoDirS * 9.5 + vec3(-1.4, 2.1, 0.7)), macroBlend));
       } else {
         nMacro = fbm3(sDir * 9.5 + vec3(-1.4, 2.1, 0.7));
+      }
+      float floodedRiftS = 0.0;
+      if (uBodyId == 3 && uOceanHealth > 0.25 && hasPlateDmgS && vCrack > 0.015 && uBreakage < 0.52) {
+        float riftStageS = smoothstep(0.05, 0.24, uBreakage) * (1.0 - smoothstep(0.32, 0.52, uBreakage));
+        float riftDepS = smoothstep(0.015, 0.35, vCrack) * riftStageS;
+        if (baseH > seaLevel && baseH - riftDepS * 0.14 <= seaLevel) floodedRiftS = riftDepS;
+        baseH -= riftDepS * 0.14;
       }
       float rRaw = nMacro * 2.0 - 1.0;
       float mRidge = 1.0 - sqrt(rRaw * rRaw + 0.018);
@@ -6537,11 +6916,15 @@
         surfN = normalize(dir + wNormT + clamp(oceanWaveNorm, vec3(-0.45), vec3(0.45)) - shockNormPush);
 
         float depth = seaLevel - baseH;
-        vec3 deepCol = vec3(0.022, 0.13, 0.34);
-        vec3 midCol  = vec3(0.042, 0.27, 0.55);
-        vec3 shoal   = vec3(0.078, 0.53, 0.68);
-        col = mix(deepCol, midCol, 1.0 - smoothstep(0.018, 0.105, depth));
-        col = mix(col, shoal, 1.0 - smoothstep(0.0, 0.022, depth));
+        // Steep Continental Shelf Drop-Off, Mottled Turquoise Shoals & Multi-Wave Breaking Surf!
+        float shelfDrop = 1.0 - smoothstep(0.026, 0.105, depth);
+        float shoalM = 1.0 - smoothstep(0.001, 0.030, depth);
+        float shoalVar = shoalM > 0.01 ? (0.65 + 0.55 * fastNoise3(geoDirS * 38.0 + vec3(2.1, -1.4, 3.3))) : 1.0;
+        vec3 deepCol = vec3(0.018, 0.115, 0.31);
+        vec3 midCol  = vec3(0.038, 0.26, 0.54);
+        vec3 shoal   = mix(vec3(0.062, 0.49, 0.65), vec3(0.11, 0.66, 0.72), clamp(shoalVar - 0.35, 0.0, 1.0));
+        col = mix(deepCol, midCol, shelfDrop);
+        col = mix(col, shoal, clamp(pow(shoalM, 1.65) * shoalVar + floodedRiftS * 0.45, 0.0, 0.95));
         // Physical Fresnel sky reflection stored for post-lighting composition (never crushed dark by Lambertian diff!)
         float fresO = pow(1.0 - max(0.0, dot(surfN, V)), 4.0);
         float ndlO = dot(dir, L);
@@ -6557,8 +6940,10 @@
           col = mix(col, seabedCol, oceanCavity);
         }
 
-        float surfWave = 0.55 + 0.45 * sin(depth * 1900.0 - uTime * 1.4 + wComb.b * 5.0);
-        float lacyFoam = (1.0 - smoothstep(0.0, 0.0052, depth)) * surfWave * (0.45 + 0.80 * wComb.a) * (1.0 - oceanCavity);
+        float surfWave = 0.52 + 0.48 * sin(depth * 1850.0 - uTime * 1.45 + wComb.b * 5.2);
+        float shoreBreak = (1.0 - smoothstep(0.0, 0.0068, depth)) * surfWave * (0.45 + 0.80 * wComb.a);
+        float swashEdge  = (1.0 - smoothstep(0.0, 0.0014, depth)) * (0.62 + 0.38 * wComb.a);
+        float lacyFoam = max(shoreBreak, swashEdge) * (1.0 - oceanCavity);
         // Steaming turquoise thermal caldera + churning whitewater inward bore wall!
         if (oceanCaldera > 0.01 || oceanFoam > 0.01) {
           vec3 calderaCol = mix(vec3(0.05, 0.48, 0.60), vec3(0.24, 0.78, 0.84), 0.45 + 0.55 * wComb.b);
@@ -6787,12 +7172,17 @@
         }
 
         float elevN = clamp(pixElev / 0.20 + clamp((hC - 0.34) * 0.45, 0.0, 0.35), 0.0, 1.0);
+        float coastDS = baseH - seaLevel;
+        float cliffCoastS = smoothstep(0.46, 0.74, mRidge);
+        float seaCliffBand = cliffCoastS * (1.0 - smoothstep(0.005, 0.022, coastDS));
+        float fwCoastS = max(0.00025, fwidth(coastDS) * 1.4);
+        float wetShoreS = (1.0 - smoothstep(0.0040 - fwCoastS, 0.0062 + fwCoastS, coastDS)) * clamp(uOceanHealth * 1.8, 0.0, 1.0) * (1.0 - clamp(blastWipe, 0.0, 1.0));
         float biomePatch = fastNoise3(sDir * 180.0 + vec3(4.1, -2.2, 1.7));
         float arid = (1.0 - smoothstep(0.08, 0.46, lat)) * smoothstep(0.38, 0.66, nMacro);
         float rockyWaste = smoothstep(0.46, 0.72, nMacro) * smoothstep(0.10, 0.42, elevN);
         float dirtMask = clamp(arid * 0.82 + rockyWaste * 0.58 + smoothstep(0.32, 0.62, elevN) * 0.36 + smoothstep(0.06, 0.18, biomeSlope) * 0.48, 0.0, 1.0);
-        float stoneMask = clamp(smoothstep(0.055, 0.18, biomeSlope) + smoothstep(0.44, 0.70, elevN) + rockyWaste * 0.30, 0.0, 1.0);
-        float sandMask = 1.0 - smoothstep(0.008, 0.048, elevN);
+        float stoneMask = clamp(smoothstep(0.055, 0.18, biomeSlope) + smoothstep(0.44, 0.70, elevN) + rockyWaste * 0.30 + seaCliffBand * 0.92, 0.0, 1.0);
+        float sandMask = (1.0 - smoothstep(0.008, 0.048, elevN)) * (1.0 - cliffCoastS * 0.85);
 
         // Biome-gated PBR fetches (only sample textures that actually contribute to this pixel!)
         bool needRock  = (stoneMask > 0.03 || rockyWaste > 0.03 || effBowlE > 0.01 || ejectaMask > 0.01 || riverBank > 0.01 || pixElev > 0.03);
@@ -6966,9 +7356,20 @@
         }
 
         col = mix(col, vec3(0.13, 0.11, 0.10), smoothstep(0.20, 0.75, uBreakage) * 0.85);
-        specStr = max(max(iceMask * 0.22 * (1.0 - ejectaMask * 0.8) + cityMask * 0.12, riverWater * 0.92) * (1.0 - effBowlE * 0.85), max(trinititeSpec, moatSpec));
-        specPow = (riverWater > 0.2 || moatSpec > 0.2 || trinititeSpec > 0.15) ? 92.0 : 36.0;
+        // Glossy wet tide-line sand & dark wet rocky coastal basalt right along the surf line!
+        if (wetShoreS > 0.01) {
+          col = mix(col, col * mix(0.48, 0.62, cliffCoastS), wetShoreS * 0.88);
+          float swashLap = (1.0 - smoothstep(0.0, 0.0012, coastDS)) * (0.5 + 0.5 * sin(uTime * 1.45 + dirtPBR.a * 6.0));
+          col = mix(col, vec3(0.86, 0.92, 0.96), swashLap * wetShoreS * 0.42);
+        }
+        float wetSpecS = wetShoreS * mix(0.54, 0.24, cliffCoastS);
+        specStr = max(max(iceMask * 0.22 * (1.0 - ejectaMask * 0.8) + cityMask * 0.12, max(riverWater * 0.92, wetSpecS)) * (1.0 - effBowlE * 0.85), max(trinititeSpec, moatSpec));
+        specPow = (riverWater > 0.2 || moatSpec > 0.2 || trinititeSpec > 0.15 || wetSpecS > 0.18) ? 92.0 : 36.0;
         tempK = mix(290.0 - iceMask * 38.0 + uBreakage * 800.0, 480.0 + clamp(max(vCraterD / 0.34, bowlDepthNorm * 0.52), 0.0, 1.0) * 2400.0, effBowlE);
+      }
+
+      if (hasPlateDmgS && vCrack > 0.005) {
+        surfN = normalize(surfN + plateRimNormS);
       }
 
       // World-locked macro albedo breakup on mid/high distances (eliminates wallpaper tiling from 15-300 km!)
@@ -6985,7 +7386,7 @@
       }
 
       float ndlRaw = dot(dir, L);
-      float diff = isAirless ? evalRegolithDiff(surfN, dir, L, V) : max(0.0, dot(surfN, L));
+      float diff = (isAirless ? evalRegolithDiff(surfN, dir, L, V) : max(0.0, dot(surfN, L))) * plateStepShS;
       float day = smoothstep(-0.16, 0.22, ndlRaw);
       float terminator = exp(-pow((ndlRaw - 0.02) / 0.14, 2.0));
       float orbShW = smoothstep(0.04, 0.14, uShipAlt);
@@ -7077,6 +7478,18 @@
         float ndf = max(0.08, dot(surfN, fDir));
         emissiveAdd += col * fCol * atten * ndf * 1.45 + fCol * pow(max(0.0, dot(surfN, normalize(fDir + V))), 18.0) * specStr * atten * 1.2;
       }
+      // Blazing atmospheric entry bolide illuminating ground, mountains & ocean specular below!
+      if (!isSun && abs(uBolideLight.w) > 0.01) {
+        vec3 toBol = uBolideLight.xyz - vRelPos;
+        float dBol = length(toBol);
+        float bInt = abs(uBolideLight.w);
+        float rBol = max(0.004, 0.012 + bInt * 0.024);
+        float bAtt = exp(-dBol / rBol) * bInt;
+        vec3 bCol = uBolideLight.w < 0.0 ? vec3(0.55, 0.94, 1.40) : vec3(1.55, 0.92, 0.44);
+        vec3 bDir = toBol / max(1e-7, dBol);
+        float ndb = max(0.10, dot(surfN, bDir));
+        emissiveAdd += col * bCol * bAtt * ndb * 1.55 + bCol * pow(max(0.0, dot(surfN, normalize(bDir + V))), 26.0) * specStr * bAtt * 1.45;
+      }
       vec3 lit;
 
       if (uThermal > 0.5) {
@@ -7144,17 +7557,30 @@
           vec3 rupGlow = blackbody(1280.0 + min(1.0, ruptureHeat) * 1250.0);
           lit += rupGlow * clamp(ruptureHeat * 0.88, 0.0, 1.15);
         }
-        // 3D Parallax-Depth Tectonic Chasms in Survey Mode (overhanging basalt lips looking down into churning magma!)
-        if (isSolid && vCrack > 0.05) {
-          float cStrS = vCrack * (0.68 + 0.32 * noise3(sDir * 120.0));
+        // Real 3D Structural Tectonic Chasms in Survey Mode: sunlit/shadowed stratified vertical cliff walls + overhanging parallax magma abyss!
+        if (hasPlateDmgS && vCrack > 0.005) {
+          float cStrS = plateChasmStrS;
           vec3 vTangS = V - dir * dot(V, dir);
-          vec3 deepMagmaS = sDir * 42.0 - vTangS * (0.55 + cStrS * 0.75) + vec3(uTime * 0.06, -uTime * 0.04, 0.0);
-          float convS = fbm3(deepMagmaS);
-          float veinS = pow(1.0 - abs(convS * 2.0 - 1.0), 2.0);
-          float lipS = smoothstep(0.05, 0.34, cStrS) * (1.0 - smoothstep(0.44, 0.76, cStrS) * 0.55);
-          lit = mix(lit, vec3(0.045, 0.038, 0.035) * (0.4 + 0.6 * diff), lipS * 0.88);
-          vec3 lavaCoreS = blackbody(1450.0 + cStrS * 2200.0 + veinS * 1400.0 + uBreakage * 850.0) * (0.64 + 0.56 * convS);
-          lit = mix(lit, lavaCoreS, smoothstep(0.28, 0.76, cStrS) * 0.96);
+          if (plateCliffMaskS > 0.01) {
+            vec3 cliffNS = normalize(-pHitS.edgeDirT * 0.90 + dir * 0.44);
+            float cliffDiffS = max(0.0, dot(cliffNS, L)) * (0.28 + 0.72 * smoothstep(-0.15, 0.35, dot(-pHitS.edgeDirT, L)));
+            float strataS = 0.5 + 0.5 * sin(plateWallUS * 24.0 + fastNoise3(sDir * 140.0) * 4.5);
+            vec3 wallAlbS = mix(vec3(0.26, 0.23, 0.20), vec3(0.14, 0.09, 0.07), plateWallUS) * (0.72 + 0.42 * strataS);
+            vec3 wallLitS = wallAlbS * (vec3(0.04, 0.04, 0.06) + sunTint * cliffDiffS * 1.25)
+                          + blackbody(1350.0 + plateWallUS * 1150.0) * pow(plateWallUS, 2.2) * (0.35 + 0.65 * uBreakage);
+            lit = mix(lit, wallLitS, clamp(plateCliffMaskS * 0.94, 0.0, 0.94));
+          } else {
+            float lipS = smoothstep(0.04, 0.30, cStrS) * (1.0 - smoothstep(0.36, 0.68, cStrS) * 0.55);
+            lit = mix(lit, vec3(0.055, 0.046, 0.042) * (0.38 + 0.62 * diff), lipS * 0.84);
+          }
+          if (plateAbyssMaskS > 0.01) {
+            vec3 deepMagmaS = sDir * 42.0 - vTangS * (0.62 + cStrS * 0.85) + vec3(uTime * 0.06, -uTime * 0.04, 0.0);
+            float convS = fbm3(deepMagmaS);
+            float veinS = pow(1.0 - abs(convS * 2.0 - 1.0), 2.0);
+            vec3 lavaCoreS = blackbody(1450.0 + cStrS * 2200.0 + veinS * 1400.0 + uBreakage * 850.0) * (0.64 + 0.56 * convS);
+            float abyssWS = plateAbyssMaskS * (1.0 - plateCliffMaskS * 0.88);
+            lit = mix(lit, lavaCoreS, clamp(abyssWS * 0.96, 0.0, 0.96));
+          }
         }
         // High-altitude orbital Rayleigh limb scatter parity with EARTH_FS during space-to-ground descent!
         float limbRayW = smoothstep(0.06, 0.28, uShipAlt) * uAtmoHealth;
@@ -7386,7 +7812,7 @@
 
       // Early ocean cull ABOVE the 16-impact loop (zero trees/rocks spawn on ocean -> skips 16 impact checks over ~70% of Earth!)
       float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
-      float baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
+      float baseH = evalCoastHeight(dir, seaLevel, 1.0);
       if (isEarth && baseH <= seaLevel + 0.006) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
@@ -7638,7 +8064,7 @@
       }
 
       // Evaluate anchor elevation ONLY for surviving visible instances (after all biome, density & crater culls -> ~50% less ALU!)
-      float cBaseH = fbm4(uPatchCenter * 2.15 + vec3(1.3, -0.7, 2.1));
+      float cBaseH = evalCoastHeight(uPatchCenter, seaLevel, 1.0);
       float cRRaw = fbm3(uPatchCenter * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0;
       float cMRidge = 1.0 - sqrt(cRRaw * cRRaw + 0.018);
       float cMMask = smoothstep(seaLevel, seaLevel + 0.09, cBaseH);
@@ -9537,7 +9963,7 @@
       this.canvasRect = { left: 0, top: 0, width: window.innerWidth || 1, height: window.innerHeight || 1 };
 
       // Impactor configuration & hover target preview
-      this.cfg = { diam: 12000, speed: 20, angle: 55, mat: 'rock', shape: 'sphere', orient: 'headon' };
+      this.cfg = { diam: 12000, speed: 20, angle: 55, mat: 'rock', shape: 'sphere', orient: 'headon', shapePitch: 0, shapeTumble: false };
       this.hoverTarget = null; // { x, y, z } on Earth surface for live reticle + trajectory arc
 
       // Hybrid Aerospace Survey Craft State (Landed -> Takeoff -> VTOL/Hover -> Atmo Jet -> Orbital Space!)
@@ -9670,6 +10096,7 @@
       this.impAxisBuf   = new Float32Array(MAX_IMPACTS * 4);
       this._impDeltaBuf = new Float32Array(MAX_IMPACTS * 3);
       this.projectiles = [];
+      this.embeddedRemnants = []; // Persistent surviving impactors: embedded monoliths, cooling meteorites, slow ice cores & giant Theia accretion mounds!
       this.crowns = []; // Active 3D sculpted water/mud/lava impact splash crowns!
       this.planetChunks = [];
       this.rotMat3 = new Float32Array(9);
@@ -9805,14 +10232,14 @@
       }
 
       const u = (p, names) => { const o = {}; for (const n of names) o[n] = gl.getUniformLocation(p, n); return o; };
-      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uExposure']);
+      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uBolideLight', 'uExposure']);
       this.uCloud  = u(this.progCloud, ['uVP', 'uLogC', 'uLogF', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uCloudAlpha', 'uCloudTint', 'uBodyId', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
       this.uAtmo   = u(this.progAtmo,  ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun', 'uExposure']);
       this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uRingCenter', 'uRingScale', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
       this.uRockField = u(this.progRockField, ['uVP', 'uLogC', 'uLogF', 'uFieldMode', 'uInnerR', 'uOuterR', 'uTilt', 'uTime', 'uIsUranus', 'uCamPos', 'uSnapOrigin', 'uSnapFrac', 'uCellStep', 'uSunDir', 'uThermal', 'uExposure']);
-      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uTime', 'uExposure', 'uStarVis']);
+      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uVelDir', 'uTime', 'uExposure', 'uStarVis']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uIsSurvey', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uExposure', 'uBodyId', 'uThermal']);
-      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
+      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
       this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uShowShock', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpDelta', 'uImpCount']);
@@ -10599,7 +11026,7 @@
       const seaLevel = isEarth ? (0.505 - (1.0 - this.oceanLiquid / 100) * 0.24) : 0.505;
       let baseH = 0.5, elev = 0, loc = { localH: 0, riverMask: 1, rv: 1 };
       if (isSolid) {
-        baseH = continentHeightCPU(nx, ny, nz);
+        baseH = continentHeightCPU(nx, ny, nz, seaLevel);
         const mMask = Math.max(0, Math.min(1, (baseH - seaLevel) / 0.09));
         const mSmooth = mMask * mMask * (3 - 2 * mMask);
         const mRidgeSq = ridgedMountainCPU(nx, ny, nz);
@@ -10922,6 +11349,11 @@
           rotM: ch.rotM ? new Float32Array(ch.rotM) : null,
           hingeAxis: ch.hingeAxis ? [...ch.hingeAxis] : null
         })),
+        embeddedRemnants: this.embeddedRemnants.map(rm => ({
+          ...rm,
+          color: [...rm.color],
+          rotM: rm.rotM ? new Float32Array(rm.rotM) : null
+        })),
         crustIntact: this.crustIntact,
         oceanLiquid: this.oceanLiquid,
         atmoHealth: this.atmoHealth,
@@ -10954,6 +11386,7 @@
 
       const saved = this.bodyStates[key];
       this.projectiles.length = 0;
+      this.embeddedRemnants.length = 0;
       this.crowns.length = 0;
       this.planetChunks.length = 0;
       this.pCount = 0;
@@ -10980,6 +11413,11 @@
           color: [...ch.color],
           rotM: ch.rotM ? new Float32Array(ch.rotM) : null,
           hingeAxis: ch.hingeAxis ? [...ch.hingeAxis] : null
+        })) : [];
+        this.embeddedRemnants = saved.embeddedRemnants ? saved.embeddedRemnants.map(rm => ({
+          ...rm,
+          color: [...rm.color],
+          rotM: rm.rotM ? new Float32Array(rm.rotM) : null
         })) : [];
         this.crustIntact = saved.crustIntact;
         this.oceanLiquid = saved.oceanLiquid;
@@ -11149,7 +11587,7 @@
           const dist = ch.orbitDistR || (4.0 + i * 2.2);
           const visR = (cur.key === 'earth' && ch.key === 'moon')
             ? 0.2727
-            : Math.max(0.085, Math.min(0.42, (ch.radiusKm / cur.radiusKm) * (ch.radiusKm < 600 ? 1.8 : 1.0)));
+            : Math.max(0.018, Math.min(0.42, (ch.radiusKm / cur.radiusKm) * (ch.radiusKm < 600 ? 1.6 : 1.0)));
           const incl = cur.hasRings ? baseTilt : (ch.orbitIncl || 0.08);
           addOrbital(ch, dist, ang, incl, visR);
           if (cur.key === 'earth' && ch.key === 'moon') list[n - 1].pos[1] = 1.65;
@@ -11570,6 +12008,7 @@
       this.spawnSelectedSiteId = null;
       this.spawnHoverSiteId = null;
       this.projectiles.length = 0;
+      this.embeddedRemnants.length = 0;
       this.crowns.length = 0;
       this.planetChunks.length = 0;
       this.pCount = 0;
@@ -11661,16 +12100,20 @@
       this.particlesDirty = true;
     }
 
-    // Monumental Planetary-Scale Visual Speed Curve (default 1x now feels heavy, realistic & planetary — like old 0.15x!)
-    computeVisualSpeed(speedKms) {
+    // Size-Coupled Monumental Planetary-Scale Visual Speed Curve (giant moons carry colossal inertia!)
+    computeVisualSpeed(speedKms, diamM = 12000) {
       const s = Math.max(2, speedKms || 20);
-      if (s <= 100) return 0.36 * Math.pow(s / 20, 0.54);
-      return Math.min(16.0, 0.86 * Math.pow(s / 100, 0.42));
+      const logD = Math.log10(Math.max(1, diamM || 12000));
+      const sizeSlow = 1.0 / (1.0 + 0.52 * smoothstepCPU(2.8, 6.5, logD));
+      if (s <= 100) return 0.34 * Math.pow(s / 20, 0.52) * sizeSlow;
+      return Math.min(14.0, 0.78 * Math.pow(s / 100, 0.42) * sizeSlow);
     }
 
-    // ---- Exact Ballistic Horizon Parabola (Shared 1:1 by Preview Line & Launch!) ----
+    // ---- Exact Ballistic Horizon Parabola (Gravity- & Velocity-Scaled; Shared 1:1 by Preview Line & Launch!) ----
     computeHorizonTrajectory(tx, ty, tz, angleDeg, visSpd) {
-      const G_HORIZ = 0.45;
+      const gRatioH = this.getBodyGravity() / G_SURFACE;
+      const vScaleH = Math.min(2.6, Math.pow(15.0 / Math.max(3, this.cfg.speed || 20), 2));
+      const G_HORIZ = Math.min(0.85, 0.045 * gRatioH * vScaleH);
       const hx = Math.max(-1.90, Math.min(1.90, Number.isFinite(tx) ? tx : 0));
       const hz = Math.max(-0.56, Math.min(0.56, Number.isFinite(tz) ? tz : 0.12));
       const hy = 0.24 - 0.055 * hx * hx;
@@ -11686,7 +12129,7 @@
         const t = (k / 16) * T;
         pts.push([sx + vx * t, sy + vy * t - 0.5 * G_HORIZ * t * t, hz]);
       }
-      return { hx, hy, hz, sx, sy, sz: hz, vx, vy, vz: 0, T, pts };
+      return { hx, hy, hz, sx, sy, sz: hz, vx, vy, vz: 0, T, G_HORIZ, pts };
     }
 
     // ---- Exact Open-Octant Interior Cutaway / Slice Trajectory (Never Clips Solid Crust!) ----
@@ -11759,20 +12202,21 @@
         vy -= -my * gm * dt;
         vz -= -mz * gm * dt;
         pts.push([x, y, z]);
-        if (Math.hypot(x, y, z) > 2.55) break;
+        if (Math.hypot(x, y, z) > 2.15) break;
       }
       return { sx: x, sy: y, sz: z, vx, vy, vz, ux, uy, uz, rSurf, gProj, pts };
     }
 
     // ---- Exact Predicted Impact Silhouette & Entry Trajectory (Matches launchImpactor & triggerImpact 1:1!) ----
     getPredictedImpactSilhouette(tx, ty, tz, isSurveyMode = false, rightRef = null, isCutTarget = false, cutN = null) {
-      const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon' } = this.cfg;
+      const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon', shapePitch = 0, shapeTumble = false } = this.cfg;
+      const orientArg = { pitchDeg: shapePitch, tumble: !!shapeTumble };
       // Enforce single damaged world at a time: clear any prior damaged world's saved state
       if (this.damagedBodyKey && this.damagedBodyKey !== this.bodyKey) {
         delete this.bodyStates[this.damagedBodyKey];
       }
       this.damagedBodyKey = this.bodyKey;
-      const phys = computeImpactPhysics(diam, speed, angle, mat, shape, orient, this.body);
+      const phys = computeImpactPhysics(diam, speed, angle, mat, shape, orientArg, this.body);
       const stretch = phys.craterStretch || 1.0;
       const { craterRad: globeCraterRad } = computeCraterVisuals(phys, angle, phys.isAirburst, false, this.body);
       const rBodyKm = (this.body && this.body.radiusKm) || R_EARTH_KM;
@@ -11782,19 +12226,20 @@
         : Math.max(0.0045, globeCraterRad);
 
       if (this.mode === 'horizon') {
-        const visSpd = this.computeVisualSpeed(speed);
+        const visSpd = this.computeVisualSpeed(speed, diam);
         const hTraj = this.computeHorizonTrajectory(tx, ty, tz, angle, visSpd);
         return {
           craterRad: craterRad * 1.45, stretch: 1.0, axX: 1, axY: 0, axZ: 0,
           hx: hTraj.hx, hy: hTraj.hy, hz: hTraj.hz,
           sx: hTraj.sx, sy: hTraj.sy, sz: hTraj.sz,
           vx: hTraj.vx, vy: hTraj.vy, vz: hTraj.vz,
+          G_HORIZ: hTraj.G_HORIZ,
           pts: hTraj.pts
         };
       }
 
       if (isCutTarget && !isSurveyMode && (this.mode === 'cutaway' || this.mode === 'hemi')) {
-        const visSpd = this.computeVisualSpeed(speed);
+        const visSpd = this.computeVisualSpeed(speed, diam);
         const cTraj = this.computeCutawayTrajectory(tx, ty, tz, cutN, angle, visSpd);
         return {
           craterRad, stretch, axX: 1, axY: 0, axZ: 0,
@@ -11816,33 +12261,40 @@
         let ux = rr[0] - nx * rDot, uy = rr[1] - ny * rDot, uz = rr[2] - nz * rDot;
         const ul = Math.hypot(ux, uy, uz) || 1;
         ux /= ul; uy /= ul; uz /= ul;
-        const radA = (Math.max(12, Math.min(89, angle)) * Math.PI) / 180;
+        const radA = (Math.max(5, Math.min(89, angle)) * Math.PI) / 180;
         const sA = Math.sin(radA), cA = Math.cos(radA);
 
-        // Proximity- & scale-aware Survey entry corridor: crisp 0.32s-3.6s transit, NEVER spawns below ship at 15 deg or on tiny moons!
+        // Scale-safe Survey entry corridor (ALWAYS clears Moon/giant projectile radius so it descends cleanly from space!)
         const altKm = Math.max(0, this.shipTrueAltKm || 0);
         const bodyAtmoScale = Math.max(0.45, Math.min(2.2, rBodyKm / R_EARTH_KM));
+        const projRadKm = Math.min(rBodyKm * 1.25, (diam * 0.5) / 1000.0);
+        const minClearKm = projRadKm * 2.85 + 32.0;
         let entryAltKm;
         if (altKm < 60.0) {
-          const visFloorKm = Math.max(16.0, altKm * 1.65 + 10.0, (phys.airburstKm || 0) * 1.45 + 8.0);
-          const diamSpanKm = Math.min(220.0, Math.max(16.0, (diam / 1000.0) * 12.0 + 24.0)) * Math.min(1.15, bodyAtmoScale);
-          entryAltKm = Math.max(visFloorKm, diamSpanKm);
+          const visFloorKm = Math.max(18.0, altKm * 1.65 + 12.0, (phys.airburstKm || 0) * 1.45 + 10.0, minClearKm);
+          const diamSpanKm = Math.max(18.0, (diam / 1000.0) * 8.5 + 24.0) * Math.min(1.15, bodyAtmoScale);
+          entryAltKm = Math.max(visFloorKm, Math.min(Math.max(260.0, minClearKm * 1.4), diamSpanKm));
         } else {
           const kmT = Math.max(0, Math.min(1, Math.log10(Math.max(500, diam) / 500) / Math.log10(3500000 / 500)));
           const loAlt = 110.0 * Math.min(1.0, bodyAtmoScale);
-          const hiAlt = Math.max(loAlt + 200, rBodyKm * 0.45);
-          entryAltKm = Math.max(altKm * 1.45, (phys.airburstKm || 0) * 1.55, loAlt + Math.pow(kmT, 0.85) * (hiAlt - loAlt));
+          const hiAlt = Math.max(loAlt + 200, rBodyKm * 0.55);
+          entryAltKm = Math.max(altKm * 1.45, (phys.airburstKm || 0) * 1.55, minClearKm, loAlt + Math.pow(kmT, 0.85) * (hiAlt - loAlt));
         }
-        const maxEntry = Math.max(0.55, (altKm * 2.4) / rBodyKm);
-        const entryDist = Math.max(0.0016, Math.min(maxEntry, (entryAltKm / Math.max(0.24, sA)) / rBodyKm));
+        const minEntryUnits = Math.min(2.4, (projRadKm * 2.6) / rBodyKm + 0.008);
+        const maxEntry = Math.max(0.65, (altKm * 2.6) / rBodyKm, minEntryUnits * 1.35);
+        const entryDist = Math.max(minEntryUnits, Math.min(maxEntry, (entryAltKm / Math.max(0.18, sA)) / rBodyKm));
 
-        // Crisp, terrifying, monotonic real-time transit (0.32s relativistic .. 0.65s-3.6s hypervelocity!)
+        // Readable, monumental real-time transit (0.55-0.90s relativistic | 1.8-3.8s hypervelocity | 3.6-5.0s giant moon!)
         const impScaleNow = 0.18 + 0.18 * Math.min(1, Math.max(0, (altKm - 35) / 2200));
-        const rawRealT = (entryDist * rBodyKm) / Math.max(1.0, speed);
-        const minVisT = phys.beta > 0.05 ? 0.32 : 0.65;
-        const maxVisT = 3.6;
-        const desiredRealT = Math.max(minVisT, Math.min(maxVisT, rawRealT <= 2.2 ? rawRealT : 2.2 + Math.log1p((rawRealT - 2.2) * 0.45) * 0.72));
-        const desiredSimT = Math.max(0.025, desiredRealT * impScaleNow);
+        let desiredRealT;
+        if (phys.beta > 0.05) {
+          desiredRealT = Math.max(0.55, Math.min(0.90, 0.88 - phys.beta * 0.32));
+        } else if (diam >= 200000) {
+          desiredRealT = Math.max(3.4, Math.min(5.0, 3.4 + 1.4 * Math.min(1, diam / 3474000)));
+        } else {
+          desiredRealT = Math.max(1.65, Math.min(4.2, 1.55 + 1.95 * Math.pow(10 / Math.max(5, speed), 0.50) + 0.22 * Math.log10(Math.max(10, diam) / 10)));
+        }
+        const desiredSimT = Math.max(0.04, desiredRealT * impScaleNow);
         const locSpd = entryDist / desiredSimT;
 
         const airburstR = phys.isAirburst ? (rT + (phys.airburstKm / rBodyKm)) : 0;
@@ -11859,7 +12311,7 @@
         }
         return { craterRad, stretch, axX: ux, axY: uy, axZ: uz, sx, sy, sz, vx, vy, vz, rT, rAim, isAirburst: !!phys.isAirburst, airburstKm: phys.airburstKm || 0, entryDist, pts };
       } else {
-        const visSpd = this.computeVisualSpeed(speed);
+        const visSpd = this.computeVisualSpeed(speed, diam);
         const traj = this.computeApproachTrajectory(nx, ny, nz, angle, visSpd, speed, 28);
         return { craterRad, stretch, axX: traj.ux, axY: traj.uy, axZ: traj.uz, sx: traj.sx, sy: traj.sy, sz: traj.sz, vx: traj.vx, vy: traj.vy, vz: traj.vz, pts: traj.pts };
       }
@@ -11949,7 +12401,9 @@
         }
         return null;
       }
-      const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon' } = this.cfg;
+      const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon', shapePitch = 0, shapeTumble = false } = this.cfg;
+      const pitchRad = (shapePitch * Math.PI) / 180;
+      const orientArg = { pitchDeg: shapePitch, tumble: !!shapeTumble };
       // Enforce single damaged world at a time: clear any prior damaged world's saved state
       if (this.damagedBodyKey && this.damagedBodyKey !== this.bodyKey) {
         delete this.bodyStates[this.damagedBodyKey];
@@ -11957,8 +12411,8 @@
       this.damagedBodyKey = this.bodyKey;
       const matDef = IMPACTOR_MATS[mat];
       const shapeDef = IMPACTOR_SHAPES[shape] || IMPACTOR_SHAPES.sphere;
-      const orientDef = IMPACTOR_ORIENTS[orient] || IMPACTOR_ORIENTS.headon;
-      const phys = computeImpactPhysics(diam, speed, angle, mat, shape, orient, this.body);
+      const orientDef = { name: shapeTumble ? 'Tumble' : `${Math.round(shapePitch)}°`, pitchRad, sideFrac: shapeTumble ? 0.55 : Math.abs(Math.sin(pitchRad)), tumble: !!shapeTumble };
+      const phys = computeImpactPhysics(diam, speed, angle, mat, shape, orientArg, this.body);
       const logE = Math.log10(Math.max(1e4, phys.energyJ));
 
       const rBodyKmL = this.getBodyRadiusKm();
@@ -11966,7 +12420,7 @@
       // True physical 1:1 projectile radius (up to 1.25 R_body so Moon-sized Theia is never crushed!) with subtle pinpoint floor for tiny bolides!
       const minPinpoint = Math.min(0.0065, Math.max(0.0022, (this.dist || 4.0) * 0.0014));
       let visR = Math.max(minPinpoint, Math.min(1.25, trueRadUnits));
-      const visSpd = this.computeVisualSpeed(speed);
+      const visSpd = this.computeVisualSpeed(speed, diam);
 
       // 3D Horizon Slab exact ballistic parabola trajectory (1:1 with preview dotted line!)
       if (this.mode === 'horizon') {
@@ -11977,12 +12431,12 @@
           x: hTraj.sx, y: hTraj.sy, z: hTraj.sz,
           vx: hTraj.vx, vy: hTraj.vy, vz: 0,
           tx: hTraj.hx, ty: hTraj.hy, tz: hTraj.hz,
-          tRem: hTraj.T,
+          tRem: hTraj.T, G_HORIZ: hTraj.G_HORIZ,
           downX: 1, downY: 0, downZ: 0,
-          angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
+          angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, pitchRad, tumble: !!shapeTumble, phys, logE,
           airburstRisk: phys.isAirburst,
           airburstR: hTraj.hy + 0.16 + (phys.airburstKm / 60) * 0.25,
-          heat: 0, pierceMode: mat === 'exotic', piercedEntry: false, skipped: false, age: 0,
+          heat: 0, bowPlasma: 0, pierceMode: mat === 'exotic', piercedEntry: false, skipped: false, age: 0,
           isHorizon: true, isCutTarget: false
         });
         this.impactCount++;
@@ -12001,9 +12455,9 @@
           cutN: cTraj.cutN,
           remDist: cTraj.dist,
           downX: 1, downY: 0, downZ: 0,
-          angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
+          angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, pitchRad, tumble: !!shapeTumble, phys, logE,
           airburstRisk: false, airburstR: 0,
-          heat: 0, pierceMode: false, piercedEntry: false, skipped: false, age: 0,
+          heat: 0, bowPlasma: 0, pierceMode: false, piercedEntry: false, skipped: false, age: 0,
           isHorizon: false, isSurveyEntry: false, isCutTarget: true
         });
         this.impactCount++;
@@ -12063,10 +12517,11 @@
         rSurf,
         gProj,
         downX: ux, downY: uy, downZ: uz,
-        angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
+        angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, pitchRad, tumble: !!shapeTumble, phys, logE,
         airburstRisk: phys.isAirburst,
         airburstR,
         heat: 0,
+        bowPlasma: 0,
         pierceMode: mat === 'exotic',
         piercedEntry: false,
         skipped: false,
@@ -12086,6 +12541,7 @@
     triggerPlanetaryDisintegration(hitX, hitY, hitZ) {
       if (this.disintegrated) return;
       this.disintegrated = true;
+      this.embeddedRemnants.length = 0;
       this.cancelSurveyStrike(true);
       if (this.surveyPickMode) {
         this.surveyPickMode = false;
@@ -12403,9 +12859,10 @@
 
       // True physical crater radius & depth modulated by target layer hardness!
       let stretch = proj.phys.craterStretch || 1.0;
-      if (proj.orient === 'tumbling' && proj.shapeDef && proj.shapeDef.stretchSide > 1.05) {
+      if ((proj.tumble || proj.orient === 'tumbling') && proj.shapeDef && proj.shapeDef.stretchSide > 1.05) {
         const liveSide = Math.abs(Math.sin(proj.age * 4.2));
-        stretch = 1.0 + (proj.shapeDef.stretchSide - 1.0) * liveSide;
+        const obliqS = proj.angle < 18 ? (1.0 + Math.pow((18 - Math.max(5, proj.angle)) / 13, 1.35) * 2.15) : 1.0;
+        stretch = (1.0 + (proj.shapeDef.stretchSide - 1.0) * liveSide) * obliqS;
       }
       const rawCrater = computeCraterVisuals(proj.phys, proj.angle, isAirburst, isSkip, this.body);
       const craterRad = isGlacierPre ? Math.min(0.85, rawCrater.craterRad * 1.32) : rawCrater.craterRad;
@@ -12505,14 +12962,23 @@
 
       if (!isAirburst && !isSkip) {
         const dmgScale = Math.pow(craterRad, 1.55) * 44;
-        // Deep water cushions seafloor crust from small/medium impacts; gas/ice giants absorb energy into atmosphere!
-        const crustCushion = isOcean ? (0.32 + 0.38 * waterCushion) : (cutLayer === 'crust' ? 1.0 : 0.35);
-        this.crustIntact = Math.max(0, this.crustIntact - dmgScale * crustCushion);
+        // Deep water cushions seafloor crust from small/medium impacts; gas/ice giants have no solid crust to erode!
+        if (isSolidBody) {
+          const crustCushion = isOcean ? (0.32 + 0.38 * waterCushion) : (cutLayer === 'crust' ? 1.0 : 0.35);
+          this.crustIntact = Math.max(0, this.crustIntact - dmgScale * crustCushion);
+        }
         // Physical ocean vaporization vs Earth's ~3.6e27 J total ocean boil-off energy (+ small local caldera loss)
-        const oceanBoilPct = (proj.phys.energyJ / 3.6e27) * 100.0 + (isOcean ? Math.min(8.0, craterRad * 18.0) : 0.0);
-        this.oceanLiquid = Math.max(0, this.oceanLiquid - oceanBoilPct);
-        this.atmoHealth  = Math.max(0, this.atmoHealth  - Math.max(0, (E - 20.5) * 4.8));
-        if (craterDepth > 0.25 || proj.mat === 'exotic' || cutLayer === 'core') {
+        if (b.hasOcean) {
+          const oceanBoilPct = (proj.phys.energyJ / 3.6e27) * 100.0 + (isOcean ? Math.min(8.0, craterRad * 18.0) : 0.0);
+          this.oceanLiquid = Math.max(0, this.oceanLiquid - oceanBoilPct);
+        }
+        // Scale atmospheric erosion by planetary surface density, scale height & gravity (Mars 0.006 bar strips far easier than Venus 92 bar!)
+        if (b.hasAtmo && isSolidBody) {
+          const atmoMassF = Math.max(0.05, Math.min(25.0, (b.rho0 || 1.0) * ((b.scaleH_km || 7.6) / 7.6) * Math.sqrt((b.gravity || 9.81) / 9.81)));
+          const atmoThresh = 20.5 + Math.log10(atmoMassF) * 1.35;
+          this.atmoHealth = Math.max(0, this.atmoHealth - Math.max(0, (E - atmoThresh) * 4.6));
+        }
+        if (isSolidBody && (craterDepth > 0.25 || proj.mat === 'exotic' || cutLayer === 'core')) {
           this.coreIntegrity = Math.max(0, this.coreIntegrity - (proj.mat === 'exotic' ? 16 : (cutLayer === 'core' ? Math.max(6, dmgScale * 0.85) : (craterDepth - 0.22) * 145)));
         }
         // Physically conserved cumulative binding-energy disintegration (100% E_bind required; regional tectonic plates crack earlier via crustIntact!)
@@ -12522,8 +12988,9 @@
           this.triggerPlanetaryDisintegration(nx, ny, nz);
           return;
         }
-      } else if (E > 15.5) {
-        this.atmoHealth = Math.max(0, this.atmoHealth - Math.min(1.5, (E - 15.5) * 0.25));
+      } else if (E > 15.5 && b.hasAtmo && isSolidBody) {
+        const atmoMassF = Math.max(0.05, Math.min(25.0, (b.rho0 || 1.0) * ((b.scaleH_km || 7.6) / 7.6)));
+        this.atmoHealth = Math.max(0, this.atmoHealth - Math.min(1.5, ((E - 15.5) * 0.25) / Math.sqrt(atmoMassF)));
       }
 
       const shakeAmt = E > 14.2 ? Math.min(0.09, (E - 14.2) * 0.0045) : 0.0;
@@ -12570,12 +13037,48 @@
       const t2y = nz * t1x - nx * t1z;
       const t2z = nx * t1y - ny * t1x;
 
-      // Helper: sample azimuth biased downrange on oblique impacts (creates real uprange forbidden zone!)
+      // Helper: sample azimuth biased downrange on oblique impacts (butterfly wings < 16 deg + uprange forbidden zone!)
       const sampleAzimuth = () => {
+        if (proj.angle < 16 && !isAntipode && !isAirburst) {
+          // Pierazzo & Melosh lateral butterfly wings (±35..115 deg from downrange, empty uprange!)
+          const side = Math.random() < 0.5 ? 1 : -1;
+          return side * (0.45 + Math.random() * 1.45);
+        }
         if (obliquity < 0.2) return Math.random() * Math.PI * 2;
         const spread = Math.PI * (1.0 - obliquity * 0.62);
         return (Math.random() - 0.5) * 2.0 * spread;
       };
+
+      // Glancing / Oblique Impact Ricochet & Decapitation Fragments (angle <= 18 deg on solid worlds -> skip downrange out of the trench!)
+      if (isSolidBody && !isAirburst && !isAntipode && !isHoriz && !isCut && proj.angle <= 18 && !proj.isRicochet && proj.diam >= 1.0 && this.planetChunks.length < 28) {
+        const nRic = proj.diam >= 50000 ? 4 : 3;
+        const vHitMag = Math.max(0.18, Math.hypot(proj.vx, proj.vy, proj.vz));
+        for (let rIdx = 0; rIdx < nRic; rIdx++) {
+          const latSpread = (Math.random() - 0.5) * 0.42;
+          const elevAng = 0.09 + Math.random() * 0.14;
+          const rDirX = t1x * Math.cos(latSpread) + t2x * Math.sin(latSpread);
+          const rDirY = t1y * Math.cos(latSpread) + t2y * Math.sin(latSpread);
+          const rDirZ = t1z * Math.cos(latSpread) + t2z * Math.sin(latSpread);
+          const rSpd = Math.min(0.68, Math.max(0.14, vHitMag * (0.42 + Math.random() * 0.24)));
+          const fragR = Math.max(0.0004, Math.min(0.09, proj.visR * (0.24 + Math.random() * 0.22)));
+          const rx0 = nx * (impSurfR + fragR * 1.1) + rDirX * (craterRad * 0.45);
+          const ry0 = ny * (impSurfR + fragR * 1.1) + rDirY * (craterRad * 0.45);
+          const rz0 = nz * (impSurfR + fragR * 1.1) + rDirZ * (craterRad * 0.45);
+          this.planetChunks.push({
+            x: rx0, y: ry0, z: rz0,
+            vx: rDirX * rSpd + nx * (rSpd * elevAng),
+            vy: rDirY * rSpd + ny * (rSpd * elevAng),
+            vz: rDirZ * rSpd + nz * (rSpd * elevAng),
+            rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
+            vrx: (Math.random() - 0.5) * 5.0, vry: (Math.random() - 0.5) * 5.0, vrz: (Math.random() - 0.5) * 5.0,
+            sx: fragR * (1.2 + Math.random() * 0.5), sy: fragR * (0.65 + Math.random() * 0.35), sz: fragR * (0.9 + Math.random() * 0.5),
+            lumpy: 0.35, viscous: proj.mat === 'iron' || proj.mat === 'tungsten' ? 0.72 : (proj.mat === 'ice' ? 0.50 : 0.0),
+            chunkMesh: 'core', color: [...proj.matDef.color],
+            heat: proj.mat === 'ice' ? 0.22 : 1.35, seed: Math.random() * 20,
+            spallAge: 0, gen: 1, age: 0, splitAt: 0
+          });
+        }
+      }
 
       // 0. Sculpted 3D Water Corona + Worthington Rebound Jet / 45° Dirt-Rock Curtain / Glacier Ice / Gas-Giant Mushroom / 3D Wilson Dome!
       const surfR = impSurfR;
@@ -12588,7 +13091,7 @@
         else if (arch === 'gas') crownKind = 3.0;
         else if (arch === 'ice') crownKind = 3.5;
         else if (isOcean) crownKind = 0.0;
-        else if (isGlacierPre) crownKind = 1.5;
+        else if (isGlacierPre || arch === 'icy' || b.isIcy) crownKind = 1.5;
         else if (b.id === 2 || E >= 19.5 || craterDepth > 0.10) crownKind = 2.0;
         else crownKind = 1.0;
 
@@ -12843,7 +13346,7 @@
           } else if (arch === 'gas') {
             const hotP = Math.random() < 0.45;
             cr = hotP ? 0.96 : 0.44; cg = hotP ? 0.62 : 0.30; cb = hotP ? 0.26 : 0.20; alpha = 0.44; pTempInit = hotP ? 1400 : 520;
-          } else if (isOcean || isGlacierI || proj.mat === 'ice') {
+          } else if (isOcean || isGlacierI || arch === 'icy' || b.isIcy || proj.mat === 'ice') {
             const steamy = Math.random() < 0.78;
             cr = steamy ? (0.88 + Math.random() * 0.10) : 0.62;
             cg = steamy ? (0.93 + Math.random() * 0.06) : 0.76;
@@ -13085,6 +13588,7 @@
         else if (arch === 'star') title = 'SOLAR CME FLARE · HELIOSEISMIC RIPPLE';
         else if (arch === 'gas') title = b.id === 6 ? 'JOVIAN FLUID PLUME · CLOUD DEFORMATION' : 'SATURNIAN FLUID PLUME · CLOUD DEFORMATION';
         else if (arch === 'ice') title = `${b.name.toUpperCase()} FLUID CRYO-GEYSER`;
+        else if (arch === 'icy' || b.isIcy) title = `${b.name.toUpperCase()} ICE-SHELL BREACH · CRYO-PLUME`;
         else if (isOcean) title = proj.diam < 800 ? 'OCEAN HYDRO-CUSHION · STEAM CALDERA' : 'OCEAN IMPACT · TSUNAMI & STEAM';
         else if (isGlacierPre) title = 'GLACIAL ICE SHATTER · CRYO-PLUME';
         else if (E > 28) title = 'PLANETARY CATACLYSM';
@@ -13125,6 +13629,10 @@
       if (this.isCameraMoving()) return true;
       if (this.paused) return false;
       if (this.projectiles.length > 0 || this.crowns.length > 0 || this.pCount > 0 || this.planetChunks.length > 0) return true;
+      for (let i = 0; i < this.embeddedRemnants.length; i++) {
+        const rm = this.embeddedRemnants[i];
+        if (rm.heat > 0.08 || (rm.sublimateTimer || 0) > 0) return true;
+      }
       if (Math.abs(this.breakage - Math.min(1.0, this.targetBreakage)) > 0.002) return true;
       for (let i = 0; i < this.impacts.length; i++) {
         const im = this.impacts[i];
@@ -14225,7 +14733,28 @@
         if (r > 18.0) this.planetChunks.splice(i, 1);
       }
 
-      // Flying 3D projectiles (2-Phase Pacing: Snappy Cruise -> Monumental Atmospheric Entry & Impact!)
+      // Step Persistent Embedded Remnants (cooling scorched monoliths, meteorites, slow sublimating ice cores & giant molten accretion mounds!)
+      for (let i = this.embeddedRemnants.length - 1; i >= 0; i--) {
+        const rm = this.embeddedRemnants[i];
+        if (rm.heat > 0.01) {
+          rm.heat = Math.max(0.0, rm.heat * Math.exp(-dtImp * (rm.coolRate || 0.05)));
+        }
+        if ((rm.sublimateTimer || 0) > 0) {
+          rm.sublimateTimer = Math.max(0, rm.sublimateTimer - dtImp);
+          if (Math.random() < dtImp * 2.5 && this.pCount < MAX_PARTICLES - 20) {
+            const rl = Math.hypot(rm.x, rm.y, rm.z) || 1;
+            const unx = rm.x / rl, uny = rm.y / rl, unz = rm.z / rl;
+            const wSpd = Math.max(0.0005, rm.sx * 0.65);
+            this.spawnParticle(
+              rm.x + unx * rm.sy * 0.6, rm.y + uny * rm.sy * 0.6, rm.z + unz * rm.sy * 0.6,
+              unx * wSpd + (Math.random() - 0.5) * wSpd * 0.4, uny * wSpd + (Math.random() - 0.5) * wSpd * 0.4, unz * wSpd + (Math.random() - 0.5) * wSpd * 0.4,
+              0.88, 0.94, 1.0, 0.42, Math.max(0.00004, rm.sx * 0.85), 1.0, 3.5 + Math.random() * 2.5, 290, 0.012
+            );
+          }
+        }
+      }
+
+      // Flying 3D projectiles (Smooth 3-Zone Pacing + Sutton-Graves Burn + Persistent Surviving Impactors!)
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const pr = this.projectiles[i];
         if (!pr) continue;
@@ -14238,6 +14767,7 @@
             pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
             pr.x += pr.vx * dtImp; pr.y += pr.vy * dtImp; pr.z += pr.vz * dtImp;
             pr.heat = Math.min(2.1, pr.heat + dtImp * 4.5);
+            pr.bowPlasma = Math.max(0, (pr.bowPlasma || 0) * Math.exp(-dtImp * 6.0));
             if (pr.penAge >= pr.penDur) this.projectiles.splice(i, 1);
             continue;
           }
@@ -14248,16 +14778,18 @@
           const hDt = (Number.isFinite(pr.tRem) && pr.tRem > 0) ? Math.min(rawHDt, pr.tRem) : rawHDt;
           pr.age += hDt;
           const oldVy = pr.vy;
-          pr.vy -= 0.45 * hDt;
+          const gHor = Number.isFinite(pr.G_HORIZ) ? pr.G_HORIZ : 0.08;
+          pr.vy -= gHor * hDt;
           pr.x += pr.vx * hDt;
           pr.y += 0.5 * (oldVy + pr.vy) * hDt;
           pr.z += pr.vz * hDt;
           if (Number.isFinite(pr.tRem)) pr.tRem -= hDt;
           const surfY = 0.24 - 0.055 * pr.x * pr.x;
-          if (pr.y < surfY + 0.45) {
-            pr.heat = Math.min(1.6, pr.heat + hDt * 3.5);
+          if (pr.y < surfY + 0.48) {
+            pr.heat = Math.min(1.85, pr.heat + hDt * 4.2);
+            pr.bowPlasma = Math.min(2.0, (pr.bowPlasma || 0) + hDt * 5.5);
             if (this.showTrails) {
-              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.12, -pr.vy * 0.12, 0, 1.0, 0.65, 0.25, 0.85, Math.max(0.028, pr.visR * 1.3), 2.0, 0.35, 5500, 0.04);
+              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.12, -pr.vy * 0.12, 0, 1.0, 0.72, 0.30, 0.88, Math.max(0.028, pr.visR * 1.35), 2.0, 0.40, 5800, 0.04);
             }
             if (pr.airburstRisk && pr.y <= pr.airburstR) {
               this.triggerImpact(pr.x, pr.y, pr.z, pr, true, false, false);
@@ -14286,6 +14818,7 @@
             pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
             pr.x += pr.vx * dtImp; pr.y += pr.vy * dtImp; pr.z += pr.vz * dtImp;
             pr.heat = Math.min(2.15, pr.heat + dtImp * 6.5);
+            pr.bowPlasma = Math.max(0, (pr.bowPlasma || 0) * Math.exp(-dtImp * 6.0));
             if (pr.penAge >= pr.penDur) this.projectiles.splice(i, 1);
             continue;
           }
@@ -14295,6 +14828,7 @@
           const stepDist = spd * cDt;
           if (pr.remDist < 0.48) {
             pr.heat = Math.min(1.85, pr.heat + cDt * 4.2);
+            pr.bowPlasma = Math.min(1.6, (pr.bowPlasma || 0) + cDt * 4.5);
             if (this.showTrails) {
               this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.08, -pr.vy * 0.08, -pr.vz * 0.08, 1.0, 0.70, 0.28, 0.90, Math.max(0.016, pr.visR * 1.25), 2.0, 0.30, 5800, 0.02);
             }
@@ -14314,42 +14848,78 @@
           continue;
         }
 
-        // Physical Contact & Planetary Deceleration Penetration Phase (Melosh contact/compression timescale tau ~ D / v!)
+        // Physical Contact, Oblate Deformation & Persistence Hand-off (Surviving monoliths, meteorites, ice cores & giant Theia accretion mounds!)
         if (pr.penetrating) {
           pr.age += dtImp;
           pr.penAge += dtImp;
-          const massKeep = Math.min(0.84, pr.diam / 2500000);
-          const vNow = Math.hypot(pr.vx, pr.vy, pr.vz) || 0.5;
-          const brake = Math.exp(-dtImp * (3.4 + (1.0 - massKeep) * 4.5 + Math.min(6.0, vNow * 0.45)));
+          const penFrac = Math.max(0, Math.min(1, pr.penAge / Math.max(0.012, pr.penDur)));
+          const isGiantPr = pr.fateRegime === 'giant';
+          const isEmbedPr = pr.fateRegime === 'embed' || pr.fateRegime === 'slow_ice';
+          const brakeK = isGiantPr ? 1.85 : (isEmbedPr ? 5.2 : 6.2);
+          const brake = Math.exp(-dtImp * brakeK);
           pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
           pr.x += pr.vx * dtImp; pr.y += pr.vy * dtImp; pr.z += pr.vz * dtImp;
-          pr.heat = Math.min(2.15, pr.heat + dtImp * 6.5);
-          if (pr.penAge >= pr.penDur) this.projectiles.splice(i, 1);
+          // Keep embedded/giant bodies seated cleanly at their target crater depth rather than sinking to planet center!
+          if ((isGiantPr || isEmbedPr || pr.fateRegime === 'meteorite') && Number.isFinite(pr.rRestMin)) {
+            const rCurP = Math.hypot(pr.x, pr.y, pr.z) || 1;
+            if (rCurP < pr.rRestMin) {
+              const scR = pr.rRestMin / rCurP;
+              pr.x *= scR; pr.y *= scR; pr.z *= scR;
+            }
+          }
+          pr.heat = Math.min(2.15, pr.heat + dtImp * (isGiantPr ? 2.6 : 5.2));
+          pr.bowPlasma = Math.max(0, (pr.bowPlasma || 0) * Math.exp(-dtImp * 8.0));
+          // Shear off Theia-style orbiting lunar chunks mid-merger on giant impacts!
+          if (isGiantPr && !pr.giantSheared && penFrac >= 0.34) {
+            pr.giantSheared = true;
+            this.spawnGiantImpactDebris(pr);
+          }
+          if (pr.penAge >= pr.penDur) {
+            this.finalizeImpactorFate(pr);
+            this.projectiles.splice(i, 1);
+          }
           continue;
         }
 
-        // 2-Phase Pacing: snappy cruise through empty space (r > 1.24), handing smoothly into heavy monumental dtImp on atmospheric entry!
+        // Smooth 3-Zone Overview Pacing (Cruise 0.85 -> Near Approach 0.28 -> Atmospheric Burn 0.11) so atmospheric entry lasts a readable 0.75-1.35 real-s!
+        const bCur = this.body || SOLAR_BODIES.earth;
+        const rBodyKmP = this.getBodyRadiusKm();
+        const hasAtmoEntry = !!(bCur.hasAtmo && (bCur.rho0 || 0) > 0.001 && this.atmoHealth > 4);
+        const hasAirP = hasAtmoEntry && bCur.kind !== 'star';
+        const prSurfR0 = pr.rSurf || 1.0;
+        const contactOff0 = Math.min(prSurfR0 * 0.92, pr.visR * 0.88);
         const rPre = Math.hypot(pr.x, pr.y, pr.z);
-        const prDt = (!pr.isSurveyEntry && rPre > 1.24)
-          ? (Math.min(0.035, realDt) * this.timeScale * 0.90)
-          : dtImp;
+        const hSurfPre = Math.max(0, rPre - (prSurfR0 + contactOff0));
+        let prDt = dtImp;
+        if (!pr.isSurveyEntry) {
+          const baseReal = Math.min(0.035, realDt) * this.timeScale;
+          const atmoSlowBand = hasAtmoEntry ? 0.065 : 0.025;
+          let rateOv;
+          if (hSurfPre > 0.36) {
+            rateOv = 0.85;
+          } else if (hSurfPre > atmoSlowBand) {
+            const tN = (hSurfPre - atmoSlowBand) / Math.max(0.01, 0.36 - atmoSlowBand);
+            rateOv = 0.28 + tN * (0.85 - 0.28);
+          } else {
+            const tA = hSurfPre / Math.max(0.005, atmoSlowBand);
+            const burnRate = pr.phys.beta > 0.05 ? 0.26 : (hasAtmoEntry ? 0.115 : 0.22);
+            rateOv = burnRate + tA * (0.28 - burnRate);
+          }
+          prDt = baseReal * rateOv;
+        }
         pr.age += prDt;
 
         // Adaptive sub-stepping so fast/relativistic (continuous 0.9c beam!) OR meter-scale Survey impactors never tunnel!
         const stepSpd = Math.hypot(pr.vx, pr.vy, pr.vz);
         const isRelPr = pr.phys.beta > 0.05;
-        const maxSubStep = pr.isSurveyEntry ? Math.max(0.0004, Math.min(0.025, (pr.entryDist || 0.02) * 0.08)) : 0.018;
+        const maxSubStep = pr.isSurveyEntry ? Math.max(0.0004, Math.min(0.025, (pr.entryDist || 0.02) * 0.08)) : 0.016;
         const nSub = Math.min(40, Math.max(isRelPr ? 8 : 1, Math.ceil((stepSpd * prDt) / maxSubStep)));
         const subDt = prDt / nSub;
         let removedProj = false;
 
         const gProj = (pr.gProj !== undefined) ? pr.gProj : this.getBodyG();
-        const bCur = this.body || SOLAR_BODIES.earth;
-        const rBodyKmP = this.getBodyRadiusKm();
-        const hasAtmoEntry = !!(bCur.hasAtmo && (bCur.rho0 || 0) > 0.001 && this.atmoHealth > 4);
-        const hasAirP = hasAtmoEntry && bCur.hasSolidSurface !== false;
-        const atmoTopKm = Math.max(85, (bCur.karmanKm || 100) * 1.25);
-        const atmoEntryR = 1.0 + Math.max(Math.min(0.06, atmoTopKm / rBodyKmP), pr.airburstRisk ? ((pr.airburstR - 1.0) + 0.005) : 0.0);
+        const atmoTopKm = Math.max(95, (bCur.karmanKm || 100) * 1.35);
+        const atmoEntryR = prSurfR0 + contactOff0 + Math.max(Math.min(0.075, atmoTopKm / rBodyKmP), pr.airburstRisk ? Math.max(0, (pr.airburstR - prSurfR0) + 0.006) : 0.0);
 
         for (let sub = 0; sub < nSub; sub++) {
           const prevX = pr.x, prevY = pr.y, prevZ = pr.z;
@@ -14374,14 +14944,21 @@
           }
           const rNew = Math.hypot(pr.x, pr.y, pr.z);
 
-          // Atmospheric entry plasma, bolide ionization sheath, aerodynamic deceleration & angle-dependent airburst (works on Gas/Ice Giants too; ZERO air heating on Moon/Mercury!)
+          // Physics-Driven Sutton-Graves Atmospheric Entry Plasma, Multi-Layer Ablation Wake & Tropospheric Airburst!
           const isRelProj = pr.phys.beta > 0.05;
-          if (!this.disintegrated && (hasAtmoEntry || isRelProj) && rNew < atmoEntryR && rNew > 0.98) {
-            const altDepth = Math.max(0, Math.min(1, (atmoEntryR - rNew) / Math.max(0.002, atmoEntryR - 1.0)));
-            const heatInc = pr.isSurveyEntry
-              ? (hasAtmoEntry ? (2.4 + altDepth * 7.5) : 0.6)
-              : (isRelProj ? 12.0 : 3.4);
-            pr.heat = Math.min(2.05, pr.heat + subDt * heatInc);
+          if (!this.disintegrated && (hasAtmoEntry || isRelProj) && rNew < atmoEntryR && rNew > 0.96) {
+            const leadAltKm = Math.max(0, (rNew - (prSurfR0 + contactOff0)) * rBodyKmP);
+            const scaleHLoc = Math.max(2.0, bCur.scaleH_km || 7.6);
+            const rhoLoc = hasAtmoEntry ? ((bCur.rho0 || 0) * Math.exp(-leadAltKm / scaleHLoc)) : 0.0;
+            const altDepth = Math.max(0, Math.min(1, (atmoEntryR - rNew) / Math.max(0.002, atmoEntryR - (prSurfR0 + contactOff0))));
+            const qProxy = isRelProj
+              ? 3.2
+              : Math.sqrt(Math.max(0, rhoLoc) / 0.04) * Math.pow(Math.max(4, pr.speed) / 16.0, 2.3) * (pr.mat === 'ice' ? 0.85 : 1.0);
+            const targetPlasma = Math.max(altDepth * 0.35, Math.min(2.4, qProxy * 0.55));
+            const targetHeat   = Math.max(altDepth * 0.45, Math.min(2.15, 0.35 + qProxy * 0.62));
+            pr.bowPlasma = (pr.bowPlasma || 0) + (targetPlasma - (pr.bowPlasma || 0)) * (1 - Math.exp(-subDt * 18.0));
+            pr.heat      = pr.heat + (targetHeat - pr.heat) * (1 - Math.exp(-subDt * 9.5));
+
             // Gentle aerodynamic deceleration for meter-scale meteors plunging into dense lower atmosphere
             if (pr.isSurveyEntry && hasAirP && pr.diam < 500 && pr.phys.beta < 0.02) {
               const sizeDrag = Math.max(0.05, 1.0 - Math.log10(Math.max(0.01, pr.diam) / 0.01) / 4.7);
@@ -14389,33 +14966,68 @@
               const brake = Math.exp(-subDt * dragK);
               pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
             }
-            if ((this.showTrails || pr.isSurveyEntry) && (sub === 0 || nSub > 2 || isRelProj)) {
-              const isRel = isRelProj;
+
+            // Multi-layer continuous ablation wake in BOTH Overview & Survey (no dotted gaps!)
+            if ((this.showTrails || pr.isSurveyEntry) && (sub === 0 || sub === (nSub >> 1) || isRelProj)) {
+              const isIceComet = pr.mat === 'ice';
+              const isHotBlue = isRelProj || isIceComet || pr.speed > 32;
               let trailSz;
               if (pr.isSurveyEntry) {
-                // Always-visible bolide plasma sheath when subpixel in Survey (up to 400 m impactors!) without bloating craters!
                 const dCamPr = Math.hypot(pr.x - this.camPos[0], pr.y - this.camPos[1], pr.z - this.camPos[2]);
                 const subpixelHead = (pr.diam < 400 || pr.visR / Math.max(1e-6, dCamPr) < 0.004);
-                const bolideHalo = subpixelHead ? Math.min(0.0018, Math.max(0.000022, dCamPr * 0.013)) : 0.0;
-                trailSz = Math.min(0.014, Math.max(bolideHalo, pr.visR * (2.0 + altDepth * 1.4)));
+                const bolideHalo = subpixelHead ? Math.min(0.0022, Math.max(0.000024, dCamPr * 0.015)) : 0.0;
+                trailSz = Math.min(0.018, Math.max(bolideHalo, pr.visR * (1.85 + altDepth * 1.45)));
               } else {
-                trailSz = Math.max(0.016, pr.visR * 1.25);
+                trailSz = Math.max(0.015, Math.min(0.14, pr.visR * (1.18 + altDepth * 0.55)));
               }
-              if (hasAtmoEntry || isRel || pr.isSurveyEntry) {
+              // 1) Interpolated incandescent plasma ionization streak along prevPos -> pos
+              const nSeg = isRelProj ? 3 : 2;
+              for (let sg = 0; sg < nSeg; sg++) {
+                const fSeg = (sg + 0.5) / nSeg;
+                const sxP = prevX + (pr.x - prevX) * fSeg;
+                const syP = prevY + (pr.y - prevY) * fSeg;
+                const szP = prevZ + (pr.z - prevZ) * fSeg;
                 this.spawnParticle(
-                  pr.x + (Math.random() - 0.5) * trailSz * 0.30, pr.y + (Math.random() - 0.5) * trailSz * 0.30, pr.z + (Math.random() - 0.5) * trailSz * 0.30,
-                  -pr.vx * 0.06 + (Math.random() - 0.5) * trailSz * 0.6, -pr.vy * 0.06 + (Math.random() - 0.5) * trailSz * 0.6, -pr.vz * 0.06 + (Math.random() - 0.5) * trailSz * 0.6,
-                  isRel ? 0.70 : 1.0, isRel ? 0.90 : (0.68 + altDepth * 0.26), isRel ? 1.0 : (0.30 + altDepth * 0.42), 0.94,
-                  trailSz, 2.0, pr.isSurveyEntry ? (0.55 + Math.random() * 0.55) : (0.32 + Math.random() * 0.25), 5800, 0.02
+                  sxP, syP, szP,
+                  -pr.vx * 0.05, -pr.vy * 0.05, -pr.vz * 0.05,
+                  isHotBlue ? 0.74 : 1.0,
+                  isHotBlue ? 0.92 : (0.64 + altDepth * 0.30),
+                  isHotBlue ? 1.0  : (0.24 + altDepth * 0.44),
+                  0.92,
+                  trailSz * (0.85 + 0.25 * Math.random()), 2.0,
+                  pr.isSurveyEntry ? (0.48 + Math.random() * 0.42) : (0.28 + Math.random() * 0.26), 6200, 0.01
                 );
-                if (this.showTrails && pr.isSurveyEntry && hasAtmoEntry && altDepth > 0.08 && Math.random() < 0.64) {
+              }
+              // 2) Sheared glowing ablation sparks peeling sideways & backward off the nose
+              if (sub === 0 && (pr.bowPlasma || 0) > 0.18) {
+                const vL = Math.hypot(pr.vx, pr.vy, pr.vz) || 1;
+                const vxU = pr.vx / vL, vyU = pr.vy / vL, vzU = pr.vz / vL;
+                let p1x = Math.abs(vyU) < 0.9 ? -vzU : 0, p1y = Math.abs(vyU) < 0.9 ? 0 : -vzU, p1z = Math.abs(vyU) < 0.9 ? vxU : vyU;
+                const p1L = Math.hypot(p1x, p1y, p1z) || 1;
+                p1x /= p1L; p1y /= p1L; p1z /= p1L;
+                const p2x = vyU * p1z - vzU * p1y, p2y = vzU * p1x - vxU * p1z, p2z = vxU * p1y - vyU * p1x;
+                for (let sp = 0; sp < 2; sp++) {
+                  const thS = Math.random() * Math.PI * 2;
+                  const rxS = p1x * Math.cos(thS) + p2x * Math.sin(thS);
+                  const ryS = p1y * Math.cos(thS) + p2y * Math.sin(thS);
+                  const rzS = p1z * Math.cos(thS) + p2z * Math.sin(thS);
+                  const shLat = vL * (0.08 + Math.random() * 0.12);
                   this.spawnParticle(
-                    pr.x, pr.y, pr.z,
-                    -pr.vx * 0.02 + (Math.random() - 0.5) * trailSz * 0.4, -pr.vy * 0.02 + (Math.random() - 0.5) * trailSz * 0.4, -pr.vz * 0.02 + (Math.random() - 0.5) * trailSz * 0.4,
-                    0.88, 0.86, 0.84, 0.24,
-                    trailSz * 1.15, 1.0, 2.2 + Math.random() * 2.0, 650, 0.008
+                    pr.x + rxS * trailSz * 0.35, pr.y + ryS * trailSz * 0.35, pr.z + rzS * trailSz * 0.35,
+                    -pr.vx * 0.22 + rxS * shLat, -pr.vy * 0.22 + ryS * shLat, -pr.vz * 0.22 + rzS * shLat,
+                    isIceComet ? 0.78 : 1.0, isIceComet ? 0.94 : (0.58 + Math.random() * 0.32), isIceComet ? 1.0 : 0.18, 0.90,
+                    trailSz * (0.28 + Math.random() * 0.22), 2.0, 0.35 + Math.random() * 0.48, 4800, 0.0
                   );
                 }
+              }
+              // 3) Persistent billowing silicate-smoke / icy-steam ablation contrail (works in BOTH Overview & Survey!)
+              if (sub === 0 && this.showTrails && hasAtmoEntry && altDepth > 0.04) {
+                this.spawnParticle(
+                  pr.x, pr.y, pr.z,
+                  -pr.vx * 0.02 + (Math.random() - 0.5) * trailSz * 0.3, -pr.vy * 0.02 + (Math.random() - 0.5) * trailSz * 0.3, -pr.vz * 0.02 + (Math.random() - 0.5) * trailSz * 0.3,
+                  isIceComet ? 0.86 : 0.82, isIceComet ? 0.94 : 0.78, isIceComet ? 1.0 : 0.74, pr.isSurveyEntry ? 0.30 : 0.26,
+                  trailSz * 1.12, 1.0, pr.isSurveyEntry ? (3.5 + Math.random() * 3.5) : (2.6 + Math.random() * 2.4), isIceComet ? 320 : 680, 0.006
+                );
               }
             }
             if (hasAirP && pr.airburstRisk && rNew <= pr.airburstR) {
@@ -14423,27 +15035,36 @@
               const abY = (pr.isSurveyEntry && Number.isFinite(pr.ty)) ? pr.ty * pr.airburstR : pr.y;
               const abZ = (pr.isSurveyEntry && Number.isFinite(pr.tz)) ? pr.tz * pr.airburstR : pr.z;
               this.triggerImpact(abX, abY, abZ, pr, true, false, false);
+              // Surviving meteorite shower after rock/iron airbursts (don't vanish silently!)
+              if (bCur.hasSolidSurface !== false && (pr.mat === 'rock' || pr.mat === 'iron') && pr.diam >= 1.0 && pr.speed < 48 && !pr.isAirburstFrag) {
+                const nFrags = pr.diam >= 15 ? 3 : 2;
+                for (let fk = 0; fk < nFrags; fk++) {
+                  const spreadF = 0.06 + Math.random() * 0.08;
+                  this.projectiles.push({
+                    ...pr,
+                    x: abX + (Math.random() - 0.5) * 0.0006, y: abY + (Math.random() - 0.5) * 0.0006, z: abZ + (Math.random() - 0.5) * 0.0006,
+                    vx: pr.vx * 0.30 + (Math.random() - 0.5) * spreadF * Math.hypot(pr.vx, pr.vy, pr.vz),
+                    vy: pr.vy * 0.30 + (Math.random() - 0.5) * spreadF * Math.hypot(pr.vx, pr.vy, pr.vz),
+                    vz: pr.vz * 0.30 + (Math.random() - 0.5) * spreadF * Math.hypot(pr.vx, pr.vy, pr.vz),
+                    diam: Math.max(0.25, pr.diam * (0.14 + Math.random() * 0.12)),
+                    speed: Math.max(3.5, pr.speed * 0.28),
+                    visR: Math.max(pr.isSurveyEntry ? 5e-8 : 0.0018, pr.visR * 0.26),
+                    shape: 'fragment', shapeDef: IMPACTOR_SHAPES.fragment,
+                    airburstRisk: false, airburstR: 0, isAirburstFrag: true,
+                    penetrating: false, penAge: 0, age: 0, heat: 1.4, bowPlasma: 0.55
+                  });
+                }
+              }
               this.projectiles.splice(i, 1);
               removedProj = true;
-              break;
-            }
-            if (hasAirP && !pr.skipped && !pr.isSurveyEntry && pr.angle <= 14 && pr.diam < 50000 && !pr.pierceMode && rNew <= 1.018) {
-              pr.skipped = true;
-              const nx = pr.x / rNew, ny = pr.y / rNew, nz = pr.z / rNew;
-              const vn = pr.vx * nx + pr.vy * ny + pr.vz * nz;
-              if (vn < 0) {
-                pr.vx -= 1.65 * vn * nx; pr.vy -= 1.65 * vn * ny; pr.vz -= 1.65 * vn * nz;
-                pr.vx *= 0.86; pr.vy *= 0.86; pr.vz *= 0.86;
-              }
-              this.triggerImpact(pr.x, pr.y, pr.z, pr, false, false, true);
               break;
             }
           }
 
           if (!this.disintegrated) {
             const prSurfR = pr.rSurf || 1.0;
-            // Leading-edge surface contact (prevents 5-50 km impactors ghost-clipping underground!) while triggering crater dead-center on crosshair!
-            const contactOff = pr.isSurveyEntry ? Math.min(pr.visR * 0.72, 0.055) : 0.002;
+            // Exact leading-edge contact in BOTH Overview & Survey (prevents Moon ghost-clipping 1,724 km into Earth!)
+            const contactOff = Math.min(prSurfR * 0.92, pr.visR * 0.88);
             const hitSurfaceR = prSurfR + contactOff;
             if (!pr.piercedEntry && rNew <= hitSurfaceR) {
               const frac = (r > hitSurfaceR && r > rNew + 1e-7)
@@ -14454,18 +15075,19 @@
               let hitZ = prevZ + (pr.z - prevZ) * frac;
               const rHit = Math.hypot(hitX, hitY, hitZ) || 1.0;
               let impX = hitX, impY = hitY, impZ = hitZ;
-              if (pr.isSurveyEntry && Number.isFinite(pr.tx)) {
+              const hNx = hitX / rHit, hNy = hitY / rHit, hNz = hitZ / rHit;
+              if (pr.isSurveyEntry && Number.isFinite(pr.tx) && !pr.isAirburstFrag) {
                 impX = pr.tx * prSurfR;
                 impY = pr.ty * prSurfR;
                 impZ = pr.tz * prSurfR;
-              } else if (!pr.isSurveyEntry && !pr.pierceMode && Number.isFinite(pr.tx)) {
-                const pNx = hitX / rHit, pNy = hitY / rHit, pNz = hitZ / rHit;
-                if (pNx * pr.tx + pNy * pr.ty + pNz * pr.tz > 0.985) {
+              } else if (!pr.isSurveyEntry && !pr.pierceMode && Number.isFinite(pr.tx) && !pr.isAirburstFrag) {
+                if (hNx * pr.tx + hNy * pr.ty + hNz * pr.tz > 0.985) {
                   impX = pr.tx * prSurfR;
                   impY = pr.ty * prSurfR;
                   impZ = pr.tz * prSurfR;
-                  hitX = impX; hitY = impY; hitZ = impZ;
                 }
+              } else {
+                impX = hNx * prSurfR; impY = hNy * prSurfR; impZ = hNz * prSurfR;
               }
               pr.x = hitX; pr.y = hitY; pr.z = hitZ;
               if (pr.pierceMode && !pr.isSurveyEntry) {
@@ -14474,20 +15096,23 @@
                 pr.vx *= 0.68; pr.vy *= 0.68; pr.vz *= 0.68;
               } else {
                 this.triggerImpact(impX, impY, impZ, pr, false, false, false);
-                const vHit = Math.max(0.05, Math.hypot(pr.vx, pr.vy, pr.vz));
+                const fate = this.classifyImpactorFate(pr, impX, impY, impZ, prSurfR);
+                pr.fateRegime = fate.regime;
+                pr.penDur = fate.penDur;
+                pr.rRestMin = fate.rRestMin;
+                pr.impX = impX; pr.impY = impY; pr.impZ = impZ;
                 pr.penetrating = true;
                 pr.penAge = 0;
                 pr.tumbleFreezeAge = pr.age;
-                // Crisp vaporization penetration (0.06-0.55 real sec max, zero 7 km underground sink or 3s rubber-ball freeze!)
-                pr.penDur = pr.isSurveyEntry
-                  ? Math.max(0.012, Math.min(0.10, (pr.visR * 1.15) / vHit))
-                  : Math.max(0.04, Math.min(0.45, (pr.visR * 1.6) / vHit));
+                pr.frozenRotM = new Float32Array(this.buildProjectileRotMat3(pr));
                 break;
               }
             } else if (pr.piercedEntry && rNew > 1.01) {
+              // Antipodal core-piercer exits the far side and keeps shooting into deep space instead of vanishing!
               this.triggerImpact(pr.x, pr.y, pr.z, pr, false, true, false);
-              this.projectiles.splice(i, 1);
-              removedProj = true;
+              pr.pierceMode = false;
+              pr.piercedEntry = false;
+              pr.heat = 2.0;
               break;
             }
           }
@@ -14860,6 +15485,161 @@
       this.particlesDirty = true;
     }
 
+    // ---- Impactor Fate Classification & Persistence (Keep Surviving Monoliths, Meteorites, Ice Cores & Giant Theia Mergers!) ----
+    classifyImpactorFate(pr, impX, impY, impZ, prSurfR) {
+      const b = this.body || SOLAR_BODIES.earth;
+      const isSolid = b.hasSolidSurface !== false;
+      const impScale = this.mode === 'survey' ? 0.18 : 0.36;
+      const cDepthEst = this.impacts.length > 0 ? (this.impacts[this.impacts.length - 1].craterDepth || 0) : 0;
+      const physD = Math.min(cDepthEst, Math.max((this.impacts.length > 0 ? this.impacts[this.impacts.length - 1].craterRad : 0) * 0.42, 0.00018));
+
+      if (!isSolid || pr.phys.beta >= 0.05) {
+        return { regime: 'vaporize', penDur: Math.max(0.04, 0.16 * impScale), rRestMin: 0 };
+      }
+      // Regime D: Giant / Moon-sized bodies (>= 200 km) NEVER evaporate -> slow oblate Theia accretion merger!
+      if (pr.diam >= 200000) {
+        const realDur = 2.6 + 1.6 * Math.min(1, pr.diam / 3474000);
+        return { regime: 'giant', penDur: realDur * impScale, rRestMin: prSurfR + pr.visR * 0.24 };
+      }
+      // Regime A: Icy comets melt/sublimate if fast (>= 8 km/s), or survive as a steaming icy core if slow!
+      if (pr.mat === 'ice') {
+        if (pr.speed >= 8) return { regime: 'vaporize', penDur: 0.42 * impScale, rRestMin: prSurfR - physD * 0.6 };
+        return { regime: 'slow_ice', penDur: 0.55 * impScale, rRestMin: Math.max(0.25, prSurfR - physD * 0.55 + pr.visR * 0.28) };
+      }
+      // Regime C: Slow impacts (<= 10 km/s) OR high-strength penetrators (iron <= 15, tungsten <= 35, exotic) embed intact preserving exact 3D shape!
+      const isPenetrator = pr.speed <= 10 || (pr.mat === 'iron' && pr.speed <= 15) || (pr.mat === 'tungsten' && pr.speed <= 35) || pr.mat === 'exotic' || !!pr.isAirburstFrag;
+      if (isPenetrator) {
+        return { regime: 'embed', penDur: 0.45 * impScale, rRestMin: Math.max(0.25, prSurfR - physD * 0.65 + pr.visR * 0.34) };
+      }
+      // Regime B: Hypervelocity rock/iron (< 200 km, > 10-15 km/s) -> partial shock vaporization + surviving fractured meteorite core & crater debris!
+      return { regime: 'meteorite', penDur: 0.32 * impScale, rRestMin: Math.max(0.25, prSurfR - physD * 0.70 + pr.visR * 0.20) };
+    }
+
+    pushEmbeddedRemnant(rem) {
+      if (this.embeddedRemnants.length >= 24) this.embeddedRemnants.shift();
+      this.embeddedRemnants.push(rem);
+    }
+
+    spawnGiantImpactDebris(pr) {
+      if (this.disintegrated) return;
+      const len = Math.hypot(pr.impX || pr.x, pr.impY || pr.y, pr.impZ || pr.z) || 1;
+      const nx = (pr.impX || pr.x) / len, ny = (pr.impY || pr.y) / len, nz = (pr.impZ || pr.z) / len;
+      const dX = pr.downX || -nz, dY = pr.downY || 0, dZ = pr.downZ || nx;
+      const dL = Math.hypot(dX, dY, dZ) || 1;
+      const t1x = dX / dL, t1y = dY / dL, t1z = dZ / dL;
+      const t2x = ny * t1z - nz * t1y, t2y = nz * t1x - nx * t1z, t2z = nx * t1y - ny * t1x;
+      const vOrb = Math.sqrt(Math.max(0.02, this.getBodyG()));
+      const nDeb = Math.min(14, Math.max(7, Math.round(7 + (pr.diam / 3474000) * 7)));
+      for (let k = 0; k < nDeb && this.planetChunks.length < 44; k++) {
+        const az = (Math.random() - 0.5) * 1.45;
+        const dirX = t1x * Math.cos(az) + t2x * Math.sin(az);
+        const dirY = t1y * Math.cos(az) + t2y * Math.sin(az);
+        const dirZ = t1z * Math.cos(az) + t2z * Math.sin(az);
+        const rOrbMult = 0.72 + Math.random() * 0.58; // ~50% enter bound elliptical proto-lunar ring, ~25% re-impact, ~25% escape!
+        const upKick = (0.28 + Math.random() * 0.42) * vOrb;
+        const tanKick = vOrb * rOrbMult;
+        const chR = Math.max(0.014, Math.min(0.11, pr.visR * (0.09 + Math.random() * 0.16)));
+        const startR = (pr.rSurf || 1.0) + pr.visR * (0.55 + Math.random() * 0.45);
+        const isLavaLobe = k % 3 === 1;
+        const isCoreNug = k % 3 === 2;
+        this.planetChunks.push({
+          x: nx * startR + dirX * pr.visR * 0.35,
+          y: ny * startR + dirY * pr.visR * 0.35,
+          z: nz * startR + dirZ * pr.visR * 0.35,
+          vx: dirX * tanKick + nx * upKick,
+          vy: dirY * tanKick + ny * upKick,
+          vz: dirZ * tanKick + nz * upKick,
+          rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
+          vrx: (Math.random() - 0.5) * 1.8, vry: (Math.random() - 0.5) * 1.8, vrz: (Math.random() - 0.5) * 1.8,
+          sx: chR * (0.85 + Math.random() * 0.45), sy: chR * (isLavaLobe ? 0.9 : 0.65), sz: chR * (0.85 + Math.random() * 0.45),
+          lumpy: isLavaLobe ? 0.18 : 0.35,
+          viscous: isLavaLobe ? 1.0 : (isCoreNug ? 0.72 : 0.25),
+          chunkMesh: isLavaLobe ? 'mantle' : (isCoreNug ? 'core' : 'crust'),
+          meshVar: k % 3,
+          color: [...pr.matDef.color],
+          heat: isLavaLobe ? 1.55 : (0.95 + Math.random() * 0.45),
+          seed: Math.random() * 25,
+          spallAge: 0, gen: 1, age: 0, splitAt: 0
+        });
+      }
+    }
+
+    finalizeImpactorFate(pr) {
+      if (this.disintegrated || pr.fateRegime === 'vaporize') return;
+      const b = this.body || SOLAR_BODIES.earth;
+      if (b.hasSolidSurface === false) return;
+      const ix = pr.impX || pr.x, iy = pr.impY || pr.y, iz = pr.impZ || pr.z;
+      const rLen = Math.hypot(ix, iy, iz) || 1;
+      const nx = ix / rLen, ny = iy / rLen, nz = iz / rLen;
+      const rBase = pr.rRestMin || (pr.rSurf || 1.0);
+      const shpDef = pr.shapeDef || IMPACTOR_SHAPES.sphere;
+
+      if (pr.fateRegime === 'giant') {
+        // Permanent giant embedded molten accretion mound (Theia merger!) slowly cooling into a volcanic mega-continent scar!
+        if (!pr.giantSheared) this.spawnGiantImpactDebris(pr);
+        const rotM = makeTangentRotMat3(nx, ny, nz, Math.random() * Math.PI * 2);
+        this.pushEmbeddedRemnant({
+          x: nx * rBase, y: ny * rBase, z: nz * rBase,
+          sx: pr.visR * 1.28, sy: pr.visR * 0.56, sz: pr.visR * 1.28,
+          rotM, shape: 'sphere', meshKey: 'body', lumpy: 0.14,
+          color: [...pr.matDef.color], viscous: 1.0,
+          heat: 1.85, coolRate: 0.012, seed: Math.random() * 20, sublimateTimer: 0
+        });
+      } else if (pr.fateRegime === 'embed' || pr.fateRegime === 'slow_ice') {
+        // Preserves EXACT 3D shape (Rod sticking out of crater, Cube/Disc tilted in floor, or steaming slow Ice Core!)
+        const isIceR = pr.fateRegime === 'slow_ice';
+        const scF = isIceR ? 0.62 : 0.92;
+        const visM = isIceR ? 0.50 : ((pr.mat === 'iron' || pr.mat === 'tungsten') ? 0.72 : 0.0);
+        this.pushEmbeddedRemnant({
+          x: nx * rBase, y: ny * rBase, z: nz * rBase,
+          sx: pr.visR * shpDef.scale[0] * scF,
+          sy: pr.visR * shpDef.scale[1] * scF,
+          sz: pr.visR * shpDef.scale[2] * scF,
+          rotM: pr.frozenRotM || new Float32Array(this.buildProjectileRotMat3(pr)),
+          shape: pr.shape || 'sphere', meshKey: 'shape', lumpy: shpDef.lumpy,
+          color: [...pr.matDef.color], viscous: visM,
+          heat: isIceR ? 0.15 : Math.min(1.65, Math.max(0.85, pr.heat)),
+          coolRate: 0.032, seed: 2.3 + Math.random() * 8,
+          sublimateTimer: isIceR ? 12.0 : 0
+        });
+      } else if (pr.fateRegime === 'meteorite') {
+        // Hypervelocity rock/iron: surviving fractured glowing meteorite core + 2-3 scattered rim/floor meteorite nuggets!
+        const survF = pr.mat === 'iron' ? Math.max(0.28, 0.64 - (pr.speed - 15) * 0.006) : Math.max(0.18, 0.42 - (pr.speed - 15) * 0.006);
+        const coreR = pr.visR * survF;
+        this.pushEmbeddedRemnant({
+          x: nx * rBase, y: ny * rBase, z: nz * rBase,
+          sx: coreR * 1.15, sy: coreR * 0.72, sz: coreR * 1.05,
+          rotM: pr.frozenRotM || makeTangentRotMat3(nx, ny, nz, Math.random() * 6),
+          shape: 'fragment', meshKey: 'core', lumpy: 0.35,
+          color: [...pr.matDef.color], viscous: pr.mat === 'iron' ? 0.72 : 0.0,
+          heat: 1.45, coolRate: 0.045, seed: Math.random() * 18, sublimateTimer: 0
+        });
+        // 2 smaller fractured meteorite nuggets scattered inside crater floor
+        const dX = pr.downX || -nz, dY = pr.downY || 0, dZ = pr.downZ || nx;
+        const dL = Math.hypot(dX, dY, dZ) || 1;
+        const t1x = dX / dL, t1y = dY / dL, t1z = dZ / dL;
+        const t2x = ny * t1z - nz * t1y, t2y = nz * t1x - nx * t1z, t2z = nx * t1y - ny * t1x;
+        const lastIm = this.impacts.length > 0 ? this.impacts[this.impacts.length - 1] : null;
+        const cRadF = lastIm ? lastIm.craterRad : (pr.visR * 4.0);
+        for (let m = 0; m < 2; m++) {
+          const ma = Math.random() * Math.PI * 2;
+          const mOff = Math.min(cRadF * 0.55, pr.visR * (1.8 + Math.random() * 2.5));
+          const mx = nx * rBase + (t1x * Math.cos(ma) + t2x * Math.sin(ma)) * mOff;
+          const my = ny * rBase + (t1y * Math.cos(ma) + t2y * Math.sin(ma)) * mOff;
+          const mz = nz * rBase + (t1z * Math.cos(ma) + t2z * Math.sin(ma)) * mOff;
+          const mR = coreR * (0.38 + Math.random() * 0.32);
+          this.pushEmbeddedRemnant({
+            x: mx, y: my, z: mz,
+            sx: mR * 1.2, sy: mR * 0.78, sz: mR * 0.95,
+            rotM: makeTangentRotMat3(nx, ny, nz, ma),
+            shape: 'fragment', meshKey: 'core', lumpy: 0.4,
+            color: [...pr.matDef.color], viscous: pr.mat === 'iron' ? 0.72 : 0.0,
+            heat: 1.15, coolRate: 0.06, seed: Math.random() * 25, sublimateTimer: 0
+          });
+        }
+      }
+    }
+
     buildRotMat3(rx, ry, rz) {
       const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
       const m = this.rotMat3;
@@ -14869,10 +15649,11 @@
       return m;
     }
 
-    // Orient 3D projectile mesh (Rod / Disc / Cube / Sphere / Fragment) along live velocity vector + attitude!
+    // Orient 3D projectile mesh (Rod / Disc / Cube / Sphere / Fragment) along live velocity vector + continuous shapePitch!
     buildProjectileRotMat3(pr) {
-      const ori = pr.orientDef || IMPACTOR_ORIENTS.headon;
-      if (ori.tumble) {
+      if (pr.frozenRotM) return pr.frozenRotM;
+      const isTumble = pr.tumble !== undefined ? pr.tumble : !!(pr.orientDef && pr.orientDef.tumble);
+      if (isTumble) {
         const tT = pr.tumbleFreezeAge != null ? pr.tumbleFreezeAge : pr.age;
         return this.buildRotMat3(tT * 4.2, tT * 2.9, tT * 1.7);
       }
@@ -14885,9 +15666,10 @@
       xx /= xl; xy /= xl; xz /= xl;
       let yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
 
-      // Apply attitude pitch (for Disc, local flat face is along Z so head-on = 90° edge-on and broadside = 0° flat!)
-      let pitch = ori.pitchRad;
-      if (pr.shape === 'disc') pitch = Math.PI * 0.5 - ori.pitchRad;
+      // Apply continuous attitude pitch (for Disc, local flat face is along Z so 0° = edge-on slicing and ±90° = broadside!)
+      const rawPitch = pr.pitchRad !== undefined ? pr.pitchRad : ((pr.orientDef && pr.orientDef.pitchRad) || 0);
+      let pitch = rawPitch;
+      if (pr.shape === 'disc') pitch = Math.PI * 0.5 - rawPitch;
       const c = Math.cos(pitch), s = Math.sin(pitch);
       const nyx = yx * c + zx * s, nyy = yy * c + zy * s, nyz = yz * c + zz * s;
       const nzx = zx * c - yx * s, nzy = zy * c - yy * s, nzz = zz * c - yz * s;
@@ -15478,8 +16260,8 @@
         gl.uniform3f(this.uEarth.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
         gl.uniform1f(this.uEarth.uIsHorizon, isHorizon ? 1.0 : 0.0);
         gl.uniform1i(this.uEarth.uBodyId, bId);
-        gl.uniform1f(this.uEarth.uCoreR, b.coreR || 0.242);
-        gl.uniform1f(this.uEarth.uOuterCoreR, b.outerCoreR || 0.48);
+        gl.uniform1f(this.uEarth.uCoreR, b.coreR !== undefined ? b.coreR : 0.242);
+        gl.uniform1f(this.uEarth.uOuterCoreR, b.outerCoreR !== undefined ? b.outerCoreR : 0.546);
         gl.uniform3fv(this.uEarth.uCoreColor, b.coreColor || SOLAR_BODIES.earth.coreColor);
         gl.uniform3fv(this.uEarth.uAtmoDay, bodyAtmoDay);
         gl.uniform3fv(this.uEarth.uMoonColA, b.surfColA || [0.3, 0.3, 0.32]);
@@ -15494,6 +16276,19 @@
           gl.uniform4fv(this.uEarth.uImpAxis, this.impAxisBuf);
         }
         gl.uniform1i(this.uEarth.uImpCount, this.impacts.length);
+        // Active blazing bolide atmospheric entry light on Overview planet/clouds!
+        let bolPrO = null, bolStrO = 0;
+        for (let pi = 0; pi < this.projectiles.length; pi++) {
+          const pr = this.projectiles[pi];
+          const bp = Math.max(pr.bowPlasma || 0, pr.penetrating ? pr.heat * 0.65 : 0);
+          if (bp > bolStrO) { bolStrO = bp; bolPrO = pr; }
+        }
+        if (bolPrO && bolStrO > 0.08 && bId !== 0) {
+          const sgnB = (bolPrO.mat === 'ice' || bolPrO.phys.beta > 0.05) ? -1.0 : 1.0;
+          gl.uniform4f(this.uEarth.uBolideLight, bolPrO.x, bolPrO.y, bolPrO.z, sgnB * Math.min(1.8, bolStrO * 0.85));
+        } else {
+          gl.uniform4f(this.uEarth.uBolideLight, 0, 0, 0, 0);
+        }
         gl.uniform1f(this.uEarth.uExposure, this.camExposure);
         gl.bindVertexArray(this.earthVao);
         gl.drawElements(gl.TRIANGLES, this.earthIdxCount, gl.UNSIGNED_INT, 0);
@@ -15698,11 +16493,14 @@
             gl.uniform3fv(this.uSurvey.uImpDelta, this._impDeltaBuf);
           }
           gl.uniform1i(this.uSurvey.uImpCount, this.impacts.length);
-          // Analytical Cast Shadows (closest active non-buried impactor + latest atmospheric plume/corona + transient flash bounce!)
+          // Analytical Cast Shadows + Active Blazing Bolide Entry Light + Airburst/Impact Flash Bounce!
+          let bolPrS = null, bolStrS = 0;
           if (bId !== 0 && this.projectiles.length > 0) {
             let bestPr = null, bestD2 = 1e18;
             for (let pi = 0; pi < this.projectiles.length; pi++) {
               const pr = this.projectiles[pi];
+              const bp = Math.max(pr.bowPlasma || 0, pr.penetrating ? pr.heat * 0.70 : 0);
+              if (bp > bolStrS) { bolStrS = bp; bolPrS = pr; }
               if (pr.penetrating) continue;
               const dxP = pr.x - this.camPos[0], dyP = pr.y - this.camPos[1], dzP = pr.z - this.camPos[2];
               const d2P = dxP * dxP + dyP * dyP + dzP * dzP;
@@ -15714,19 +16512,28 @@
           } else {
             gl.uniform4f(this.uSurvey.uProjShadow, 0, 0, 0, 0);
           }
+          if (bolPrS && bolStrS > 0.06 && bId !== 0) {
+            const sgnBS = (bolPrS.mat === 'ice' || bolPrS.phys.beta > 0.05) ? -1.0 : 1.0;
+            gl.uniform4f(this.uSurvey.uBolideLight, bolPrS.x - this.camPos[0], bolPrS.y - this.camPos[1], bolPrS.z - this.camPos[2], sgnBS * Math.min(2.2, bolStrS));
+          } else {
+            gl.uniform4f(this.uSurvey.uBolideLight, 0, 0, 0, 0);
+          }
           let latestIm = null;
           for (let ii = this.impacts.length - 1; ii >= 0; ii--) {
             const im = this.impacts[ii];
-            if (im.stretch >= 0 && im.age < 16.0 && im.craterDepth > 1e-7) { latestIm = im; break; }
+            if (im.stretch >= 0 && im.age < 16.0) { latestIm = im; break; }
           }
-          if (bId !== 0 && latestIm && b.hasAtmo && atmoHealth01 > 0.08) {
-            const rB = latestIm.rSurf || 1.0;
+          if (bId !== 0 && latestIm && (b.hasAtmo && atmoHealth01 > 0.08 || latestIm.age < 2.2)) {
+            const rB = latestIm.isAirburst ? (latestIm.rDet || latestIm.rSurf || 1.0) : (latestIm.rSurf || 1.0);
             const cR = Math.max(0.000006, latestIm.craterRad);
             const ag = latestIm.age;
             const plumeH = cR * Math.min(5.0, 0.55 + ag * 1.45);
             const capR = cR * Math.min(2.6, 0.80 + ag * 0.45);
-            const shOp = smoothstepCPU(0.0, 0.14, ag) * (1.0 - smoothstepCPU(7.0, 16.0, ag));
-            const flInt = Math.exp(-ag * 2.8) * Math.min(1.4, latestIm.heatLvl || 0.8);
+            // Only solid-surface crater plumes cast dark column shadows; airbursts still cast blinding thermal flash!
+            const shOp = (latestIm.craterDepth > 1e-7 && b.hasAtmo && atmoHealth01 > 0.08)
+              ? (smoothstepCPU(0.0, 0.14, ag) * (1.0 - smoothstepCPU(7.0, 16.0, ag)))
+              : 0.0;
+            const flInt = Math.exp(-ag * 2.8) * Math.min(1.6, latestIm.heatLvl || 0.8);
             const isCyanMode = (bId === 8 || bId === 9 || (bId === 3 && continentHeightCPU(latestIm.nx, latestIm.ny, latestIm.nz) <= (0.505 - (1.0 - this.oceanLiquid / 100) * 0.24))) ? 1.0 : 0.0;
             gl.uniform4f(this.uSurvey.uPlumeShadow0, latestIm.nx * rB - this.camPos[0], latestIm.ny * rB - this.camPos[1], latestIm.nz * rB - this.camPos[2], cR * 0.85);
             gl.uniform4f(this.uSurvey.uPlumeShadow1, latestIm.nx, latestIm.ny, latestIm.nz, plumeH);
@@ -15786,11 +16593,12 @@
         }
       }
 
-      // 2. Flying 3D Impactors, Disintegrated Planetary Slabs/Magma Lobes, Cracking-Crust Inner Molten Mantle & Multi-Body Orbital Companions!
+      // 2. Flying 3D Impactors, Persistent Embedded Remnants, Disintegrated Slabs/Magma Lobes, Inner Molten Mantle & Orbital Companions!
       const sysCompData = (!isHorizon && !this.disintegrated) ? this.getSystemCompanions() : { list: [], count: 0 };
       const drawCompInPass2 = sysCompData.count > 0 && !isSurvey;
       const drawInnerMantle = !isHorizon && !this.disintegrated && this.breakage > 0.45 && b.hasSolidSurface !== false;
-      if (this.projectiles.length > 0 || this.planetChunks.length > 0 || drawCompInPass2 || drawInnerMantle) {
+      const drawRemnants = !isHorizon && !this.disintegrated && this.embeddedRemnants.length > 0;
+      if (this.projectiles.length > 0 || drawRemnants || this.planetChunks.length > 0 || drawCompInPass2 || drawInnerMantle) {
         const cxS = isSurvey ? this.camPos[0] : 0;
         const cyS = isSurvey ? this.camPos[1] : 0;
         const czS = isSurvey ? this.camPos[2] : 0;
@@ -15813,6 +16621,7 @@
         gl.uniform1f(this.uBody.uTime, this.simTime);
         gl.uniform1f(this.uBody.uExposure, this.camExposure);
         gl.uniform1f(this.uBody.uStarVis, 0.0);
+        gl.uniform3f(this.uBody.uVelDir, 0, 0, 0);
 
         if (drawInnerMantle) {
           // Churning viscous molten interior sphere visible through discarding tectonic crust rifts (0.45 < uBreakage < 1.0 -> 1 draw call!)
@@ -15858,23 +16667,97 @@
           const mesh = this.shapeMeshes[shpKey] || this.shapeMeshes.sphere;
           gl.bindVertexArray(mesh.vao.vao);
           gl.uniform3f(this.uBody.uOffset, pr.x - cxS, pr.y - cyS, pr.z - czS);
-          // Isotropic vaporization shrink on contact + subtle 1.5 px readability floor on airless sub-pixel boulders!
+          const vMagP = Math.hypot(pr.vx, pr.vy, pr.vz);
+          const vHatX = vMagP > 1e-5 ? pr.vx / vMagP : 0;
+          const vHatY = vMagP > 1e-5 ? pr.vy / vMagP : 0;
+          const vHatZ = vMagP > 1e-5 ? pr.vz / vMagP : 0;
+          // Fate-aware contact deformation: Giant Moon squashes into oblate pancake; embedded penetrators keep full 3D shape; volatile ice shrinks!
           const penFrac = pr.penetrating ? Math.max(0, Math.min(1, pr.penAge / Math.max(0.012, pr.penDur))) : 0;
-          const buryScale = penFrac > 0.20 ? Math.max(0.06, 1.0 - ((penFrac - 0.20) / 0.80) * 0.92) : 1.0;
-          let drawR = pr.visR * buryScale;
-          if (isSurvey && !b.hasAtmo && !pr.penetrating) {
+          let sxP = pr.visR * shpDef.scale[0], syP = pr.visR * shpDef.scale[1], szP = pr.visR * shpDef.scale[2];
+          if (pr.penetrating) {
+            if (pr.fateRegime === 'giant') {
+              const sq = penFrac * penFrac * (3 - 2 * penFrac);
+              sxP = pr.visR * (1.0 + 0.28 * sq);
+              syP = pr.visR * (1.0 + 0.28 * sq);
+              szP = pr.visR * (1.0 - 0.44 * sq);
+            } else if (pr.fateRegime === 'embed') {
+              // Preserves exact 3D shape!
+            } else if (pr.fateRegime === 'slow_ice') {
+              const sc = 1.0 - 0.38 * penFrac;
+              sxP *= sc; syP *= sc; szP *= sc;
+            } else if (pr.fateRegime === 'meteorite') {
+              const sc = 1.0 - 0.48 * penFrac;
+              sxP *= sc; syP *= sc; szP *= sc;
+            } else {
+              const buryScale = penFrac > 0.18 ? Math.max(0.04, 1.0 - ((penFrac - 0.18) / 0.82) * 0.94) : 1.0;
+              sxP *= buryScale; syP *= buryScale; szP *= buryScale;
+            }
+          } else if (isSurvey && !b.hasAtmo) {
             const dCamB = Math.hypot(pr.x - this.camPos[0], pr.y - this.camPos[1], pr.z - this.camPos[2]);
-            drawR = Math.max(drawR, dCamB * 0.0018);
+            const floorR = dCamB * 0.0018;
+            if (pr.visR < floorR) {
+              const fMul = floorR / Math.max(1e-9, pr.visR);
+              sxP *= fMul; syP *= fMul; szP *= fMul;
+            }
           }
-          gl.uniform3f(this.uBody.uScaleVec, drawR * shpDef.scale[0], drawR * shpDef.scale[1], drawR * shpDef.scale[2]);
-          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildProjectileRotMat3(pr));
+          const rotP = this.buildProjectileRotMat3(pr);
+          gl.uniform3f(this.uBody.uScaleVec, sxP, syP, szP);
+          gl.uniformMatrix3fv(this.uBody.uRot, false, rotP);
           gl.uniform1f(this.uBody.uLumpy, shpDef.lumpy);
           gl.uniform1f(this.uBody.uSeed, 2.3);
           gl.uniform3fv(this.uBody.uColor, pr.matDef.color);
           gl.uniform1f(this.uBody.uHeat, pr.heat);
           gl.uniform1f(this.uBody.uRelativistic, pr.phys.beta > 0.05 ? 1.0 : 0.0);
-          gl.uniform1f(this.uBody.uViscous, 0.0);
+          gl.uniform1f(this.uBody.uViscous, pr.fateRegime === 'giant' && penFrac > 0.35 ? 1.0 : (pr.mat === 'ice' ? 0.50 : 0.0));
+          gl.uniform3f(this.uBody.uVelDir, pr.penetrating ? 0 : vHatX, pr.penetrating ? 0 : vHatY, pr.penetrating ? 0 : vHatZ);
           gl.drawElements(gl.TRIANGLES, mesh.idxCount, mesh.vao.idxType, 0);
+
+          // 2nd Pass: Detached Additive Atmospheric Bow-Shock Plasma Shroud & Tapered Wake (zero new shaders/VAOs!)
+          if (!pr.penetrating && (pr.bowPlasma || 0) > 0.08) {
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+            gl.depthMask(false);
+            gl.enable(gl.CULL_FACE);
+            gl.cullFace(gl.BACK);
+            gl.bindVertexArray(this.bodyVao.vao);
+            const bowR = Math.max(sxP, syP, szP);
+            gl.uniform3f(this.uBody.uScaleVec, bowR, bowR, bowR);
+            gl.uniform1f(this.uBody.uHeat, pr.bowPlasma);
+            gl.uniform1f(this.uBody.uViscous, -1.0);
+            gl.uniform3f(this.uBody.uVelDir, vHatX, vHatY, vHatZ);
+            gl.drawElements(gl.TRIANGLES, this.bodyIdxCount, this.bodyVao.idxType, 0);
+            gl.disable(gl.CULL_FACE);
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+          }
+        }
+        gl.uniform3f(this.uBody.uVelDir, 0, 0, 0);
+
+        // Persistent Surviving Impactors (Embedded rods/cubes/discs, cooling meteorites, slow ice cores & giant molten accretion mounds!)
+        if (drawRemnants) {
+          for (let ri = 0; ri < this.embeddedRemnants.length; ri++) {
+            const rm = this.embeddedRemnants[ri];
+            let vaoR, idxCntR, idxTpR;
+            if (rm.meshKey === 'core') {
+              vaoR = this.coreShardVao.vao; idxCntR = this.coreShardIdxCount; idxTpR = this.coreShardVao.idxType;
+            } else if (rm.meshKey === 'body') {
+              vaoR = this.bodyVao.vao; idxCntR = this.bodyIdxCount; idxTpR = this.bodyVao.idxType;
+            } else {
+              const sm = this.shapeMeshes[rm.shape] || this.shapeMeshes.sphere;
+              vaoR = sm.vao.vao; idxCntR = sm.idxCount; idxTpR = sm.vao.idxType;
+            }
+            gl.bindVertexArray(vaoR);
+            gl.uniform3f(this.uBody.uOffset, rm.x - cxS, rm.y - cyS, rm.z - czS);
+            gl.uniform3f(this.uBody.uScaleVec, rm.sx, rm.sy, rm.sz);
+            gl.uniformMatrix3fv(this.uBody.uRot, false, rm.rotM);
+            gl.uniform1f(this.uBody.uLumpy, rm.lumpy || 0.0);
+            gl.uniform1f(this.uBody.uSeed, rm.seed || 3.1);
+            gl.uniform3fv(this.uBody.uColor, rm.color);
+            gl.uniform1f(this.uBody.uHeat, rm.heat);
+            gl.uniform1f(this.uBody.uRelativistic, 0.0);
+            gl.uniform1f(this.uBody.uViscous, rm.viscous || 0.0);
+            gl.drawElements(gl.TRIANGLES, idxCntR, idxTpR, 0);
+          }
         }
 
         if (this.planetChunks.length > 0) {
@@ -16670,12 +17553,14 @@
         return;
       }
 
-      // 0D. Interactive clickable tags & hover rings for all orbiting 3D companion moons & parent planets!
+      // 0D. Interactive clickable tags & hover rings for all orbiting 3D companion moons & parent planets (strictly respects Space Nav Tags toggle!)
+      const showCompTags = this.showPlanetTags || this.warpLockEnabled;
       const compInfos = this.getCompanionScreenInfos(w, h, dpr);
       for (let ci = 0; ci < compInfos.length; ci++) {
         const { x: cpx, y: cpy, rPx, comp } = compInfos[ci];
         if (cpx <= 24 * dpr || cpx >= w - 24 * dpr || cpy <= 48 * dpr || cpy >= h - 48 * dpr) continue;
         const isHov = this.companionHover && this.companionHoverKey === comp.key;
+        if (!showCompTags && !isHov) continue;
         ctx.save();
         if (isHov) {
           ctx.strokeStyle = 'rgba(165, 226, 255, 0.78)';
@@ -16684,32 +17569,34 @@
           ctx.arc(cpx, cpy, rPx + 4 * dpr, 0, Math.PI * 2);
           ctx.stroke();
         }
-        const lblY = cpy + Math.max(18 * dpr, rPx + 6 * dpr);
-        const nameTxt = comp.name.toUpperCase();
-        ctx.font = `600 ${Math.round(9.0 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
-        const tw = ctx.measureText(nameTxt).width;
-        const padX = 6.5 * dpr;
-        const pillH = (isHov ? 25 : 15) * dpr;
-        const pillW = Math.max(tw + padX * 2, isHov ? 78 * dpr : 0);
-        ctx.fillStyle = isHov ? 'rgba(6, 12, 22, 0.80)' : 'rgba(6, 12, 22, 0.52)';
-        ctx.strokeStyle = isHov ? 'rgba(170, 228, 255, 0.52)' : 'rgba(195, 224, 255, 0.20)';
-        ctx.lineWidth = 1.0 * dpr;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH, 7 * dpr);
-        else ctx.rect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH);
-        ctx.fill();
-        ctx.stroke();
+        if (showCompTags) {
+          const lblY = cpy + Math.max(18 * dpr, rPx + 6 * dpr);
+          const nameTxt = comp.name.toUpperCase();
+          ctx.font = `600 ${Math.round(9.0 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
+          const tw = ctx.measureText(nameTxt).width;
+          const padX = 6.5 * dpr;
+          const pillH = (isHov ? 25 : 15) * dpr;
+          const pillW = Math.max(tw + padX * 2, isHov ? 78 * dpr : 0);
+          ctx.fillStyle = isHov ? 'rgba(6, 12, 22, 0.80)' : 'rgba(6, 12, 22, 0.52)';
+          ctx.strokeStyle = isHov ? 'rgba(170, 228, 255, 0.52)' : 'rgba(195, 224, 255, 0.20)';
+          ctx.lineWidth = 1.0 * dpr;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH, 7 * dpr);
+          else ctx.rect(cpx - pillW * 0.5, lblY - 2.5 * dpr, pillW, pillH);
+          ctx.fill();
+          ctx.stroke();
 
-        ctx.shadowColor = 'rgba(2, 6, 14, 0.90)';
-        ctx.shadowBlur = 5 * dpr;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = isHov ? 'rgba(238, 248, 255, 0.98)' : 'rgba(222, 238, 255, 0.86)';
-        ctx.fillText(nameTxt, cpx, lblY);
-        if (isHov) {
-          ctx.font = `600 ${Math.round(7.8 * dpr)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`;
-          ctx.fillStyle = 'rgba(155, 224, 255, 0.94)';
-          ctx.fillText('CLICK TO VISIT', cpx, lblY + 11.5 * dpr);
+          ctx.shadowColor = 'rgba(2, 6, 14, 0.90)';
+          ctx.shadowBlur = 5 * dpr;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = isHov ? 'rgba(238, 248, 255, 0.98)' : 'rgba(222, 238, 255, 0.86)';
+          ctx.fillText(nameTxt, cpx, lblY);
+          if (isHov) {
+            ctx.font = `600 ${Math.round(7.8 * dpr)}px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`;
+            ctx.fillStyle = 'rgba(155, 224, 255, 0.94)';
+            ctx.fillText('CLICK TO VISIT', cpx, lblY + 11.5 * dpr);
+          }
         }
         ctx.restore();
       }
@@ -17849,7 +18736,11 @@
       if (str <= 0.01) return;
 
       const dpr = w / Math.max(1, window.innerWidth);
-      const scaleR = (1.0 + limbBoost * 0.35) * dpr;
+      // Scale apparent Sun disk & corona physically by orbital distance (huge at Mercury 0.39 AU, tiny distant star at Neptune 30 AU / Pluto 39.5 AU!)
+      const auSun = Math.max(0.28, (this.body && this.body.orbitAU) ? this.body.orbitAU : 1.0);
+      const sunFlareDist = Math.max(0.22, Math.min(2.2, Math.pow(1.0 / auSun, 0.52)));
+      const sunDiskDist  = Math.max(0.16, Math.min(2.5, 1.0 / auSun));
+      const scaleR = (1.0 + limbBoost * 0.35) * dpr * sunFlareDist;
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -17887,8 +18778,8 @@
       ctx.arc(x, y, rCorona, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Blinding Crisp Solar Photosphere Core
-      const rCore = 9.5 * scaleR;
+      // 3. Blinding Crisp Solar Photosphere Core (physically scaled by 1/AU!)
+      const rCore = Math.max(1.8, 8.8 * sunDiskDist) * (1.0 + limbBoost * 0.25) * dpr;
       const coreGrad = ctx.createRadialGradient(x, y, 0, x, y, rCore);
       coreGrad.addColorStop(0.00, `rgba(255, 255, 255, ${str})`);
       coreGrad.addColorStop(0.60, `rgba(255, 252, 242, ${0.96 * str})`);
@@ -18059,24 +18950,269 @@
     toastTimer = setTimeout(() => impactToast.classList.add('hidden'), 3400);
   };
 
-  const presetSelect    = document.getElementById('presetSelect');
-  const valShape        = document.getElementById('valShape');
-  const valOrient       = document.getElementById('valOrient');
-  const orientGroupEl   = document.getElementById('orientGroup');
+  const presetSelect      = document.getElementById('presetSelect');
+  const valShape          = document.getElementById('valShape');
+  const valShapePitch     = document.getElementById('valShapePitch');
+  const sliderShapePitch  = document.getElementById('sliderShapePitch');
+  const btnShapeTumble    = document.getElementById('btnShapeTumble');
+  const orientGroupEl     = document.getElementById('orientGroup');
+  const impactGeomCanvas  = document.getElementById('impactGeomCanvas');
+  const impactGeomCtx     = impactGeomCanvas ? impactGeomCanvas.getContext('2d') : null;
+  let geomTumbleRaf = 0;
+  let geomDragMode = null; // 'approach' | 'pitch' | null
+
+  function getApproachZone(deg) {
+    if (deg <= 18) return { label: 'Glancing', color: 'rgba(255, 134, 102, 0.94)' };
+    if (deg < 60)  return { label: 'Oblique',  color: 'rgba(255, 206, 134, 0.94)' };
+    return { label: 'Direct', color: 'rgba(164, 228, 255, 0.94)' };
+  }
+
+  function getImpactGeomLayout(w, h) {
+    const cx = w * 0.64;
+    const cy = h * 0.83;
+    const arcR = Math.min(w * 0.50, h * 0.72);
+    const radA = (Math.max(5, Math.min(90, sim.cfg.angle)) * Math.PI) / 180;
+    const dirX = -Math.cos(radA), dirY = -Math.sin(radA); // points UP-LEFT along incoming path
+    const hx = cx + dirX * arcR, hy = cy + dirY * arcR;
+    const sx = cx + dirX * (arcR * 0.56), sy = cy + dirY * (arcR * 0.56);
+    return { cx, cy, arcR, radA, dirX, dirY, hx, hy, sx, sy };
+  }
+
+  function drawImpactGeomCanvas() {
+    if (!impactGeomCanvas || !impactGeomCtx) return;
+    const rect = impactGeomCanvas.getBoundingClientRect();
+    const cssW = Math.max(160, Math.round(rect.width || 210));
+    const cssH = Math.max(96, Math.round(rect.height || 112));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
+    if (impactGeomCanvas.width !== pw || impactGeomCanvas.height !== ph) {
+      impactGeomCanvas.width = pw;
+      impactGeomCanvas.height = ph;
+    }
+    const ctx = impactGeomCtx;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const lay = getImpactGeomLayout(cssW, cssH);
+    const { cx, cy, arcR, radA, hx, hy, sx, sy } = lay;
+    const bNow = sim.body || SOLAR_BODIES.earth;
+    const atmoC = bNow.atmoDay || [0.35, 0.70, 1.0];
+    const rA = Math.round(Math.min(255, atmoC[0] * 255));
+    const gA = Math.round(Math.min(255, atmoC[1] * 255));
+    const bA = Math.round(Math.min(255, atmoC[2] * 255));
+
+    // 1. Quadrant Angle Wedges (Glancing 5-18 deg | Oblique 19-59 deg | Direct 60-90 deg)
+    const drawWedge = (a0Deg, a1Deg, fill) => {
+      const a0 = Math.PI + (a0Deg * Math.PI) / 180;
+      const a1 = Math.PI + (a1Deg * Math.PI) / 180;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, arcR, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    drawWedge(0, 18,  'rgba(255, 118, 86, 0.20)');
+    drawWedge(18, 60, 'rgba(255, 198, 124, 0.08)');
+    drawWedge(60, 90, 'rgba(148, 220, 255, 0.08)');
+
+    // Outer protractor arc + reference normal/horizon hairlines
+    ctx.strokeStyle = 'rgba(205, 232, 255, 0.20)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, arcR, Math.PI, Math.PI * 1.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(205, 232, 255, 0.14)';
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - arcR - 4);
+    ctx.moveTo(cx, cy); ctx.lineTo(cx - arcR - 6, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 2. Curved Planet Horizon Arc + Atmosphere Glow
+    const pRad = 260;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy + pRad, pRad, Math.PI * 1.25, Math.PI * 1.75);
+    ctx.lineTo(cssW, cssH);
+    ctx.lineTo(0, cssH);
+    ctx.closePath();
+    const gndGrad = ctx.createLinearGradient(0, cy - 2, 0, cssH);
+    gndGrad.addColorStop(0, `rgba(${rA}, ${gA}, ${bA}, 0.26)`);
+    gndGrad.addColorStop(1, 'rgba(10, 16, 26, 0.92)');
+    ctx.fillStyle = gndGrad;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${rA}, ${gA}, ${bA}, 0.65)`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy + pRad, pRad, Math.PI * 1.25, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.restore();
+
+    // Impact footprint tick width responds live to craterStretch / widthMod!
+    const orientArg = { pitchDeg: sim.cfg.shapePitch, tumble: !!sim.cfg.shapeTumble };
+    const physNow = computeImpactPhysics(sim.cfg.diam, sim.cfg.speed, sim.cfg.angle, sim.cfg.mat, sim.cfg.shape, orientArg, bNow);
+    const footHalf = Math.min(28, 7 + (physNow.craterStretch - 1.0) * 6.5 + (physNow.widthMod - 0.7) * 5.0);
+    ctx.strokeStyle = sim.cfg.angle <= 18 ? 'rgba(255, 134, 98, 0.92)' : 'rgba(255, 206, 136, 0.85)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - footHalf * 0.6, cy);
+    ctx.lineTo(cx + footHalf * 1.35, cy);
+    ctx.stroke();
+
+    // 3. Dashed Incoming Trajectory Arrow + Draggable Approach Handle
+    const zone = getApproachZone(sim.cfg.angle);
+    ctx.strokeStyle = zone.color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3.5, 3.5]);
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Contact dot
+    ctx.fillStyle = zone.color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Draggable outer approach handle
+    ctx.fillStyle = 'rgba(8, 16, 28, 0.92)';
+    ctx.strokeStyle = zone.color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 4. Live Rotatable Impactor Shape Silhouette + Draggable Cyan Attitude Ring
+    const isSphere = sim.cfg.shape === 'sphere';
+    const livePitchDeg = sim.cfg.shapeTumble
+      ? ((performance.now() * 0.14) % 360) - 180
+      : sim.cfg.shapePitch;
+    const velCanvasAng = Math.atan2(cy - hy, cx - hx); // points along incoming velocity (down-right)
+    const shapeAng = velCanvasAng + (livePitchDeg * Math.PI) / 180;
+    const ringR = 19;
+
+    if (!isSphere) {
+      ctx.strokeStyle = sim.cfg.shapeTumble ? 'rgba(145, 224, 255, 0.52)' : 'rgba(145, 224, 255, 0.34)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      // Draggable cyan attitude pip on attitude ring
+      const pipX = sx + Math.cos(shapeAng) * ringR;
+      const pipY = sy + Math.sin(shapeAng) * ringR;
+      ctx.fillStyle = '#9be4ff';
+      ctx.beginPath();
+      ctx.arc(pipX, pipY, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(shapeAng);
+    const matC = (IMPACTOR_MATS[sim.cfg.mat] || IMPACTOR_MATS.rock).color;
+    const fillCol = `rgb(${Math.round(matC[0] * 215 + 30)}, ${Math.round(matC[1] * 215 + 30)}, ${Math.round(matC[2] * 215 + 30)})`;
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = 'rgba(235, 248, 255, 0.85)';
+    ctx.lineWidth = 1.15;
+    if (sim.cfg.shape === 'rod') {
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(-13.5, -2.9, 27, 5.8, 2.8); }
+      else { ctx.beginPath(); ctx.rect(-13.5, -2.9, 27, 5.8); }
+      ctx.fill(); ctx.stroke();
+    } else if (sim.cfg.shape === 'disc') {
+      // 0 deg = thin edge-on slicing along velocity (+X); 90 deg = broadside flat face!
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12.5, 3.3, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (sim.cfg.shape === 'cube') {
+      ctx.beginPath();
+      ctx.rect(-7, -7, 14, 14);
+      ctx.fill(); ctx.stroke();
+    } else if (sim.cfg.shape === 'fragment') {
+      ctx.beginPath();
+      ctx.moveTo(10, -1); ctx.lineTo(5, 7); ctx.lineTo(-4, 8); ctx.lineTo(-10, 2); ctx.lineTo(-7, -7); ctx.lineTo(3, -8);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 5. Corner Micro-HUD Badge (Zone + Effective Cross-Section + Hint)
+    ctx.font = '600 9px ui-monospace, "SF Mono", Menlo, monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = zone.color;
+    ctx.fillText(zone.label.toUpperCase(), cssW - 8, 7);
+    ctx.fillStyle = 'rgba(210, 232, 248, 0.72)';
+    ctx.fillText(`${physNow.areaRatio.toFixed(2)}× area`, cssW - 8, 19);
+    if (sim.cfg.angle <= 18) {
+      ctx.fillStyle = 'rgba(255, 160, 124, 0.85)';
+      ctx.fillText(`${physNow.craterStretch.toFixed(1)}× trench`, cssW - 8, 31);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(190, 218, 242, 0.50)';
+    ctx.font = '500 8.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+    ctx.fillText(isSphere ? 'Drag arc to aim' : 'Drag arc or shape', 8, 7);
+
+    ctx.restore();
+  }
+
+  function updateGeomTumbleLoop() {
+    const visible = moreImpactorOpts && !moreImpactorOpts.classList.contains('hidden');
+    if (sim.cfg.shapeTumble && sim.cfg.shape !== 'sphere' && visible) {
+      if (!geomTumbleRaf) {
+        const tick = () => {
+          const stillOn = sim.cfg.shapeTumble && sim.cfg.shape !== 'sphere' && moreImpactorOpts && !moreImpactorOpts.classList.contains('hidden');
+          if (!stillOn) { geomTumbleRaf = 0; return; }
+          drawImpactGeomCanvas();
+          geomTumbleRaf = requestAnimationFrame(tick);
+        };
+        geomTumbleRaf = requestAnimationFrame(tick);
+      }
+    } else if (geomTumbleRaf) {
+      cancelAnimationFrame(geomTumbleRaf);
+      geomTumbleRaf = 0;
+    }
+  }
 
   function syncImpactorUI() {
     valSize.textContent  = formatDiam(sim.cfg.diam);
     valSpeed.textContent = formatSpeed(sim.cfg.speed);
-    valAngle.textContent = `${sim.cfg.angle}°`;
+    const zone = getApproachZone(sim.cfg.angle);
+    valAngle.textContent = `${sim.cfg.angle}° · ${zone.label}`;
     const mat = IMPACTOR_MATS[sim.cfg.mat];
     const shp = IMPACTOR_SHAPES[sim.cfg.shape] || IMPACTOR_SHAPES.sphere;
-    const ori = IMPACTOR_ORIENTS[sim.cfg.orient] || IMPACTOR_ORIENTS.headon;
     valDensity.textContent = mat.density > 1e6 ? 'Degenerate' : `${(mat.density / 1000).toFixed(1)} g/cm³`;
-    if (valShape)  valShape.textContent  = shp.name;
-    if (valOrient) valOrient.textContent = ori.name;
-    if (orientGroupEl) orientGroupEl.classList.toggle('hidden', sim.cfg.shape === 'sphere');
+    if (valShape) valShape.textContent = shp.name;
 
-    const p = computeImpactPhysics(sim.cfg.diam, sim.cfg.speed, sim.cfg.angle, sim.cfg.mat, sim.cfg.shape, sim.cfg.orient, sim.body);
+    const isSphere = sim.cfg.shape === 'sphere';
+    if (orientGroupEl) orientGroupEl.classList.toggle('is-disabled', isSphere);
+    if (sliderShapePitch) sliderShapePitch.value = String(Math.round(sim.cfg.shapePitch));
+    if (btnShapeTumble) {
+      btnShapeTumble.classList.toggle('is-active', !!sim.cfg.shapeTumble && !isSphere);
+      btnShapeTumble.setAttribute('aria-pressed', sim.cfg.shapeTumble && !isSphere ? 'true' : 'false');
+    }
+    if (valShapePitch) {
+      if (isSphere) valShapePitch.textContent = 'Symmetric';
+      else if (sim.cfg.shapeTumble) valShapePitch.textContent = 'Tumble';
+      else {
+        const pDeg = Math.round(sim.cfg.shapePitch);
+        const tag = Math.abs(pDeg) <= 3 ? 'Head-On' : (Math.abs(pDeg) >= 87 ? 'Sideways' : `${pDeg > 0 ? '+' : ''}${pDeg}°`);
+        valShapePitch.textContent = tag;
+      }
+    }
+
+    const orientArg = { pitchDeg: sim.cfg.shapePitch, tumble: !!sim.cfg.shapeTumble };
+    const p = computeImpactPhysics(sim.cfg.diam, sim.cfg.speed, sim.cfg.angle, sim.cfg.mat, sim.cfg.shape, orientArg, sim.body);
     previewEnergy.textContent = formatEnergy(p.energyJ);
     previewTnt.textContent    = formatTNT(p.tonsTNT);
 
@@ -18087,6 +19223,9 @@
     else if (p.bindPct >= 0.01) parts.push(`${p.bindPct >= 100 ? p.bindPct.toFixed(0) : p.bindPct.toFixed(2)}% E_bind`);
     else if (p.subEscape) parts.push('Sub-escape');
     previewMeta.textContent = parts.join(' · ');
+
+    drawImpactGeomCanvas();
+    updateGeomTumbleLoop();
   }
 
   function setCustomPreset() {
@@ -18102,13 +19241,14 @@
     sim.cfg.mat    = p.mat;
     sim.cfg.shape  = p.shape || 'sphere';
     sim.cfg.orient = p.orient || 'headon';
+    sim.cfg.shapeTumble = sim.cfg.orient === 'tumbling';
+    sim.cfg.shapePitch  = sim.cfg.orient === 'broadside' ? 90 : (sim.cfg.orient === 'angled' ? 45 : 0);
     sliderSize.value  = diamToSlider(p.diam);
     sliderSpeed.value = speedToSlider(p.speed);
     sliderAngle.value = p.angle;
     if (presetSelect) presetSelect.value = key;
     document.querySelectorAll('#matSelector .mat-btn').forEach(el => el.classList.toggle('is-active', el.dataset.mat === sim.cfg.mat));
     document.querySelectorAll('#shapeSelector .shape-btn').forEach(el => el.classList.toggle('is-active', el.dataset.shape === sim.cfg.shape));
-    document.querySelectorAll('#orientSelector .mat-btn').forEach(el => el.classList.toggle('is-active', el.dataset.orient === sim.cfg.orient));
     syncImpactorUI();
   }
 
@@ -18132,6 +19272,80 @@
     syncImpactorUI();
     sim.needsRender = true;
   });
+  sliderShapePitch?.addEventListener('input', () => {
+    sim.cfg.shapePitch = parseInt(sliderShapePitch.value, 10);
+    sim.cfg.shapeTumble = false;
+    setCustomPreset();
+    syncImpactorUI();
+    sim.needsRender = true;
+  });
+  btnShapeTumble?.addEventListener('click', () => {
+    if (sim.cfg.shape === 'sphere') return;
+    sim.cfg.shapeTumble = !sim.cfg.shapeTumble;
+    setCustomPreset();
+    syncImpactorUI();
+    sim.needsRender = true;
+  });
+
+  // Interactive Dual-Drag on #impactGeomCanvas (drag cyan ring/shape -> Shape Rotation; drag arc -> Approach Angle!)
+  if (impactGeomCanvas) {
+    const handleGeomDrag = (e) => {
+      const rect = impactGeomCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const lay = getImpactGeomLayout(rect.width || 210, rect.height || 112);
+      if (geomDragMode === 'pitch') {
+        const velAng = Math.atan2(lay.cy - lay.hy, lay.cx - lay.hx);
+        const ptrAng = Math.atan2(py - lay.sy, px - lay.sx);
+        let diffDeg = ((ptrAng - velAng) * 180) / Math.PI;
+        while (diffDeg > 180) diffDeg -= 360;
+        while (diffDeg < -180) diffDeg += 360;
+        if (diffDeg > 90) diffDeg = diffDeg - 180;
+        if (diffDeg < -90) diffDeg = diffDeg + 180;
+        // Soft snap to 0°, ±45°, ±90°
+        for (const snap of [-90, -45, 0, 45, 90]) {
+          if (Math.abs(diffDeg - snap) <= 3.5) { diffDeg = snap; break; }
+        }
+        sim.cfg.shapePitch = Math.max(-90, Math.min(90, Math.round(diffDeg)));
+        sim.cfg.shapeTumble = false;
+      } else {
+        const dx = lay.cx - px;
+        const dy = lay.cy - py;
+        let deg = (Math.atan2(Math.max(1, dy), Math.max(0, dx)) * 180) / Math.PI;
+        deg = Math.max(5, Math.min(90, Math.round(deg)));
+        sim.cfg.angle = deg;
+        sliderAngle.value = deg;
+      }
+      setCustomPreset();
+      syncImpactorUI();
+      sim.needsRender = true;
+    };
+    impactGeomCanvas.addEventListener('pointerdown', (e) => {
+      const rect = impactGeomCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const lay = getImpactGeomLayout(rect.width || 210, rect.height || 112);
+      const distShape = Math.hypot(px - lay.sx, py - lay.sy);
+      geomDragMode = (sim.cfg.shape !== 'sphere' && distShape <= 24) ? 'pitch' : 'approach';
+      impactGeomCanvas.setPointerCapture?.(e.pointerId);
+      handleGeomDrag(e);
+    });
+    impactGeomCanvas.addEventListener('pointermove', (e) => {
+      if (!geomDragMode) return;
+      handleGeomDrag(e);
+    });
+    const endGeomDrag = () => { geomDragMode = null; };
+    impactGeomCanvas.addEventListener('pointerup', endGeomDrag);
+    impactGeomCanvas.addEventListener('pointercancel', endGeomDrag);
+    impactGeomCanvas.addEventListener('dblclick', () => {
+      if (sim.cfg.shape === 'sphere') return;
+      sim.cfg.shapePitch = 0;
+      sim.cfg.shapeTumble = false;
+      setCustomPreset();
+      syncImpactorUI();
+      sim.needsRender = true;
+    });
+  }
 
   document.getElementById('matSelector')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.mat-btn');
@@ -18149,15 +19363,7 @@
     document.querySelectorAll('#shapeSelector .shape-btn').forEach(el => el.classList.toggle('is-active', el === btn));
     setCustomPreset();
     syncImpactorUI();
-  });
-
-  document.getElementById('orientSelector')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.mat-btn');
-    if (!btn) return;
-    sim.cfg.orient = btn.dataset.orient;
-    document.querySelectorAll('#orientSelector .mat-btn').forEach(el => el.classList.toggle('is-active', el === btn));
-    setCustomPreset();
-    syncImpactorUI();
+    sim.needsRender = true;
   });
 
   // Single-Damaged-World Confirmation Guard (Only 1 damaged planet/moon allowed; reminds user previous world will reset!)
@@ -18205,6 +19411,8 @@
   btnMoreImpactor?.addEventListener('click', () => {
     const open = moreImpactorOpts?.classList.toggle('hidden') === false;
     btnMoreImpactor.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) drawImpactGeomCanvas();
+    updateGeomTumbleLoop();
   });
 
   // Solar System Body Navigator (#bodySelect & #pauseBodySelect) — Populated dynamically from SOLAR_ORDER with system <optgroup>s!
