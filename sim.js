@@ -12,6 +12,8 @@
   const E_BIND_EARTH = 2.24e32; // Earth gravitational binding energy (J)
   const R_EARTH_KM   = 6371;
   const G_SURFACE    = 9.81;
+  const IS_MOBILE    = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+    !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
   // ---- Full Navigable & Affectable Solar System Catalog (Real Radius, Gravity, Binding Energy, Atmospheres & Interiors!) ----
   const SOLAR_ORDER = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
@@ -192,11 +194,11 @@
   };
 
   const IMPACTOR_SHAPES = {
-    sphere:   { name: 'Sphere',   scale: [1.0, 1.0, 1.0],   areaHead: 1.00, areaSide: 1.00, stretchSide: 1.00, lumpy: 0.08 },
-    rod:      { name: 'Rod',      scale: [0.36, 0.36, 2.45], areaHead: 0.24, areaSide: 2.40, stretchSide: 2.05, lumpy: 0.0  },
-    cube:     { name: 'Cube',     scale: [0.92, 0.92, 0.92], areaHead: 1.24, areaSide: 1.24, stretchSide: 1.12, lumpy: 0.0  },
-    disc:     { name: 'Disc',     scale: [1.62, 1.62, 0.32], areaHead: 0.42, areaSide: 2.65, stretchSide: 1.45, lumpy: 0.0  },
-    fragment: { name: 'Fragment', scale: [1.18, 0.80, 1.06], areaHead: 1.06, areaSide: 1.26, stretchSide: 1.22, lumpy: 0.85 }
+    sphere:   { name: 'Sphere',   scale: [1.0, 1.0, 1.0],      areaHead: 1.00, areaSide: 1.00, stretchSide: 1.00, lumpy: 0.08 },
+    rod:      { name: 'Rod',      scale: [0.46, 0.46, 3.15],   areaHead: 0.24, areaSide: 2.40, stretchSide: 2.05, lumpy: 0.0  },
+    cube:     { name: 'Cube',     scale: [0.806, 0.806, 0.806], areaHead: 1.24, areaSide: 1.24, stretchSide: 1.12, lumpy: 0.0  },
+    disc:     { name: 'Disc',     scale: [1.26, 1.26, 0.42],   areaHead: 0.42, areaSide: 2.65, stretchSide: 1.45, lumpy: 0.0  },
+    fragment: { name: 'Fragment', scale: [1.18, 0.80, 1.06],   areaHead: 1.06, areaSide: 1.26, stretchSide: 1.22, lumpy: 0.85 }
   };
 
   const IMPACTOR_ORIENTS = {
@@ -322,26 +324,27 @@
     };
   }
 
-  // Shared 1:1 Crater Visual Radius & Depth (True physical meter-scale for small objects; gentle readability boost only for regional/global basins!)
+  // Shared 1:1 Crater Visual Radius & Melosh/Pike Simple-to-Complex Depth Curve (Exact physical scale from 10 cm to 3,500 km!)
   function computeCraterVisuals(phys, angleDeg, isAirburst = false, isSkip = false, bodyDef = SOLAR_BODIES.earth) {
     const b = bodyDef || SOLAR_BODIES.earth;
     const rKm = b.radiusKm || R_EARTH_KM;
     const sinA = Math.max(0.18, Math.sin((angleDeg * Math.PI) / 180));
-    const widthMod = phys.widthMod || 1.0;
     const depthMod = phys.depthMod || 1.0;
     const physRad = Math.min(0.85, (phys.craterKm * 0.5) / rKm);
-    const boostKm = Math.max(8, rKm * 0.004);
-    const globalBoost = phys.craterKm > boostKm
-      ? Math.min(0.56, Math.pow((phys.craterKm - boostKm) / (rKm * 0.22), 0.72) * 0.44)
-      : 0.0;
     const isRelSurface = !!(phys.isRelGroundBeam || (phys.beta >= 0.08 && phys.energyJ > 1e14));
     const suppressBowl = (isAirburst && !isRelSurface) || isSkip;
     const craterRad = suppressBowl
-      ? Math.min(0.22, physRad * 0.65)
-      : Math.max(4e-7, Math.min(0.85, (physRad + globalBoost) * widthMod));
+      ? Math.max(4e-7, Math.min(0.65, physRad * 0.65))
+      : Math.max(4e-7, Math.min(0.85, physRad));
+    const dSC_km = ((b && b.dSC_m) ? b.dSC_m : 3200) / 1000;
+    const D = Math.max(1e-4, phys.craterKm);
+    const sinPow = Math.pow(sinA, 0.35);
+    const depthKm = D <= dSC_km
+      ? (0.20 * D * sinPow)
+      : Math.max(D * 0.045, 0.20 * dSC_km * Math.pow(D / dSC_km, 0.35) * sinPow);
     const craterDepth = suppressBowl
       ? (isSkip ? Math.min(0.015, craterRad * 0.16) : 0.0)
-      : Math.max(1.5e-7, Math.min(0.54, craterRad * 0.42 * Math.pow(sinA, 0.35) * depthMod));
+      : Math.max(1.5e-7, Math.min(0.48, (depthKm / rKm) * depthMod));
     return { craterRad, craterDepth, physRad };
   }
 
@@ -557,6 +560,8 @@
       this.shiftCut = 0;     // brief DSG torque-cut dip for authentic glued gear shifts
       this.lastShiftT = 0;
       this._lastBounceT = 0;
+      this._lastImpactT = -1;
+      this._lastWhooshT = -1;
       this._flightSilenced = true;
       this._warpActive = false;
       this._isSuspended = false;
@@ -1847,6 +1852,8 @@
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
+        if (now - this._lastImpactT < 0.045) return;
+        this._lastImpactT = now;
         let logE, o;
         if (opts === null && typeof val === 'number' && val <= 1.05) {
           logE = 8.0 + Math.max(0, Math.min(1, val)) * 20.0;
@@ -2086,6 +2093,8 @@
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running' || !this.noiseBuf) return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
+        if (now - this._lastWhooshT < 0.045) return;
+        this._lastWhooshT = now;
         const src = ctx.createBufferSource();
         src.buffer = this.noiseBuf;
         const flt = ctx.createBiquadFilter();
@@ -2124,6 +2133,9 @@
         u.z
       );
     }
+    float fbm2(vec3 p) {
+      return 0.54 * noise3(p) + 0.2484 * noise3(p * 2.12);
+    }
     float fbm3(vec3 p) {
       float v = 0.0, a = 0.54;
       for (int i = 0; i < 3; i++) {
@@ -2157,6 +2169,10 @@
     }
     vec3 acesTone(vec3 x) {
       return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+    vec3 filmicTonemap(vec3 lit, float expGain) {
+      vec3 c = max(vec3(0.0), lit * expGain - vec3(0.004)) * 1.045;
+      return acesTone(c);
     }
     vec4 applyLogDepth(vec4 clip, float logC, float logF) {
       if (logF > 0.0 && clip.w > 0.0) {
@@ -2589,7 +2605,7 @@
         float coreEmiss = isSun ? 1.0 : (isIce ? 0.62 : (uBodyId == 4 ? 0.60 : 0.90));
         vec3 col = baseCore * mix(0.42 + 0.65 * ndlC, 1.0, coreEmiss);
         col += rimGlow * fres * (isSun ? 0.65 : 0.42) + vec3(1.8, 1.4, 0.8) * dissRim;
-        fragColor = vec4(acesTone(col), 1.0);
+        fragColor = vec4(filmicTonemap(col, uExposure), 1.0);
         return;
       }
 
@@ -2608,7 +2624,7 @@
         float slag = fbm3(vPos * 9.0);
         vec3 innerSlag = mix(vec3(0.08, 0.04, 0.04), blackbody(1450.0 + slag * 1800.0 + uBreakage * 900.0), 0.45 + 0.5 * slag);
         innerSlag += blackbody(3200.0) * dissRim;
-        fragColor = vec4(acesTone(uThermal > 0.5 ? thermalFLIR(2200.0) : innerSlag), 1.0);
+        fragColor = vec4(uThermal > 0.5 ? thermalFLIR(2200.0) : filmicTonemap(innerSlag, uExposure), 1.0);
         return;
       }
 
@@ -2630,6 +2646,7 @@
       float ruptureHeat = 0.0;
       float oceanCaldera = 0.0;
       float oceanFoam = 0.0;
+      float glacierMoat = 0.0;
       vec3 craterNormPush = vec3(0.0);
       vec3 ruptureNormPush = vec3(0.0);
       vec3 shockDisp = vec3(0.0);
@@ -2774,7 +2791,7 @@
               }
               // Land Rupture: branching radial fault fissures (0.78..2.45 R) + scalloped concentric terrace slumps!
               if (vFaceType < 0.5 && rRatio > 0.52 && rRatio < 2.55 && tLen > 1e-6) {
-                float nFreq = clamp(18.0 / max(cRad, 0.00015), 24.0, 2400.0);
+                float nFreq = clamp(18.0 / max(cRad, 0.00001), 24.0, 24000.0);
                 float fWarp = (noise3(dir * nFreq + impDir * 7.3) - 0.5) * 1.45;
                 float fWarp2 = (noise3(dir * (nFreq * 2.3) - impDir * 4.1) - 0.5) * 0.65;
                 float nRays = 7.0 + floor(fract(abs(impDir.x * 17.3 + impDir.z * 31.7)) * 5.0);
@@ -2800,13 +2817,17 @@
                   ruptureNormPush += (tangOrtho * (radCrack * sideSgn * 0.48) - tUnit * (slump * 0.54)) * smoothstep(0.06, 0.52, uES);
                 }
               }
-              // Earth Deep Ocean Thermal Caldera & Churning Foam Ring!
+              // Earth Deep Ocean Thermal Caldera, Churning Foam Ring & Polar Glacier Meltwater Moat!
               if (uBodyId == 3 && vFaceType < 0.5 && rRatio < 3.6) {
                 float wRefill = smoothstep(1.2, 7.5, age);
                 float cald = (1.0 - smoothstep(0.65, 1.38, rRatio)) * (0.28 + 0.72 * wRefill) * exp(-age * 0.016);
                 float fRing = exp(-pow((rRatio - (0.95 + wRefill * 0.35)) / 0.28, 2.0)) * exp(-age * 0.042);
                 oceanCaldera = max(oceanCaldera, cald);
                 oceanFoam = max(oceanFoam, fRing);
+                if (rRatio > 0.88 && rRatio < 1.40) {
+                  float gM = smoothstep(0.88, 1.00, rRatio) * (1.0 - smoothstep(1.12, 1.38, rRatio)) * excMask;
+                  glacierMoat = max(glacierMoat, gM);
+                }
               }
               // Airless Rocky Worlds (Moon & Mercury): bright radial crushed-regolith ejecta ray streaks!
               if (isAirless && vFaceType < 0.5 && curRadS > 0.002 && ang > curRadS * 0.85 && ang < curRadS * 3.6 && tLen > 0.0001) {
@@ -2981,7 +3002,7 @@
         col += blackbody(3400.0) * dissRim;
         col += vec3(0.55, 0.90, 1.25) * pWave * 0.72;
         col += vec3(1.25, 0.58, 0.22) * sWave * 0.68;
-        fragColor = vec4(acesTone(col), 1.0);
+        fragColor = vec4(filmicTonemap(col, uExposure), 1.0);
         return;
       }
 
@@ -2993,7 +3014,8 @@
       float landH = fbm4(terrainCoord);
       float detail = fbm3(terrainCoord * 4.6 + vec3(-2.1, 1.4, 0.6));
       float ridgeM = 1.0 - abs(fbm3(dirDisp * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0);
-      float fineH  = noise3(terrainCoord * 18.0 + vec3(3.1, -1.9, 2.4));
+      float fineH  = 0.65 * noise3(terrainCoord * 22.0 + vec3(3.1, -1.9, 2.4))
+                   + 0.35 * noise3(terrainCoord * 54.0 + vec3(-1.2, 4.3, -2.7));
       float lat = uIsHorizon > 0.5 ? 0.35 : abs(dirDisp.y);
       float seaBase = uIsHorizon > 0.5 ? 0.485 : 0.505;
       float seaLevel = seaBase - (1.0 - uOceanHealth) * 0.24;
@@ -3008,7 +3030,7 @@
       bool hasRelief = isSolid && !isOcean;
       vec3 microBump = vec3(0.0);
       if (hasRelief) {
-        float mH0 = ridgeM * ridgeM * 0.14 + detail * 0.05;
+        float mH0 = ridgeM * ridgeM * 0.14 + detail * 0.05 + fineH * 0.022;
         float dhx = clamp(dFdx(mH0), -0.14, 0.14);
         float dhy = clamp(dFdy(mH0), -0.14, 0.14);
         float pxInv = 1.0 / max(1e-5, length(dPdxE) + length(dPdyE));
@@ -3067,6 +3089,7 @@
       float specStr = 0.0;
       float tempK = 288.0;
       float polarIceG = 0.0;
+      float desertG = 0.0;
 
       if (uBodyId == 0) {
         // SUN: Boiling convective photosphere granules + magnetic sunspots + limb darkening!
@@ -3195,6 +3218,7 @@
           vec3 stone  = mix(vec3(0.36, 0.34, 0.32), vec3(0.56, 0.54, 0.51), detail);
           vec3 ice    = vec3(0.90, 0.94, 0.98);
           float desertMask = smoothstep(0.45, 0.12, lat) * smoothstep(0.38, 0.68, detail);
+          desertG = desertMask;
           col = mix(sand, forest, smoothstep(0.02, 0.10, elev));
           col = mix(col, dirt, desertMask * 0.75 + smoothstep(0.30, 0.58, elev) * 0.45);
           col = mix(col, stone, clamp(smoothstep(0.45, 0.78, elev) + smoothstep(0.06, 0.24, slope), 0.0, 1.0));
@@ -3216,8 +3240,14 @@
           vec3 rawEj = uBodyId == 3
             ? mix(vec3(0.32, 0.26, 0.21), vec3(0.42, 0.38, 0.35), detail)
             : (uBodyId == 5 ? vec3(0.46, 0.24, 0.16) : vec3(0.34, 0.32, 0.30)) * (0.76 + detail * 0.44);
+          if (uBodyId == 3 && desertG > 0.35) rawEj = mix(rawEj, vec3(0.68, 0.52, 0.33) * (0.80 + detail * 0.35), smoothstep(0.35, 0.72, desertG) * 0.80);
           if (uBodyId == 3 && polarIceG > 0.45) rawEj = mix(rawEj, vec3(0.68, 0.84, 0.94), smoothstep(0.45, 0.75, polarIceG) * 0.75);
           col = mix(col, rawEj, clamp(ejectaMask * 0.92, 0.0, 0.92));
+        }
+        if (uBodyId == 3 && polarIceG > 0.45 && glacierMoat > 0.01) {
+          float moatW = glacierMoat * smoothstep(0.45, 0.75, polarIceG);
+          col = mix(col, vec3(0.04, 0.16, 0.30), clamp(moatW * 0.84, 0.0, 0.84));
+          specStr = max(specStr, moatW * 0.72);
         }
         if (airburstFootprint > 0.01) {
           col = mix(col, vec3(0.16, 0.12, 0.09) * (0.75 + detail * 0.4), clamp(airburstFootprint * 0.86 * (1.0 - polarIceG * 0.55), 0.0, 0.86));
@@ -3234,13 +3264,18 @@
             bCol = mix(vec3(0.18, 0.16, 0.15), vec3(0.62, 0.15, 0.05), depthNorm) * (0.75 + detail * 0.5);
             bTemp = 450.0 + depthNorm * 2200.0;
           }
+          if (uBodyId == 3 && desertG > 0.42) {
+            // Vitrified olive-emerald desert trinitite glass floor sheen!
+            float trinitite = smoothstep(0.42, 0.75, desertG) * (1.0 - smoothstep(0.40, 0.75, depthNorm));
+            bCol = mix(bCol, vec3(0.32, 0.44, 0.30) * (0.78 + detail * 0.42), trinitite * 0.58);
+          }
           if (uBodyId == 3 && polarIceG > 0.45) {
             vec3 glacG = vec3(0.45, 0.78, 0.96) * (0.76 + detail * 0.38);
             bCol = mix(bCol, glacG, smoothstep(0.45, 0.75, polarIceG) * (1.0 - smoothstep(0.28, 0.55, depthNorm)));
           }
           col = mix(col, bCol, effBowlG);
           tempK = mix(tempK, bTemp, effBowlG);
-          specStr *= (1.0 - effBowlG * 0.85);
+          specStr = max(specStr * (1.0 - effBowlG * 0.85), effBowlG * smoothstep(0.42, 0.75, desertG) * 0.45);
         }
         col = mix(col, vec3(0.08, 0.07, 0.07), scorch * 0.65);
         col = mix(col, vec3(0.042, 0.038, 0.038), clamp(ruptureMask * 0.88, 0.0, 0.88));
@@ -3387,8 +3422,7 @@
           }
         }
       }
-      vec3 filmLit = max(vec3(0.0), lit - vec3(0.004)) * 1.045;
-      fragColor = vec4(uThermal > 0.5 ? clamp(lit, 0.0, 1.0) : acesTone(filmLit * uExposure), 1.0);
+      fragColor = vec4(uThermal > 0.5 ? clamp(lit, 0.0, 1.0) : filmicTonemap(lit, uExposure), 1.0);
     }
   `;
 
@@ -3421,6 +3455,8 @@
     uniform float uShowShock;
     uniform float uCloudAlpha;
     uniform vec3 uCloudTint;
+    uniform int uBodyId;
+    uniform float uExposure;
     uniform vec4 uImpPos[${MAX_IMPACTS}];
     uniform vec4 uImpData[${MAX_IMPACTS}];
     uniform int uImpCount;
@@ -3477,8 +3513,8 @@
       float w1 = fbm3(rDir * 3.0 + vec3(0.0, 2.3, 1.1));
       float cloudAlpha;
       vec3 cloudBaseTint = uCloudTint;
-      if (uCloudAlpha > 0.84) {
-        // Venus super-rotating chevron / Y-wave sulfuric acid cloud shroud (opaque golden-cream bands!)
+      if (uBodyId == 2) {
+        // Venus super-rotating chevron / Y-wave sulfuric acid cloud shroud (never snaps during orbCloudFade!)
         float lonV = atan(rDir.z, rDir.x) + uTime * 0.055;
         float chev = sin(lonV * 2.0 - abs(rDir.y) * 5.4 + w1 * 1.6);
         float streak = fbm3(vec3(rDir.x * 2.5, rDir.y * 8.5 + chev * 0.42, rDir.z * 2.5) + vec3(w1 * 0.45));
@@ -3505,22 +3541,28 @@
       col = mix(col, vec3(1.0, 0.52, 0.22), term * 0.45);
       col = mix(col, vec3(1.0, 0.56, 0.22), clamp(blastFire * 0.85, 0.0, 0.9));
       col += vec3(0.75, 0.92, 1.0) * shockCollar * 0.75;
-      fragColor = vec4(col, totalAlpha);
+      fragColor = vec4(filmicTonemap(col, uExposure), totalAlpha);
     }
   `;
 
-  // 3. 3D RAYLEIGH ATMOSPHERE HALO SHADER
+  // 3. 3D RAYLEIGH ATMOSPHERE HALO SHADER (Log-Depth Safe for Globe & Orbital Survey!)
   const ATMO_VS = `#version 300 es
     precision highp float;
     layout(location = 0) in vec3 aPos;
     layout(location = 1) in vec3 aNorm;
     uniform mat4 uVP;
+    uniform float uLogC;
+    uniform float uLogF;
     out vec3 vPos;
     out vec3 vNorm;
     void main() {
       vPos = aPos;
       vNorm = aNorm;
-      gl_Position = uVP * vec4(aPos, 1.0);
+      vec4 clip = uVP * vec4(aPos, 1.0);
+      if (uLogF > 0.0 && clip.w > 0.0) {
+        clip.z = (2.0 * log2(max(1e-7, clip.w * uLogC + 1.0)) * uLogF - 1.0) * clip.w;
+      }
+      gl_Position = clip;
     }
   `;
 
@@ -3535,6 +3577,7 @@
     uniform vec3 uAtmoDay;
     uniform vec3 uAtmoNight;
     uniform float uIsSun;
+    uniform float uExposure;
     out vec4 fragColor;
 
     void main() {
@@ -3551,7 +3594,8 @@
       vec3 dayCol = uIsSun > 0.5 ? uAtmoDay : mix(uAtmoDay, vec3(1.0, 0.50, 0.20), term * 0.42);
       vec3 col = uThermal > 0.5 ? vec3(0.18, 0.24, 0.65) : mix(uAtmoNight, dayCol, sunSide);
 
-      fragColor = vec4(col * intensity * (uIsSun > 0.5 ? 1.85 : 1.38), intensity * 0.88);
+      float expScale = uThermal > 0.5 ? 1.0 : clamp(uExposure, 0.55, 1.55);
+      fragColor = vec4(col * intensity * (uIsSun > 0.5 ? 1.85 : 1.38) * expScale, intensity * 0.88);
     }
   `;
 
@@ -3588,20 +3632,25 @@
     uniform vec3 uCamPos;
     uniform float uIsUranus;
     uniform float uThermal;
+    uniform float uExposure;
     out vec4 fragColor;
 
     ${NOISE_GLSL}
 
     void main() {
       float r = vR01;
+      float fw = fwidth(r);
       float edgeFade = smoothstep(0.0, 0.025, r) * (1.0 - smoothstep(0.985, 1.0, r));
-      // Multi-frequency concentric icy ringlet striations (Cassini-style radial structure, zero texture cost!)
+      // Band-limited multi-frequency concentric icy ringlet striations (zero distance Moire shimmer!)
+      float bl490  = clamp(1.0 - fw * 490.0  * 0.28, 0.0, 1.0);
+      float bl860  = clamp(1.0 - fw * 860.0  * 0.28, 0.0, 1.0);
+      float bl1380 = clamp(1.0 - fw * 1380.0 * 0.28, 0.0, 1.0);
       float ringlets = 0.72
         + 0.12 * sin(r * 92.0 + 0.4)
         + 0.09 * cos(r * 228.0 - 0.8)
-        + 0.06 * sin(r * 490.0 + 1.3)
-        + 0.04 * cos(r * 860.0);
-      float microGrain = 0.94 + 0.06 * sin(r * 1380.0 + dot(vWorldPos.xz, vec2(19.0, -17.0)));
+        + 0.06 * sin(r * 490.0 + 1.3) * bl490
+        + 0.04 * cos(r * 860.0) * bl860;
+      float microGrain = 0.94 + 0.06 * sin(r * 1380.0 + dot(vWorldPos.xz, vec2(19.0, -17.0))) * bl1380;
       float alpha;
       vec3 col;
       if (uIsUranus > 0.5) {
@@ -3666,7 +3715,7 @@
       vec3 shadowTint = col * vec3(0.075, 0.082, 0.105);
       vec3 sunLit = col * (1.06 * phase) + vec3(0.28, 0.14, 0.05) * penumbra;
       vec3 lit = mix(shadowTint, sunLit, shadow);
-      fragColor = vec4(acesTone(lit), clamp(alpha, 0.0, 0.94));
+      fragColor = vec4(filmicTonemap(lit, uExposure), clamp(alpha, 0.0, 0.94));
     }
   `;
 
@@ -3736,6 +3785,8 @@
     uniform float uTrueAltKm;
     uniform float uAtmoHealth;
     uniform vec3 uAtmoDay;
+    uniform float uExposure;
+    uniform float uStarVis;
     uniform int uBodyId;
     uniform int uBodyMode;      // 0 = impactor/chunk, 1 = photoreal companion Moon, 2 = photoreal companion Earth
     uniform float uViscous;     // 0 = solid impactor, 0.25 = crispy crust peel slab, 1.0 = viscous molten interior lobe
@@ -3801,17 +3852,18 @@
             float daySky = dayCam * atmoDens;
             float skyVeil = daySky * clamp(0.65 + 0.35 * (1.0 - elevSin), 0.0, 1.0);
             vec3 horTint = mix(vec3(1.10, 0.88, 0.68), vec3(0.92, 0.97, 1.05), smoothstep(0.08, 0.48, elevSin));
-            vec3 moonTone = acesTone(litM * (0.64 + 0.48 * trans) * horTint);
+            vec3 moonTone = filmicTonemap(litM * (0.64 + 0.48 * trans) * horTint, uExposure);
             vec3 skyWash = mix(uAtmoDay, vec3(0.86, 0.93, 1.0), 0.38) * (0.58 + 0.42 * elevSin);
             vec3 finalM = mix(moonTone, mix(moonTone, skyWash, 0.24), skyVeil);
-            float darkOcc = 1.0 - smoothstep(0.06, 0.38, daySky);
+            // Keep dark disc opaque enough to occlude Pass 4 stars whenever twilight/night stars are visible!
+            float darkOcc = max(1.0 - smoothstep(0.06, 0.38, daySky), smoothstep(0.02, 0.14, uStarVis));
             float crescentVis = smoothstep(0.015, 0.36, diffC) * (0.20 + 0.62 * trans) * mix(1.0, 0.78, daySky * (1.0 - elevSin));
             float moonAlpha = clamp(max(darkOcc, crescentVis), 0.0, 1.0);
             if (moonAlpha < 0.004) discard;
             fragColor = vec4(finalM, moonAlpha);
             return;
           }
-          fragColor = vec4(acesTone(litM), 1.0);
+          fragColor = vec4(filmicTonemap(litM, uExposure), 1.0);
           return;
         } else {
           // Companion Earth (Apollo Earthrise in Moon's sky!): continents, oceans, swirling clouds & Rayleigh blue rim!
@@ -3848,7 +3900,7 @@
           vec3 rimCol = mix(vec3(0.28, 0.68, 1.0), vec3(1.0, 0.48, 0.18), term * 0.5);
           vec3 litE = surfC * vec3(0.028, 0.045, 0.085) + surfC * diffC * sunTint * 1.18 + vec3(0.95, 0.98, 1.0) * spec;
           litE += rimCol * rim * (0.18 + 0.95 * dayC);
-          fragColor = vec4(acesTone(litE), 1.0);
+          fragColor = vec4(filmicTonemap(litE, uExposure), 1.0);
           return;
         }
       }
@@ -3912,13 +3964,13 @@
       if (uAtmoHealth > 0.01 && uTrueAltKm < 120.0) {
         float bDist = length(vWorldPos - uCamPos);
         float hDens = exp(-max(0.0, uTrueAltKm) / 8.2) * uAtmoHealth;
-        float bHaze = (1.0 - exp(-bDist * (210.0 * hDens))) * (1.0 - clamp(uHeat * 0.55, 0.0, 0.72));
+        float bHaze = (1.0 - exp(-bDist * (48.0 * hDens))) * (1.0 - clamp(uHeat * 0.55, 0.0, 0.72));
         float dayB = smoothstep(-0.16, 0.22, dot(normalize(vWorldPos), L));
         vec3 bodyHaze = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.25);
         vec3 skyHaze = mix(vec3(0.02, 0.04, 0.09), bodyHaze, dayB);
-        col = mix(col, skyHaze, clamp(bHaze * 0.86, 0.0, 0.86));
+        col = mix(col, skyHaze, clamp(bHaze * 0.58, 0.0, 0.58));
       }
-      fragColor = vec4(acesTone(col), 1.0);
+      fragColor = vec4(filmicTonemap(col, uExposure), 1.0);
     }
   `;
 
@@ -3952,7 +4004,7 @@
       gl_Position = aKind > 2.5 ? vec4(clip.xy, clip.w, clip.w) : applyLogDepth(clip, uLogC, uLogF);
       float minW = uTrueAltKm < 300.0 ? 0.00006 : 0.012;
       float invW = 1.0 / max(minW, clip.w);
-      float maxPt = min(460.0, max(210.0, uPointScale * 0.55));
+      float maxPt = min(${IS_MOBILE ? '340.0' : '460.0'}, max(180.0, uPointScale * ${IS_MOBILE ? '0.44' : '0.55'}));
       float ptSz = aKind > 2.5 ? aSize : clamp(aSize * uPointScale * invW, 1.4, maxPt);
       gl_PointSize = ptSz;
       vColor = aColor;
@@ -3979,9 +4031,20 @@
     uniform vec3 uCamPos;
     uniform float uTrueAltKm;
     uniform float uAtmoHealth;
+    uniform float uCloudFog;
+    uniform float uExposure;
+    uniform vec2 uSunScreen; // screen-space Sun direction: vec2(dot(sunDir, camRight), dot(sunDir, camUp))
     uniform vec3 uAtmoDay;
     uniform int uBodyId;
     out vec4 fragColor;
+
+    vec3 acesToneP(vec3 x) {
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    }
+    vec3 filmicTonemapP(vec3 lit, float expGain) {
+      vec3 c = max(vec3(0.0), lit * expGain - vec3(0.004)) * 1.045;
+      return acesToneP(c);
+    }
 
     float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n2(vec2 p) {
@@ -4052,9 +4115,12 @@
 
       vec3 L = normalize(uSunDir);
       float umbra = sunShadowFactor(vWorldPos, L);
-      float daySide = smoothstep(-0.25, 0.35, dot(normalize(vWorldPos + vec3(0.0001)), L)) * umbra;
+      float ndlP = dot(normalize(vWorldPos + vec3(0.0001)), L);
+      float daySide = smoothstep(-0.25, 0.35, ndlP) * umbra;
+      float termP = exp(-pow((ndlP - 0.02) / 0.15, 2.0));
       float selfLit = clamp((vColor.r - vColor.b) * 1.4, 0.0, 0.85);
       float lightFactor = mix(0.18 + 0.88 * daySide, 1.0, selfLit);
+      vec2 sunScr = vec2(uSunScreen.x, -uSunScreen.y);
 
       if (vKind > 0.5) {
         // Volumetric Pyrocumulonimbus (PyroCb) Cauliflower Smoke & Glaciated Ice Anvil Clouds!
@@ -4067,28 +4133,29 @@
         float rad = length(suv);
         if (rad > 1.0) discard;
 
-        // Multi-lobe billowing cauliflower curl FBM (sculpted cumulus turrets, zero flat circles!)
+        // Multi-lobe billowing cauliflower curl FBM (f3 band-limited by vSize to stop distant plume shimmer!)
         vec2 p = suv * (2.15 + fract(vSeed * 2.13) * 1.35) + vec2(vSeed * 1.7, vSeed * 0.9);
         vec2 drift = vec2(uTime * 0.09, -uTime * 0.07);
         vec2 q = vec2(n2(p + drift), n2(p + vec2(5.2, 1.3) - drift * 0.8));
         vec2 rW = vec2(n2(p * 1.85 + q * 1.15 + vec2(1.7, 9.2)), n2(p * 1.85 - q * 0.95 + vec2(8.3, 2.8)));
         float f1 = n2(p + rW * 1.05);
         float f2 = n2(p * 2.65 - q * 0.75 + 3.1);
-        float f3 = n2(p * 5.2 + 7.4);
+        float f3Atten = smoothstep(24.0, 140.0, vSize);
+        float f3 = mix(0.5, n2(p * 5.2 + 7.4), f3Atten);
         float f = f1 * 0.50 + f2 * 0.34 + f3 * 0.16;
 
-        // Multi-lobe volumetric puff density envelope
-        float lobeBump = 0.82 + 0.34 * smoothstep(0.28, 0.78, f1 * 0.65 + f2 * 0.35);
-        float softEnv = pow(max(0.0, 1.0 - r2), 1.65) * lobeBump;
-        float wisp = smoothstep(0.22, 0.76, f + (1.0 - rad) * 0.30);
-        float density = clamp(pow(softEnv * wisp, 1.18), 0.0, 1.0);
+        // Multi-lobe volumetric puff density envelope (uses rad*rad so stretched ovals feather to 0 with ZERO hard rim!)
+        float lobeBump = 0.80 + 0.38 * smoothstep(0.26, 0.78, f1 * 0.65 + f2 * 0.35);
+        float softEnv = pow(max(0.0, 1.0 - rad * rad), 2.15) * lobeBump;
+        float wisp = smoothstep(0.24, 0.78, f + (1.0 - rad) * 0.24);
+        float density = clamp(pow(softEnv * wisp, 1.15), 0.0, 1.0);
         if (density < 0.012) discard;
 
-        // Volumetric cauliflower cloud shading: sunlit silver-white tops/rims (Henyey-Greenstein) vs cool slate undersides!
+        // Volumetric cauliflower cloud shading using true screen-space uSunScreen!
         vec3 Vp = normalize(vWorldPos - uCamPos);
         float cosTh = dot(Vp, L);
         float hg = 0.64 / (12.566 * pow(max(0.16, 1.36 - 1.20 * cosTh), 1.5));
-        float sunGrad = clamp(dot(ruv, vec2(L.x, -L.y)) * 0.58 + (f - 0.46) * 1.22 - uv.y * 0.24, -0.55, 0.75);
+        float sunGrad = clamp(dot(uv, sunScr) * 0.58 + (f - 0.46) * 1.22 - uv.y * 0.24, -0.55, 0.75);
         float cloudLuma = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
         vec3 shadowTint = vColor.rgb * mix(vec3(0.46, 0.50, 0.62), vec3(0.56, 0.62, 0.76), smoothstep(0.35, 0.85, cloudLuma));
         vec3 litTint = vColor.rgb * (0.86 + 0.48 * max(0.0, sunGrad));
@@ -4116,15 +4183,18 @@
 
         if (uAtmoHealth > 0.01 && uTrueAltKm < 120.0) {
           float hDens = exp(-max(0.0, uTrueAltKm) / 8.2) * uAtmoHealth;
-          float pHaze = (1.0 - exp(-pDist * (210.0 * hDens))) * (1.0 - max(selfLit, pyroHeat * 0.65) * 0.72);
+          float pHaze = (1.0 - exp(-pDist * (48.0 * hDens))) * (1.0 - max(selfLit, pyroHeat * 0.65) * 0.72);
           vec3 bodyHaze = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.25);
-          vec3 hzCol = mix(vec3(0.02, 0.04, 0.09), bodyHaze, daySide);
-          cloudCol = mix(cloudCol, hzCol, clamp(pHaze * 0.82, 0.0, 0.82));
+          vec3 hzCol = mix(vec3(0.02, 0.04, 0.09), mix(bodyHaze, vec3(1.04, 0.58, 0.28), termP * 0.65), daySide);
+          cloudCol = mix(cloudCol, hzCol, clamp(pHaze * 0.58, 0.0, 0.58));
+          if (uCloudFog > 0.005) {
+            vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), termP * 0.55), daySide);
+            cloudCol = mix(cloudCol, mistCol, clamp(uCloudFog * 0.85, 0.0, 0.85));
+          }
         }
         // Subtle proximity alpha thinning so close clouds feel volumetric instead of harsh billboards!
         float proxThin = uTrueAltKm < 120.0 ? mix(0.45, 1.0, smoothstep(0.00008, 0.0014, pDist)) : 1.0;
-        // Lower per-puff alpha so overlapping wisps fuse into one continuous atmospheric plume!
-        fragColor = vec4(cloudCol, density * vColor.a * 0.60 * cockpitNearFade * proxThin);
+        fragColor = vec4(filmicTonemapP(cloudCol, uExposure), clamp(density * vColor.a * 0.86 * cockpitNearFade * proxThin, 0.0, 0.94));
         return;
       }
 
@@ -4150,10 +4220,22 @@
       float edgeAA = smoothstep(0.0, -0.09, dMax);
       float grainR = n2(qv * 5.2 + vec2(vSeed * 2.3, vSeed * 1.1));
       vec3 rockN = normalize(vec3(bestN * smoothstep(-0.34, -0.02, dMax) * 0.85 + (grainR - 0.5) * 0.24, 0.78));
-      vec3 sun2D = normalize(vec3(L.x, -L.y, 0.65));
+      vec2 sunRot = mat2(ca, sa, -sa, ca) * sunScr;
+      vec3 sun2D = normalize(vec3(sunRot.x, sunRot.y, 0.65));
       float bevelLit = 0.30 + 0.88 * max(0.0, dot(rockN, sun2D));
       vec3 stoneCol = vColor.rgb * (0.72 + 0.42 * grainR) * bevelLit * lightFactor;
-      fragColor = vec4(stoneCol, vColor.a * edgeAA * cockpitNearFade);
+      if (uAtmoHealth > 0.01 && uTrueAltKm < 120.0) {
+        float hDens = exp(-max(0.0, uTrueAltKm) / 8.2) * uAtmoHealth;
+        float sHaze = (1.0 - exp(-pDist * (48.0 * hDens))) * (1.0 - selfLit * 0.68);
+        vec3 bodyHaze = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.25);
+        vec3 hzCol = mix(vec3(0.02, 0.04, 0.09), mix(bodyHaze, vec3(1.04, 0.58, 0.28), termP * 0.65), daySide);
+        stoneCol = mix(stoneCol, hzCol, clamp(sHaze * 0.58, 0.0, 0.58));
+        if (uCloudFog > 0.005) {
+          vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), termP * 0.55), daySide);
+          stoneCol = mix(stoneCol, mistCol, clamp(uCloudFog * 0.85, 0.0, 0.85));
+        }
+      }
+      fragColor = vec4(filmicTonemapP(stoneCol, uExposure), vColor.a * edgeAA * cockpitNearFade);
     }
   `;
 
@@ -4313,7 +4395,8 @@
       craterD = min(0.72, craterD);
 
       float outerNorm = aRingPos.w > 5.5 ? maxC : 0.0;
-      float lift = uShipAlt > 0.34 ? 0.00035 * (1.0 - smoothstep(0.76, 1.0, outerNorm)) : 0.0;
+      float bz = smoothstep(0.30, 0.46, uShipAlt);
+      float lift = bz * 0.00035 * (1.0 - smoothstep(0.76, 1.0, outerNorm));
       float netH = max(-0.76, elev + craterR - craterD + shockHeave + lift);
       // Lock anchor height strictly in GPU float space + exact crater delta -> ZERO 1-ft jump even after strikes!
       float anchorRefH = cElevGPU + uAnchorCraterNet;
@@ -4432,20 +4515,25 @@
       return mix(t0, t1, lodFrac);
     }
 
-    // Branch-Gated 3-Tap Directional Motion Blur Sampler (0% extra cost below 200 mph or on distant terrain!)
+    // Branch-Gated Directional Motion Blur Sampler (0% extra cost < 200 mph; mobile uses zero-extra-tap mipBias; desktop uses single-octave side taps -> 10 taps vs 18!)
     vec4 sampleGrowingPBRBlur(sampler2D tex, vec3 cHi, vec3 cLo, vec3 dDelta, vec3 blendW, float basePow2, float lod0, float lodFrac, vec3 blurOff, float proxBlur) {
       if (proxBlur < 0.015) {
         return sampleGrowingPBR(tex, cHi, cLo, dDelta, blendW, basePow2, lod0, lodFrac, 0.0);
       }
       float mb = proxBlur * 1.45;
-      vec4 c0 = sampleGrowingPBR(tex, cHi, cLo, dDelta,           blendW, basePow2, lod0, lodFrac, mb);
-      vec4 c1 = sampleGrowingPBR(tex, cHi, cLo, dDelta + blurOff, blendW, basePow2, lod0, lodFrac, mb);
-      vec4 c2 = sampleGrowingPBR(tex, cHi, cLo, dDelta - blurOff, blendW, basePow2, lod0, lodFrac, mb);
-      return c0 * 0.50 + (c1 + c2) * 0.25;
+      vec4 c0 = sampleGrowingPBR(tex, cHi, cLo, dDelta, blendW, basePow2, lod0, lodFrac, mb);
+      ${IS_MOBILE
+        ? 'return c0;'
+        : `float s0 = basePow2 * exp2(lod0);
+      bool p0 = mod(lod0, 2.0) > 0.5;
+      vec4 c1 = sampleTriDekker(tex, cHi, cLo, dDelta + blurOff, blendW, s0, p0, mb + 0.5);
+      vec4 c2 = sampleTriDekker(tex, cHi, cLo, dDelta - blurOff, blendW, s0, p0, mb + 0.5);
+      return c0 * 0.52 + (c1 + c2) * 0.24;`}
     }
 
     void main() {
-      float edgeFade = uShipAlt > 0.34 ? (1.0 - smoothstep(0.76, 1.0, vOuterEdge)) : 1.0;
+      float bz = smoothstep(0.30, 0.46, uShipAlt);
+      float edgeFade = mix(1.0, 1.0 - smoothstep(0.76, 1.0, vOuterEdge), bz);
       float patchAlpha = edgeFade * uPatchBlend;
       if (patchAlpha < 0.01) discard;
 
@@ -4465,12 +4553,14 @@
       float bowlMask = 0.0, bowlDepthNorm = 0.0, ejectaMask = 0.0, outerSinge = 0.0;
       float airburstFootprint = 0.0, airburstHeat = 0.0;
       float ruptureMask = 0.0, ruptureHeat = 0.0;
-      float oceanCaldera = 0.0, oceanFoam = 0.0, oceanRipple = 0.0;
+      float oceanCaldera = 0.0, oceanFoam = 0.0, oceanRipple = 0.0, glacierMoat = 0.0;
       bool isSolid = (uBodyId >= 1 && uBodyId <= 5);
       bool isSun = (uBodyId == 0);
       bool isGas = (uBodyId == 6 || uBodyId == 7);
       bool isIce = (uBodyId == 8 || uBodyId == 9);
       bool isAirless = (uBodyId == 1 || uBodyId == 4);
+      float seaLevel = (uBodyId == 3) ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
+      bool likelyOcean = (uBodyId == 3) && (vBaseH <= seaLevel) && (uOceanHealth > 0.25);
       if (uImpCount > 0) {
         for (int i = 0; i < ${MAX_IMPACTS}; i++) {
           if (i >= uImpCount) break;
@@ -4480,9 +4570,19 @@
           float age = uImpData[i].y;
           float heatLvl = uImpData[i].z;
           float shockR = uImpData[i].w;
-          float cosA = dot(dir, impDir);
-          float ang = 2.0 * asin(clamp(length(dir - impDir) * 0.5, 0.0, 1.0));
           float stretch = max(1.0, uImpAxis[i].w);
+          // Float32-exact chord-squared early reject (avoids asin/pow/exp on distant impacts across all 1m..1000km scales!)
+          float maxImpR = (isGas || isIce)
+            ? (cRad * (1.0 + min(3.4, age * 0.09)) * 2.15)
+            : (isSun ? (cRad * 2.65) : (cRad * stretch * 3.65));
+          float shockMax = (uShowShock > 0.5 && shockR > 0.005 && age < 26.0)
+            ? (shockR + max(0.032, 0.044 + shockR * 0.022) * 3.25) : 0.0;
+          float maxAng = max(maxImpR, shockMax);
+          vec3 dvImp = dir - impDir;
+          float d2Imp = dot(dvImp, dvImp);
+          if (maxAng < 3.05 && d2Imp > maxAng * maxAng * 1.02) continue;
+          float cosA = dot(dir, impDir);
+          float ang = 2.0 * asin(clamp(sqrt(d2Imp) * 0.5, 0.0, 1.0));
           float tExcS = clamp(0.65 + cRad * 1.95, 0.65, 1.85);
           float uES = clamp(age / tExcS, 0.0, 1.0);
           float curRadS = cRad * (0.20 + 0.80 * (1.0 - pow(1.0 - uES, 2.4)));
@@ -4547,9 +4647,9 @@
                   scorch = max(scorch, smoothstep(0.0, 0.72, f));
                   impactHeat = max(impactHeat, f * f * heatLvl * (0.20 + 0.80 * cooling));
                 }
-                // Land Rupture: razor-jagged branching radial fault fissures (0.78..2.45 R) + scalloped concentric terrace slumps!
-                if (rRatio > 0.52 && rRatio < 2.55 && tLen > 1e-6) {
-                  float nFreq = clamp(18.0 / max(cRad, 0.00015), 24.0, 2400.0);
+                // Land Rupture: razor-jagged branching radial fault fissures (0.78..2.45 R) + scalloped concentric terrace slumps (skip on Earth ocean!)
+                if (!likelyOcean && rRatio > 0.52 && rRatio < 2.55 && tLen > 1e-6) {
+                  float nFreq = clamp(18.0 / max(cRad, 0.00001), 24.0, 24000.0);
                   float fWarp = (noise3(dir * nFreq + impDir * 7.3) - 0.5) * 1.45;
                   float fWarp2 = (noise3(dir * (nFreq * 2.6) - impDir * 4.1) - 0.5) * 0.85;
                   float fWarp3 = (noise3(dir * (nFreq * 6.4) + impDir * 11.7) - 0.5) * 0.42;
@@ -4576,7 +4676,7 @@
                     ruptureNormPush += (tangOrtho * (radCrack * sideSgn * 0.52) - tUnit * (slump * 0.58)) * smoothstep(0.06, 0.52, uES);
                   }
                 }
-                // Earth Deep Ocean Thermal Caldera, Churning Foam Ring & Concentric Tsunami Swell Ripples!
+                // Earth Deep Ocean Thermal Caldera, Churning Foam Ring, Tsunami Swells & Polar Glacier Meltwater Moat!
                 if (uBodyId == 3 && rRatio < 3.6) {
                   float wRefill = smoothstep(1.2, 7.5, age);
                   float cald = (1.0 - smoothstep(0.65, 1.38, rRatio)) * (0.28 + 0.72 * wRefill) * exp(-age * 0.016);
@@ -4585,8 +4685,12 @@
                   oceanCaldera = max(oceanCaldera, cald);
                   oceanFoam = max(oceanFoam, clamp(fRing + max(0.0, rWave) * 0.45, 0.0, 1.0));
                   oceanRipple += rWave;
+                  if (rRatio > 0.88 && rRatio < 1.40) {
+                    float gM = smoothstep(0.88, 1.00, rRatio) * (1.0 - smoothstep(1.12, 1.38, rRatio)) * excMask;
+                    glacierMoat = max(glacierMoat, gM);
+                  }
                 }
-                if (isAirless && curRadS > 0.001 && ang > curRadS * 0.85 && ang < curRadS * 3.6 && tLen > 0.0001) {
+                if (isAirless && curRadS > 0.00001 && ang > curRadS * 0.85 && ang < curRadS * 3.6 && tLen > 0.000001) {
                   float rayFreq = cos(rayAng * 11.0 + sin(rayAng * 5.0 + impDir.x * 23.0) * 1.4);
                   float rayStreak = pow(max(0.0, 0.5 + 0.5 * rayFreq), 5.0);
                   float radEnv = smoothstep(curRadS * 0.85, curRadS * 1.25, ang) * (1.0 - smoothstep(curRadS * 1.5, curRadS * 3.6, ang));
@@ -4629,7 +4733,6 @@
       float lodFrac = fract(lodF);
       float microBlend = 1.0 - smoothstep(0.0006, 0.10, camDist);
 
-      float seaLevel = (uBodyId == 3) ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
       // Smoothly blend VS-hoisted macro continent & ridge across [0.045..0.075] -> ZERO hard biome seam at ~380 km!
       float macroBlend = smoothstep(0.045, 0.075, camDist);
       float baseH = 0.5;
@@ -4863,12 +4966,14 @@
 
         float lat = abs(sDir.y);
 
-        // 100% WORLD-LOCKED ANALYTICAL BIOME SLOPE & ELEVATION (ZERO CDLOD/geomN/bumpGrad/vLocalH shifting!)
+        // 100% WORLD-LOCKED ANALYTICAL BIOME SLOPE & ELEVATION (ZERO CDLOD/geomN/bumpGrad/vLocalH shifting; 2-octave fbm2 gradient saves 4 noise3/frag!)
         float bEps = 0.0005;
-        float hC = fbm3(sDir * 240.0 + vec3(2.3, -1.7, 3.1));
-        float hX = fbm3((sDir + T1 * bEps) * 240.0 + vec3(2.3, -1.7, 3.1));
-        float hZ = fbm3((sDir + T2 * bEps) * 240.0 + vec3(2.3, -1.7, 3.1));
-        float hillGrad = length(vec2(hX - hC, hZ - hC)) / bEps;
+        vec3 pHill = sDir * 240.0 + vec3(2.3, -1.7, 3.1);
+        float hC2 = fbm2(pHill);
+        float hC  = hC2 + 0.114264 * noise3(pHill * 4.4944);
+        float hX  = fbm2(pHill + T1 * (bEps * 240.0));
+        float hZ  = fbm2(pHill + T2 * (bEps * 240.0));
+        float hillGrad = length(vec2(hX - hC2, hZ - hC2)) / bEps;
         float biomeSlope = clamp((hillGrad / 360.0) * (0.42 + mRidge * mRidge * 1.15) + smoothstep(0.68, 0.96, mRidge) * 0.08, 0.0, 0.55);
 
         float blastWipe = clamp(effBowlE + ejectaMask * 1.25, 0.0, 1.0);
@@ -4897,8 +5002,8 @@
         // Mean-preserving detail AO (average terrain brightness & hue stay 100% invariant with distance!)
         float canopyGrow = 1.0 - smoothstep(0.0005, 0.008, camDist);
         float canopyAO = mix(1.0, 0.80 + 0.40 * smoothstep(0.20, 0.80, grassPBR.a), canopyGrow);
-        vec3 deepPine   = grassPBR.rgb * vec3(0.28, 0.52, 0.24);
-        vec3 lushMoss   = grassPBR.rgb * vec3(0.42, 0.68, 0.28);
+        vec3 deepPine   = grassPBR.rgb * vec3(0.38, 0.66, 0.32);
+        vec3 lushMoss   = grassPBR.rgb * vec3(0.52, 0.78, 0.36);
         vec3 goldMeadow = grassPBR.rgb * vec3(0.76, 0.68, 0.36);
         vec3 greenCol = mix(deepPine, lushMoss, smoothstep(0.26, 0.72, biomePatch));
         greenCol = mix(greenCol, goldMeadow, smoothstep(0.62, 0.90, biomePatch) * 0.52 + smoothstep(0.22, 0.56, elevN) * 0.36);
@@ -4927,8 +5032,11 @@
         float stoneMask = clamp(smoothstep(0.055, 0.18, biomeSlope) + smoothstep(0.44, 0.70, elevN) + rockyWaste * 0.30, 0.0, 1.0);
         col = mix(col, stoneCol, stoneMask);
 
-        // Growing Texture 3: Fixed Non-Degenerate 48-Bit City Street Grid + Obliterated Concrete Rubble inside 1.85 R!
-        float cityCluster = smoothstep(0.58, 0.74, fbm3(sDir * 26.0 + vec3(3.1)));
+        // Growing Texture 3: Fixed Non-Degenerate 48-Bit City Street Grid + Obliterated Concrete Rubble (gated to eligible urban zones -> skips fbm3 on ~70% of land!)
+        float cityCluster = 0.0;
+        if (elevN > 0.012 && elevN < 0.34 && lat < 0.72 && uBreakage < 0.45 && biomeSlope < 0.24) {
+          cityCluster = smoothstep(0.58, 0.74, fbm3(sDir * 26.0 + vec3(3.1)));
+        }
         float origCityMask = cityCluster * smoothstep(0.012, 0.045, elevN) * (1.0 - smoothstep(0.18, 0.34, elevN)) * (1.0 - smoothstep(0.55, 0.72, lat)) * (1.0 - smoothstep(0.10, 0.24, biomeSlope)) * (1.0 - smoothstep(0.05, 0.45, uBreakage)) * (1.0 - clamp(riverWater + riverBank, 0.0, 1.0));
         float cityWipe = smoothstep(0.14, 0.52, clamp(effBowlE + ejectaMask * 1.25 + scorch * 0.65, 0.0, 1.0));
         float cityMask = origCityMask * (1.0 - cityWipe) * (1.0 - airburstFootprint * 0.75);
@@ -4981,11 +5089,23 @@
         }
         if (ejectaMask > 0.01) {
           vec3 rawSubsoil = mix(dirtPBR.rgb * vec3(0.42, 0.34, 0.27), rockPBR.rgb * vec3(0.38, 0.35, 0.32), 0.44 + rockPBR.a * 0.38);
+          // Warm sandstone-ochre desert ejecta & pale fractured alpine granite scree on steep slopes!
+          vec3 desertEj = dirtPBR.rgb * vec3(0.86, 0.66, 0.42) * (0.78 + rockPBR.a * 0.38);
+          vec3 screeEj  = rockPBR.rgb * vec3(0.66, 0.64, 0.61) * (0.80 + rockPBR.a * 0.40);
           vec3 cityRubble = mix(vec3(0.42, 0.41, 0.39), rockPBR.rgb * 0.68, 0.42 + rockPBR.a * 0.24);
           vec3 iceEjecta  = mix(vec3(0.68, 0.84, 0.94), rawSubsoil, 0.32);
-          vec3 ejMat = mix(rawSubsoil, cityRubble, clamp(origCityMask * 1.35, 0.0, 1.0));
+          vec3 ejMat = mix(rawSubsoil, desertEj, smoothstep(0.42, 0.74, arid) * 0.82);
+          ejMat = mix(ejMat, screeEj, smoothstep(0.12, 0.28, biomeSlope) * 0.72);
+          ejMat = mix(ejMat, cityRubble, clamp(origCityMask * 1.35, 0.0, 1.0));
           ejMat = mix(ejMat, iceEjecta, smoothstep(0.42, 0.72, iceMask));
           col = mix(col, ejMat, clamp(ejectaMask * 0.96, 0.0, 0.96));
+        }
+        // Dark cyan-navy refreezing meltwater moat ring around polar/glacial craters (0.95..1.35 R)!
+        float moatSpec = 0.0;
+        if (iceMask > 0.45 && glacierMoat > 0.01) {
+          float moatW = glacierMoat * smoothstep(0.45, 0.75, iceMask);
+          col = mix(col, vec3(0.035, 0.15, 0.28), clamp(moatW * 0.86, 0.0, 0.86));
+          moatSpec = moatW * 0.78;
         }
         if (airburstFootprint > 0.01) {
           vec3 abCharCol = mix(dirtPBR.rgb * vec3(0.32, 0.22, 0.14), vec3(0.09, 0.075, 0.065), airburstFootprint * 0.72);
@@ -4993,6 +5113,7 @@
           vec3 abMat = mix(abCharCol, abRubble, clamp(origCityMask * 1.25, 0.0, 1.0));
           col = mix(col, abMat, clamp(airburstFootprint * 0.88 * (1.0 - iceMask * 0.55), 0.0, 0.88));
         }
+        float trinititeSpec = 0.0;
         if (effBowlE > 0.01) {
           float dn = clamp(max(vCraterD / 0.34, bowlDepthNorm * 0.52), 0.0, 1.0);
           float wallStrata = 0.5 + 0.5 * sin((vCraterD * 190.0 + bowlDepthNorm * 14.0) + rockPBR.a * 5.0);
@@ -5000,6 +5121,13 @@
           vec3 mantleWall = mix(vec3(0.48, 0.14, 0.05), vec3(0.86, 0.30, 0.08), wallStrata) * (0.65 + rockPBR.a * 0.65);
           vec3 bCol = mix(crustWall, mantleWall, smoothstep(0.18, 0.78, dn));
           if (vCraterD > 0.38) bCol = mix(bCol, vec3(1.18, 0.48, 0.09), clamp((vCraterD - 0.38) / 0.25, 0.0, 1.0));
+          // Desert vitrified olive-emerald trinitite glass floor sheen!
+          if (arid > 0.42) {
+            float trinM = smoothstep(0.42, 0.74, arid) * (1.0 - smoothstep(0.38, 0.72, dn));
+            vec3 trinGlass = vec3(0.32, 0.44, 0.30) * (0.72 + rockPBR.a * 0.52);
+            bCol = mix(bCol, trinGlass, trinM * 0.62);
+            trinititeSpec = effBowlE * trinM * 0.45;
+          }
           // Fractured cyan-blue glacial ice walls when hitting polar/alpine glaciers!
           if (iceMask > 0.45) {
             vec3 glacWall = mix(vec3(0.38, 0.70, 0.92), vec3(0.74, 0.90, 0.98), wallStrata) * (0.76 + rockPBR.a * 0.38);
@@ -5009,9 +5137,16 @@
         }
 
         col = mix(col, vec3(0.13, 0.11, 0.10), smoothstep(0.20, 0.75, uBreakage) * 0.85);
-        specStr = max(iceMask * 0.22 * (1.0 - ejectaMask * 0.8) + cityMask * 0.12, riverWater * 0.92) * (1.0 - effBowlE * 0.85);
-        specPow = riverWater > 0.2 ? 96.0 : 36.0;
+        specStr = max(max(iceMask * 0.22 * (1.0 - ejectaMask * 0.8) + cityMask * 0.12, riverWater * 0.92) * (1.0 - effBowlE * 0.85), max(trinititeSpec, moatSpec));
+        specPow = (riverWater > 0.2 || moatSpec > 0.2 || trinititeSpec > 0.15) ? 92.0 : 36.0;
         tempK = mix(290.0 - iceMask * 38.0 + uBreakage * 800.0, 480.0 + clamp(max(vCraterD / 0.34, bowlDepthNorm * 0.52), 0.0, 1.0) * 2400.0, effBowlE);
+      }
+
+      // World-locked macro albedo breakup on mid/high distances (eliminates wallpaper tiling from 15-300 km!)
+      if (!isSun) {
+        float macroDistW = smoothstep(0.0018, 0.018, camDist) * (1.0 - smoothstep(0.08, 0.30, camDist) * 0.45);
+        float macroVar = 0.86 + 0.28 * noise3(sDir * 44.0 + vec3(1.7, -2.9, 3.3));
+        col *= mix(1.0, macroVar, macroDistW * (isOcean ? 0.42 : 0.78));
       }
 
       if (isSolid && !isOcean) {
@@ -5024,6 +5159,37 @@
       float diff = max(0.0, dot(surfN, L));
       float day = smoothstep(-0.16, 0.22, ndlRaw);
       float terminator = exp(-pow((ndlRaw - 0.02) / 0.14, 2.0));
+      float orbShW = smoothstep(0.04, 0.14, uShipAlt);
+      if (orbShW > 0.005 && day > 0.01) {
+        // Port EARTH_FS cloud shadow (Earth) & ring shadow (Saturn/Uranus) for seamless orbital handoff!
+        if (uBodyId == 3) {
+          float rotC = uTime * 0.022;
+          float caC = cos(rotC), saC = sin(rotC);
+          vec3 shDir = normalize(dir + L * 0.024);
+          vec3 rSh = vec3(shDir.x * caC - shDir.z * saC, shDir.y, shDir.x * saC + shDir.z * caC);
+          float clSh = smoothstep(0.52, 0.74, fbm3(rSh * 3.6 + vec3(0.0, rSh.y * 1.1, 0.0))) * day * (1.0 - uBreakage);
+          diff *= (1.0 - clSh * 0.34 * orbShW);
+        } else if (uBodyId == 7 || uBodyId == 8) {
+          float rTilt = uBodyId == 7 ? 0.44 : 1.48;
+          float rIn   = uBodyId == 7 ? 1.24 : 1.48;
+          float rOut  = uBodyId == 7 ? 2.34 : 1.88;
+          vec3 rN = vec3(0.0, cos(rTilt), sin(rTilt));
+          float denomR = dot(L, rN);
+          if (abs(denomR) > 0.001) {
+            float tR = -dot(dir, rN) / denomR;
+            if (tR > 0.0) {
+              float rHit = length(dir + L * tR);
+              if (rHit >= rIn && rHit <= rOut) {
+                float rr = (rHit - rIn) / (rOut - rIn);
+                float rOp = (uBodyId == 8)
+                  ? (0.16 + 0.24 * smoothstep(0.35, 0.85, sin(rr * 42.0) * 0.5 + 0.5)) * 0.65
+                  : max(smoothstep(0.0, 0.18, rr) * 0.36, max(smoothstep(0.18, 0.24, rr) * (1.0 - smoothstep(0.56, 0.60, rr)) * 0.88, smoothstep(0.66, 0.70, rr) * (1.0 - smoothstep(0.94, 0.98, rr)) * 0.68 * (1.0 - 0.75 * exp(-pow((rr - 0.86) / 0.012, 2.0))))) * (0.78 + 0.22 * sin(rr * 135.0));
+                diff *= (1.0 - clamp(rOp * 0.78, 0.0, 0.82) * orbShW);
+              }
+            }
+          }
+        }
+      }
       vec3 lit;
 
       if (uThermal > 0.5) {
@@ -5055,11 +5221,11 @@
         float spec = pow(max(0.0, dot(surfN, H)), specPow) * specStr * day;
         vec3 sunTint = mix(vec3(1.06, 1.02, 0.98), vec3(1.28, 0.58, 0.24), terminator * 0.65);
         float atmoNow = exp(-max(0.0, uTrueAltKm) / 14.0) * uAtmoHealth;
-        // Sky-to-Ground Hemisphere Ambient Fill (shadowed mountain slopes & crater walls catch cool planet sky-light!)
+        // Sky-to-Ground Hemisphere Ambient Fill (gated cleanly by atmoNow -> matches EARTH_FS orbital shadow contrast!)
         float hemiUp = 0.5 + 0.5 * dot(surfN, dir);
         vec3 hemiSky = col * mix(vec3(0.18, 0.26, 0.40), uAtmoDay * 0.52, 0.55);
         vec3 hemiGnd = col * vec3(0.07, 0.06, 0.06);
-        vec3 ambient = mix(col * vec3(0.025, 0.042, 0.078), mix(hemiGnd, hemiSky, hemiUp), day * clamp(0.25 + atmoNow * 0.75, 0.0, 1.0));
+        vec3 ambient = mix(col * vec3(0.028, 0.045, 0.085), mix(hemiGnd, hemiSky, hemiUp), day * clamp(atmoNow, 0.0, 1.0));
         vec3 shockTint = isSun ? vec3(1.55, 1.25, 0.55) : (isIce ? vec3(0.50, 0.92, 1.25) : vec3(0.55, 0.82, 1.05));
         lit = ambient + col * diff * sunTint * 1.18 + vec3(0.95, 0.97, 1.0) * spec + shockTint * shockGlow * 0.45 + emissiveAdd;
 
@@ -5143,7 +5309,7 @@
         float lowMist  = exp(-max(0.0, uTrueAltKm) / 2.8) * uAtmoHealth;
         float grazingAir = 1.0 + 2.35 * pow(1.0 - clamp(dot(dir, V), 0.0, 1.0), 1.85);
         float hazeStartDist = max(0.0, camDist - 0.00005); // keep immediate < 320m foreground vivid & crisp!
-        float optDepth = hazeStartDist * ((340.0 * hazeDens + 135.0 * lowMist) * grazingAir + 0.60 * uAtmoHealth);
+        float optDepth = hazeStartDist * ((165.0 * hazeDens + 65.0 * lowMist) * grazingAir + 0.55 * uAtmoHealth);
         float hazeDist = 1.0 - exp(-optDepth);
         float sunFwd = pow(max(0.0, dot(-V, L)), 4.5);
         vec3 atmoTint = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.22);
@@ -5162,8 +5328,7 @@
         }
       }
 
-      vec3 filmLit = max(vec3(0.0), lit - vec3(0.004)) * 1.045;
-      fragColor = vec4(uThermal > 0.5 ? clamp(lit, 0.0, 1.0) : acesTone(filmLit * uExposure), patchAlpha);
+      fragColor = vec4(uThermal > 0.5 ? clamp(lit, 0.0, 1.0) : filmicTonemap(lit, uExposure), patchAlpha);
     }
   `;
 
@@ -5352,6 +5517,7 @@
     uniform float uAtmoHealth;
     uniform float uCloudFog;
     uniform float uThermal;
+    uniform float uExposure;
     uniform vec3 uAtmoDay;
     uniform int uBodyId;
 
@@ -5442,7 +5608,7 @@
       float lowMist  = exp(-max(0.0, uTrueAltKm) / 2.8) * uAtmoHealth;
       float grazingAir = 1.0 + 2.35 * pow(1.0 - clamp(dot(upDir, V), 0.0, 1.0), 1.85);
       float hazeStartDist = max(0.0, camDist - 0.00005);
-      float optDepth = hazeStartDist * ((340.0 * hazeDens + 135.0 * lowMist) * grazingAir + 0.60 * uAtmoHealth);
+      float optDepth = hazeStartDist * ((165.0 * hazeDens + 65.0 * lowMist) * grazingAir + 0.55 * uAtmoHealth);
       float hazeDist = 1.0 - exp(-optDepth);
       float sunFwd = pow(max(0.0, dot(-V, L)), 4.5);
       vec3 atmoTint = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.22);
@@ -5456,7 +5622,7 @@
         vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), terminator * 0.55), day);
         lit = mix(lit, mistCol, clamp(uCloudFog * 0.92, 0.0, 0.92));
       }
-      fragColor = vec4(acesTone(lit), 1.0);
+      fragColor = vec4(filmicTonemap(lit, uExposure), 1.0);
     }
   `;
 
@@ -5599,6 +5765,14 @@
 
       vec3 dir = normalize(uPatchCenter + dirMinusCenter);
 
+      // Early ocean cull ABOVE the 16-impact loop (zero trees/rocks spawn on ocean -> skips 16 impact checks over ~70% of Earth!)
+      float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
+      float baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
+      if (isEarth && baseH <= seaLevel + 0.006) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+      }
+
       // Complete Crater Obliteration, Outer Blast-Scorch Halo & Tunguska Radial Airburst Forest Blowdown (10 cm to 1,000 km!)
       float scorchEdge = 0.0;
       float blowLean = 0.0;
@@ -5613,12 +5787,16 @@
           float cDepth = uImpData[i].x;
           float age = uImpData[i].y;
           if (cRad <= 1e-7 || age <= 0.02) continue;
+          float stretch = max(1.0, uImpAxis[i].w);
+          float maxImpR = cRad * stretch * 2.38;
+          vec3 dvI = dir - impDir;
+          float d2I = dot(dvI, dvI);
+          if (maxImpR < 3.05 && d2I > maxImpR * maxImpR * 1.02) continue;
           float tExc = clamp(0.65 + cRad * 1.95, 0.65, 1.85);
           float uE = clamp(age / tExc, 0.0, 1.0);
           float curRad = cRad * (0.14 + 0.86 * (1.0 - pow(1.0 - uE, 2.6)));
-          float stretch = max(1.0, uImpAxis[i].w);
           float cosA = dot(dir, impDir);
-          float ang = 2.0 * asin(clamp(length(dir - impDir) * 0.5, 0.0, 1.0));
+          float ang = 2.0 * asin(clamp(sqrt(d2I) * 0.5, 0.0, 1.0));
           if (ang < curRad * stretch * 2.35) {
             vec3 tV = dir - impDir * cosA;
             float tLen = length(tV);
@@ -5658,34 +5836,19 @@
         }
       }
 
-      float seaLevel = isEarth ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
-      float baseH = fbm4(dir * 2.15 + vec3(1.3, -0.7, 2.1));
-      if (isEarth && baseH <= seaLevel + 0.006) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        return;
-      }
-
       float nMacro = fbm3(dir * 9.5 + vec3(-1.4, 2.1, 0.7));
       float rRaw = nMacro * 2.0 - 1.0;
       float mRidge = 1.0 - sqrt(rRaw * rRaw + 0.018);
       float mMask = smoothstep(seaLevel, seaLevel + 0.09, baseH);
       vec3 locRel = evalInnerRelief(dir, baseH, seaLevel, mRidge, uInnerAtmo, uCloseRelief, isEarth);
 
-      // Strict 1:1 ocean + shoreline + river exclusion (ZERO trees, cacti, or buildings on water!)
-      if (isEarth && (baseH <= seaLevel + 0.006 || locRel.y < 0.96)) {
+      // Strict 1:1 river exclusion (ZERO trees, cacti, or buildings on river water!)
+      if (isEarth && locRel.y < 0.96) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
       }
 
       float elev = max(0.0, (baseH - seaLevel) * 0.022) + mMask * (mRidge * mRidge) * 0.0065 + locRel.x;
-      // Match SURVEY_VS exact GPU anchor elevation -> ZERO CPU-vs-GPU vertical burial/floating!
-      float cBaseH = fbm4(uPatchCenter * 2.15 + vec3(1.3, -0.7, 2.1));
-      float cRRaw = fbm3(uPatchCenter * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0;
-      float cMRidge = 1.0 - sqrt(cRRaw * cRRaw + 0.018);
-      float cMMask = smoothstep(seaLevel, seaLevel + 0.09, cBaseH);
-      vec3 cLocRel = evalInnerRelief(uPatchCenter, cBaseH, seaLevel, cMRidge, uInnerAtmo, uCloseRelief, isEarth);
-      float cElevGPU = max(0.0, (cBaseH - seaLevel) * 0.022) + cMMask * (cMRidge * cMRidge) * 0.0065 + cLocRel.x;
-
       float elevN = clamp((baseH - seaLevel) / 0.20, 0.0, 1.0);
       float latAbs = abs(dir.y);
 
@@ -5837,6 +6000,14 @@
         }
       }
 
+      // Evaluate anchor elevation ONLY for surviving visible instances (after all biome, density & crater culls -> ~50% less ALU!)
+      float cBaseH = fbm4(uPatchCenter * 2.15 + vec3(1.3, -0.7, 2.1));
+      float cRRaw = fbm3(uPatchCenter * 9.5 + vec3(-1.4, 2.1, 0.7)) * 2.0 - 1.0;
+      float cMRidge = 1.0 - sqrt(cRRaw * cRRaw + 0.018);
+      float cMMask = smoothstep(seaLevel, seaLevel + 0.09, cBaseH);
+      vec3 cLocRel = evalInnerRelief(uPatchCenter, cBaseH, seaLevel, cMRidge, uInnerAtmo, uCloseRelief, isEarth);
+      float cElevGPU = max(0.0, (cBaseH - seaLevel) * 0.022) + cMMask * (cMRidge * cMRidge) * 0.0065 + cLocRel.x;
+
       float netH = max(-0.76, elev);
       float anchorRefH = cElevGPU + uAnchorCraterNet;
       vec3 baseRel = uAnchorRel + dirMinusCenter * (1.0 + netH) + uPatchCenter * (netH - anchorRefH);
@@ -5943,6 +6114,9 @@
       vec3 upDir = normalize(vUp);
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(-vRelPos);
+      // Softly feather edge-on cross-card planes via Bayer dither so thin grazing cards never slice harshly!
+      float edgeFace = smoothstep(0.08, 0.28, abs(dot(normalize(vCardNorm), V)));
+      if (edgeFace < 0.99 && edgeFace < bayer4F(gl_FragCoord.xy + vec2(2.0, 1.0))) discard;
       float ndlRaw = dot(upDir, L);
       float day = smoothstep(-0.16, 0.22, ndlRaw);
 
@@ -5953,7 +6127,7 @@
           col = vec3(0.18, 0.12, 0.08);
         } else {
           float hv = clamp((v - 0.14) / 0.86, 0.0, 1.0);
-          float tierPhase = fract(hv * 4.2 + vSeed * 0.25);
+          float tierPhase = fract(hv * (3.6 + vSeed * 2.2) + vSeed * 0.25);
           float coneW = (1.0 - hv) * 0.96;
           float boughW = coneW * (0.58 + 0.46 * (1.0 - tierPhase));
           float nTip = fract(sin(floor(v * 22.0 + vSeed * 19.0) * 91.7 + floor(u * 14.0) * 37.3) * 43758.5453);
@@ -5974,10 +6148,11 @@
       } else if (vKind < 1.5) {
         // 1: Lush Broadleaf / Deciduous Oak & Tropical Canopy (thick trunk + billowing multi-lobed crown!)
         float leafN = fract(sin(floor(u * 20.0 + vSeed * 13.0) * 127.1 + floor(v * 20.0) * 311.7) * 43758.5453);
-        float dC = length(vec2((u - 0.50) * 2.1, (v - 0.66) * 2.5));
-        float dL = length(vec2((u - 0.30) * 2.5, (v - 0.56) * 2.9));
-        float dR = length(vec2((u - 0.70) * 2.5, (v - 0.58) * 2.9));
-        float dT = length(vec2((u - (0.48 + (vSeed - 0.5) * 0.14)) * 2.6, (v - 0.79) * 3.1));
+        float lobeOff = (vSeed - 0.5) * 0.10;
+        float dC = length(vec2((u - (0.50 + lobeOff * 0.5)) * 2.1, (v - 0.66) * 2.5));
+        float dL = length(vec2((u - (0.30 + lobeOff)) * 2.5, (v - (0.56 - lobeOff * 0.6)) * 2.9));
+        float dR = length(vec2((u - (0.70 - lobeOff * 0.8)) * 2.5, (v - (0.58 + lobeOff * 0.6)) * 2.9));
+        float dT = length(vec2((u - (0.48 + (vSeed - 0.5) * 0.16)) * 2.6, (v - 0.79) * 3.1));
         float crownD = min(min(dC, dT), min(dL, dR)) + (leafN - 0.5) * 0.16;
         bool inCrown = (crownD < 0.72) && (v > 0.28);
         float trunkW = mix(0.20, 0.11, clamp(v / 0.44, 0.0, 1.0));
@@ -6044,8 +6219,8 @@
         }
       } else if (vKind < 4.5) {
         // 4: Polar / Glacial Ice Seracs & Faceted Snow Pressure Ridges
-        float peak1 = 1.0 - abs(u - 0.46) * 2.45 - v * 0.96;
-        float peak2 = 0.84 - abs(u - (0.68 - vSeed * 0.36)) * 2.90 - v * 1.02;
+        float peak1 = 1.0 - abs(u - (0.40 + vSeed * 0.16)) * (2.25 + vSeed * 0.45) - v * 0.96;
+        float peak2 = (0.78 + fract(vSeed * 3.7) * 0.14) - abs(u - (0.72 - vSeed * 0.42)) * 2.90 - v * 1.02;
         float iceH = max(peak1, peak2);
         if (iceH < 0.0 || v < 0.02) discard;
         float facet = smoothstep(0.0, 0.38, iceH);
@@ -6112,7 +6287,7 @@
       float lowMist  = exp(-max(0.0, uTrueAltKm) / 2.8) * uAtmoHealth;
       float grazingAir = 1.0 + 2.35 * pow(1.0 - clamp(dot(upDir, V), 0.0, 1.0), 1.85);
       float hazeStartDist = max(0.0, camDist - 0.00005);
-      float optDepth = hazeStartDist * ((340.0 * hazeDens + 135.0 * lowMist) * grazingAir + 0.60 * uAtmoHealth);
+      float optDepth = hazeStartDist * ((165.0 * hazeDens + 65.0 * lowMist) * grazingAir + 0.55 * uAtmoHealth);
       float hazeDist = 1.0 - exp(-optDepth);
       float sunFwd = pow(max(0.0, dot(-V, L)), 4.5);
       vec3 atmoTint = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.22);
@@ -6126,7 +6301,7 @@
         vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), terminator * 0.55), day);
         lit = mix(lit, mistCol, clamp(uCloudFog * 0.92, 0.0, 0.92));
       }
-      fragColor = vec4(acesTone(lit * uExposure), 1.0);
+      fragColor = vec4(filmicTonemap(lit, uExposure), 1.0);
     }
   `;
 
@@ -6160,6 +6335,7 @@
     uniform float uCloudFog;
     uniform float uThermal;
     uniform float uExposure;
+    uniform float uIsSun;
     uniform vec3 uAtmoDay;
     out vec4 fragColor;
 
@@ -6230,11 +6406,11 @@
         optR += dR;
         optM += dM;
 
-        // Sun optical depth & smooth twilight terminator scatter
+        // Sun optical depth & smooth twilight terminator scatter (360-deg self-luminous corona on the Sun!)
         vec3 pDir = normalize(p);
         float muS = dot(pDir, L);
-        float sunDay = smoothstep(-0.18, 0.14, muS);
-        float sunAir = 1.0 / max(0.10, muS + 0.18);
+        float sunDay = uIsSun > 0.5 ? 1.0 : smoothstep(-0.18, 0.14, muS);
+        float sunAir = uIsSun > 0.5 ? 1.0 : (1.0 / max(0.10, muS + 0.18));
         vec3 tau = betaR * (optR + exp(-h / H_R) * H_R * min(12.0, sunAir)) + vec3(betaM) * (optM + exp(-h / H_M) * H_M * min(9.0, sunAir));
         vec3 atten = exp(-tau * 0.42) * sunDay;
         sumR += dR * atten;
@@ -6249,17 +6425,17 @@
 
       // Subtle night-side airglow & deep space floor
       float ndlCam = dot(uCamNad, L);
-      float dayCam = smoothstep(-0.16, 0.22, ndlCam);
-      float termCam = exp(-pow((ndlCam - 0.02) / 0.15, 2.0));
+      float dayCam = uIsSun > 0.5 ? 1.0 : smoothstep(-0.16, 0.22, ndlCam);
+      float termCam = uIsSun > 0.5 ? 0.0 : exp(-pow((ndlCam - 0.02) / 0.15, 2.0));
       vec3 col = baseSpace + sky;
 
-      // Cloud-penetration whiteout mist blends seamlessly into sky dome too!
+      // Cloud-penetration whiteout mist tinted per planet (matches SURVEY_FS & FOREST_FS 1:1!)
       if (uCloudFog > 0.005) {
-        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(vec3(0.92, 0.95, 1.0), vec3(1.0, 0.68, 0.42), termCam * 0.55), dayCam);
+        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), termCam * 0.55), dayCam);
         col = mix(col, mistCol, clamp(uCloudFog * 0.94, 0.0, 0.94));
       }
 
-      fragColor = vec4(acesTone(col * uExposure), 1.0);
+      fragColor = vec4(filmicTonemap(col, uExposure), 1.0);
     }
   `;
 
@@ -6321,6 +6497,11 @@
     uniform float uCamAbove; // 1 when camera is above cloud deck, 0 when below!
     uniform int uBodyId;
     uniform vec3 uCloudTint;
+    uniform vec3 uAtmoDay;
+    uniform float uExposure;
+    uniform vec4 uImpPos[${MAX_IMPACTS}];
+    uniform vec4 uImpData[${MAX_IMPACTS}];
+    uniform int uImpCount;
 
     out vec4 fragColor;
 
@@ -6331,16 +6512,46 @@
       if (edgeFade < 0.01 || uDeckAlpha < 0.01) discard;
 
       vec3 dir = normalize(vDir);
+      // Impact blast holes in the tropospheric cloud deck matching orbital CLOUD_FS 1:1!
+      float holeMask = 1.0;
+      if (uImpCount > 0) {
+        for (int i = 0; i < ${MAX_IMPACTS}; i++) {
+          if (i >= uImpCount) break;
+          vec3 impDir = uImpPos[i].xyz;
+          float cRad = uImpPos[i].w;
+          float age = uImpData[i].y;
+          float shockR = uImpData[i].w;
+          float clearR = max(cRad * 1.35, min(shockR * 0.85, cRad * 2.8));
+          float cosA = dot(dir, impDir);
+          if (cosA > cos(min(3.12, clearR * 1.25))) {
+            float ang = acos(clamp(cosA, -1.0, 1.0));
+            float hole = smoothstep(clearR * 0.65, clearR * 1.15, ang);
+            holeMask *= mix(1.0, hole, exp(-age * 0.04));
+          }
+        }
+      }
+
       float rot = uTime * 0.022;
       float ca = cos(rot), sa = sin(rot);
       vec3 rDir = vec3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca);
 
-      // Matches orbital CLOUD_FS macro weather systems + crisp puffy cumulus wisps up close!
+      // Matches orbital CLOUD_FS macro weather systems + Venus golden shear bands + crisp puffy cumulus wisps up close!
       float w1 = fbm3(rDir * 3.0 + vec3(0.0, 2.3, 1.1));
-      float macroC = fbm3(rDir * 3.7 + vec3(w1 * 0.7, rDir.y * 1.15, -w1 * 0.5));
-      float wisps  = fbm3(rDir * (34.0 + vLayer * 14.0) + vec3(vLayer * 4.2, uTime * 0.015, -vLayer * 3.1));
-      float c = macroC * 0.64 + wisps * 0.42 - vLayer * 0.025;
-      float density = smoothstep(0.44, 0.68, c);
+      float wisps = fbm3(rDir * (34.0 + vLayer * 14.0) + vec3(vLayer * 4.2, uTime * 0.015, -vLayer * 3.1));
+      float density;
+      vec3 deckTint = uCloudTint;
+      if (uBodyId == 2) {
+        float lonV = atan(rDir.z, rDir.x) + uTime * 0.055;
+        float chev = sin(lonV * 2.0 - abs(rDir.y) * 5.4 + w1 * 1.6);
+        float streak = fbm3(vec3(rDir.x * 2.5, rDir.y * 8.5 + chev * 0.42, rDir.z * 2.5) + vec3(w1 * 0.45));
+        float bandV = clamp(0.52 + 0.26 * chev + (streak - 0.5) * 0.55, 0.0, 1.0);
+        density = clamp((0.72 + 0.24 * bandV + (wisps - 0.5) * 0.22 - vLayer * 0.04), 0.0, 1.0) * holeMask;
+        deckTint = mix(uCloudTint * vec3(0.84, 0.70, 0.44), uCloudTint * vec3(1.06, 1.02, 0.88), bandV);
+      } else {
+        float macroC = fbm3(rDir * 3.7 + vec3(w1 * 0.7, rDir.y * 1.15, -w1 * 0.5));
+        float c = macroC * 0.64 + wisps * 0.42 - vLayer * 0.025;
+        density = smoothstep(0.44, 0.68, c) * holeMask;
+      }
       if (density < 0.01) discard;
 
       // Soft distance fade right at the camera so piercing a cloud smoothly transitions into uCloudFog mist!
@@ -6362,15 +6573,16 @@
       float silverLining = pow(max(0.0, dot(-V, L)), 4.5) * (1.0 - density * 0.5) * day;
 
       // Body-tinted sunlit cloud tops & undersides (Earth crisp white, Venus golden H2SO4, Mars dusty peach!)
-      vec3 topCol = mix(vec3(0.06, 0.09, 0.16) * uCloudTint, vec3(1.12, 1.14, 1.18) * uCloudTint, day);
-      vec3 botCol = mix(vec3(0.04, 0.06, 0.12) * uCloudTint, vec3(0.84, 0.90, 0.98) * uCloudTint, day);
+      vec3 topCol = mix(vec3(0.06, 0.09, 0.16) * deckTint, vec3(1.12, 1.14, 1.18) * deckTint, day);
+      vec3 botCol = mix(vec3(0.04, 0.06, 0.12) * deckTint, vec3(0.84, 0.90, 0.98) * deckTint, day);
       vec3 col = mix(botCol, topCol, clamp(uCamAbove * 0.72 + vLayer * 0.24 + (1.0 - density) * 0.28, 0.0, 1.0));
-      col = mix(col, vec3(1.05, 0.58, 0.28) * mix(vec3(1.0), uCloudTint, 0.45), term * 0.55);
-      col += vec3(0.50, 0.45, 0.36) * uCloudTint * silverLining;
-      // Soft horizon cohesion as deck fades into distant atmosphere
-      vec3 horBlend = mix(vec3(0.02, 0.04, 0.09), mix(vec3(0.76, 0.86, 0.96), uCloudTint, 0.55), day);
+      col = mix(col, vec3(1.05, 0.58, 0.28) * mix(vec3(1.0), deckTint, 0.45), term * 0.55);
+      col += vec3(0.50, 0.45, 0.36) * deckTint * silverLining;
+      // Soft body-tinted horizon cohesion matching SKY_FS & SURVEY_FS (no hardcoded Earth blue on Venus/Mars!)
+      vec3 atmoHor = mix(mix(uAtmoDay * 0.92, vec3(0.90, 0.93, 0.97), 0.28), vec3(1.04, 0.58, 0.28), term * 0.65);
+      vec3 horBlend = mix(vec3(0.02, 0.04, 0.09), mix(atmoHor, deckTint, 0.35), day);
       col = mix(horBlend, col, smoothstep(0.0, 0.45, edgeFade));
-      fragColor = vec4(acesTone(col), alpha);
+      fragColor = vec4(filmicTonemap(col, uExposure), alpha);
     }
   `;
 
@@ -6453,6 +6665,7 @@
     uniform float uAtmoHealth;
     uniform float uThermal;
     uniform float uSeed;
+    uniform float uExposure;
     uniform vec3 uAtmoDay;
     uniform int uBodyId;
 
@@ -6462,14 +6675,17 @@
 
     void main() {
       float h = vUV.y;
-      // Organic torn liquid fingers & perforated sheet holes near the curling rim as crown matures!
-      float nSheet = fbm3(vec3(vUV.x * 14.0 + uSeed, h * 7.5 - uProg * 3.2, uSeed * 0.7));
+      // Seamless periodic cylindrical fbm3 (ZERO vertical 0/2PI texture seam!)
+      float th = vUV.x * 6.2831853;
+      float nSheet = fbm3(vec3(cos(th) * 2.2 + uSeed, sin(th) * 2.2, h * 7.5 - uProg * 3.2));
       float rimCut = 0.76 + vSpike * 0.24 - uProg * 0.18;
       float rimEdge = 1.0 - smoothstep(rimCut - 0.14, rimCut + 0.04, h + (nSheet - 0.5) * 0.26);
-      // Liquid tearing into fine droplets late in life
+      float rimShaped = uKind > 3.75 ? pow(max(0.0, rimEdge), 1.8) : rimEdge;
+      // Liquid tearing into fine droplets late in life + smooth root ground-collar blend
       float holeTear = smoothstep(0.18 + uProg * 0.38, 0.58 + uProg * 0.24, nSheet + (1.0 - h) * 0.55);
       float lifeAlpha = smoothstep(0.0, 0.07, uProg) * (1.0 - smoothstep(0.62, 1.0, uProg));
-      float alpha = rimEdge * holeTear * lifeAlpha * (0.94 - h * 0.18);
+      float rootSoft = smoothstep(0.0, 0.08, h);
+      float alpha = rimShaped * holeTear * lifeAlpha * rootSoft * (0.94 - h * 0.18);
       if (alpha < 0.03) discard;
 
       if (uThermal > 0.5) {
@@ -6483,6 +6699,13 @@
 
       vec3 N = normalize(vNorm);
       if (!gl_FrontFacing) N = -N;
+      // Cheap screen-space liquid sheet surface-ripple normal detail!
+      vec3 dPdxC = dFdx(vWorldPos);
+      vec3 dPdyC = dFdy(vWorldPos);
+      float dnX = clamp(dFdx(nSheet), -0.22, 0.22);
+      float dnY = clamp(dFdy(nSheet), -0.22, 0.22);
+      float cPxInv = 1.0 / max(1e-5, length(dPdxC) + length(dPdyC));
+      N = normalize(N - clamp((dPdxC * dnX + dPdyC * dnY) * cPxInv * 0.62, vec3(-0.32), vec3(0.32)));
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
       // Soft grazing-angle edge fade eliminates harsh double-sided self-intersection bands on splash crowns & CME arches!
@@ -6547,13 +6770,13 @@
         float cDist = length(vWorldPos - uCamPos);
         float hDens = exp(-max(0.0, uTrueAltKm) / 8.2) * uAtmoHealth;
         float selfGlow = uKind > 1.5 ? 0.68 : (uKind > 0.5 ? 0.25 : 0.0);
-        float cHaze = (1.0 - exp(-cDist * (210.0 * hDens))) * (1.0 - selfGlow);
+        float cHaze = (1.0 - exp(-cDist * (48.0 * hDens))) * (1.0 - selfGlow);
         vec3 bodyHaze = mix(uAtmoDay, vec3(0.92, 0.94, 0.98), 0.25);
         vec3 hzCol = mix(vec3(0.02, 0.04, 0.09), bodyHaze, day);
-        col = mix(col, hzCol, clamp(cHaze * 0.82, 0.0, 0.82));
+        col = mix(col, hzCol, clamp(cHaze * 0.58, 0.0, 0.58));
       }
 
-      fragColor = vec4(acesTone(col), clamp(alpha, 0.0, 0.96));
+      fragColor = vec4(filmicTonemap(col, uExposure), clamp(alpha, 0.0, 0.96));
     }
   `;
 
@@ -6577,6 +6800,7 @@
 
     out vec2 vUV;
     out vec3 vWorldPos;
+    out vec3 vCylN;
 
     ${NOISE_GLSL}
 
@@ -6584,6 +6808,7 @@
       float theta = aWallUV.x;
       float h = aWallUV.y;
       vec3 posOut;
+      vec3 cylN;
 
       // Exact elliptical boundary matching triggerImpact/EARTH_VS/SURVEY_VS: (cos^2 / s^2) + (sin^2 * s * 0.72) = 1
       float ca = cos(theta), sa = sin(theta);
@@ -6594,6 +6819,7 @@
         vec3 baseP = uTargetDir + vec3(ca * angR, 0.0, sa * angR);
         baseP.y = (0.24 - 0.055 * baseP.x * baseP.x) - 0.008;
         posOut = baseP + vec3(0.0, h * uWallH, 0.0);
+        cylN = normalize(vec3(ca, 0.0, sa));
       } else {
         vec3 N = normalize(uTargetDir);
         vec3 A = uTargetAxis - N * dot(uTargetAxis, N);
@@ -6601,6 +6827,7 @@
         vec3 T1 = aL > 0.001 ? (A / aL) : normalize(cross(abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), N));
         vec3 T2 = cross(N, T1);
         vec3 tang = T1 * ca + T2 * sa;
+        cylN = normalize(tang);
         float radR = (uBaseR - min(0.00025, uWallH * 0.03)) + h * uWallH;
         if (uIsSurvey > 0.5) {
           // Exact zero-cancellation spherical displacement from 64-bit uOriginRel -> razor-sharp at 1 ft AGL!
@@ -6615,6 +6842,7 @@
 
       vUV = vec2(theta / 6.2831853, h);
       vWorldPos = posOut;
+      vCylN = cylN;
       gl_Position = applyLogDepth(uVP * vec4(posOut, 1.0), uLogC, uLogF);
     }
   `;
@@ -6623,9 +6851,13 @@
     precision highp float;
     in vec2 vUV;
     in vec3 vWorldPos;
+    in vec3 vCylN;
 
     uniform float uTime;
     uniform float uArmed; // 1.0 = locked armed/countdown target (warmer brighter pulse), 0.0 = hover preview
+    uniform vec3 uCamPos;
+    uniform float uIsSurvey;
+    uniform float uExposure;
 
     out vec4 fragColor;
 
@@ -6638,13 +6870,17 @@
       float shimmer = 0.88 + 0.12 * sin(vUV.x * 62.8318 - uTime * 2.4) * (1.0 - h * 0.5);
       float pulse = 0.90 + 0.10 * sin(uTime * (uArmed > 0.5 ? 5.6 : 3.2));
 
+      vec3 V = uIsSurvey > 0.5 ? normalize(-vWorldPos) : normalize(uCamPos - vWorldPos);
+      float graze = 0.55 + 0.45 * abs(dot(normalize(vCylN), V));
+      float expMod = mix(0.76, 1.18, clamp((uExposure - 0.55) / 0.85, 0.0, 1.0));
+
       vec3 colBot = mix(vec3(1.05, 0.80, 0.42), vec3(1.22, 0.64, 0.28), uArmed);
       vec3 colTop = mix(vec3(0.45, 0.84, 1.08), vec3(1.08, 0.76, 0.36), uArmed);
       vec3 col = mix(colBot, colTop, smoothstep(0.0, 0.55, h));
 
-      float alpha = clamp((baseRim + bodyGlow) * topFade * shimmer * pulse * mix(0.75, 0.95, uArmed), 0.0, 0.95);
+      float alpha = clamp((baseRim + bodyGlow) * topFade * shimmer * pulse * graze * mix(0.75, 0.95, uArmed), 0.0, 0.95);
       if (alpha < 0.006) discard;
-      fragColor = vec4(col * (1.0 + baseRim * 0.85), alpha);
+      fragColor = vec4(col * (1.0 + baseRim * 0.85) * expMod, alpha);
     }
   `;
 
@@ -7232,27 +7468,28 @@
         const fG1 = pFbm(u, v, 8, 4, 27.3);
         const fG2 = pFbm(u, v, 32, 3, 41.9);
         const clump = Math.max(0, Math.min(1, fG1 * 0.55 + fG2 * 0.45));
-        const rivulet = Math.abs(pFbm(u, v, 6, 3, 59.2) - 0.5) < 0.032 ? 0.72 : 1.0;
+        const rivulet = Math.abs(pFbm(u, v, 6, 3, 59.2) - 0.5) < 0.032 ? 0.91 : 1.0;
         grassBuf[o]     = Math.min(255, Math.round((0.11 + clump * 0.20) * rivulet * 255));
         grassBuf[o + 1] = Math.min(255, Math.round((0.28 + clump * 0.30) * rivulet * 255));
         grassBuf[o + 2] = Math.min(255, Math.round((0.10 + clump * 0.13) * rivulet * 255));
         grassBuf[o + 3] = Math.min(255, Math.round(clump * 255));
 
-        // 3. Wind-Rippled Sand / Alluvial Dirt / Scree Texture
+        // 3. Wind-Rippled Sand / Alluvial Dirt / Scree Texture (warped phase -> zero diagonal stripe tiling!)
         const fD = pFbm(u, v, 8, 4, 73.5);
         const grit = pNoise(u, v, 64, 88.1);
-        const dune = 0.5 + 0.5 * Math.sin(((u * 12.0 + v * 4.0) + fD * 1.8) * Math.PI * 2);
+        const dune = 0.5 + 0.5 * Math.sin(((u * 12.0 + v * 4.0) + fD * 3.8 + pFbm(v, u, 6, 3, 91.3) * 1.6) * Math.PI * 2);
         const dirtH = Math.max(0, Math.min(1, fD * 0.52 + dune * 0.24 + grit * 0.24));
         dirtBuf[o]     = Math.min(255, Math.round((0.36 + dirtH * 0.32) * 255));
         dirtBuf[o + 1] = Math.min(255, Math.round((0.27 + dirtH * 0.27) * 255));
         dirtBuf[o + 2] = Math.min(255, Math.round((0.17 + dirtH * 0.20) * 255));
         dirtBuf[o + 3] = Math.min(255, Math.round(dirtH * 255));
 
-        // 4. Seamless Ocean Swell Heightfield + Cellular Lacy Surf Foam
-        const w1 = Math.sin((u * 6 + v * 3 + fD * 0.8) * Math.PI * 2) * 0.28;
-        const w2 = Math.sin((u * -9 + v * 11 + fG1 * 1.1) * Math.PI * 2) * 0.18;
-        const w3 = (pFbm(u, v, 16, 3, 103.7) - 0.5) * 0.55;
-        waterH[y * S + x] = 0.5 + w1 + w2 + w3;
+        // 4. Seamless Ocean Swell Heightfield + 3rd Incommensurate Swell Angle + Cellular Lacy Surf Foam
+        const w1  = Math.sin((u * 6 + v * 3 + fD * 0.8) * Math.PI * 2) * 0.26;
+        const w2  = Math.sin((u * -9 + v * 11 + fG1 * 1.1) * Math.PI * 2) * 0.17;
+        const w2b = Math.sin((u * 13 - v * 7 + fG2 * 0.9) * Math.PI * 2) * 0.12;
+        const w3  = (pFbm(u, v, 16, 3, 103.7) - 0.5) * 0.52;
+        waterH[y * S + x] = 0.5 + w1 + w2 + w2b + w3;
       }
     }
 
@@ -7288,18 +7525,19 @@
   // MAIN 3D GLOBASTRIKE ENGINE
 // ============================================================================
 
-  // Helper: rotate vector v around unit axis k by angle (Rodrigues formula, 64-bit precision)
-  function rotateAroundAxis(v, k, ang) {
+  // Helper: rotate vector v around unit axis k by angle (Rodrigues formula, 64-bit precision; optional out avoids GC!)
+  function rotateAroundAxis(v, k, ang, out) {
     const c = Math.cos(ang), s = Math.sin(ang);
     const dot = v[0] * k[0] + v[1] * k[1] + v[2] * k[2];
     const cx = k[1] * v[2] - k[2] * v[1];
     const cy = k[2] * v[0] - k[0] * v[2];
     const cz = k[0] * v[1] - k[1] * v[0];
-    return [
-      v[0] * c + cx * s + k[0] * dot * (1 - c),
-      v[1] * c + cy * s + k[1] * dot * (1 - c),
-      v[2] * c + cz * s + k[2] * dot * (1 - c)
-    ];
+    const omc = 1 - c;
+    const rx = v[0] * c + cx * s + k[0] * dot * omc;
+    const ry = v[1] * c + cy * s + k[1] * dot * omc;
+    const rz = v[2] * c + cz * s + k[2] * dot * omc;
+    if (out) { out[0] = rx; out[1] = ry; out[2] = rz; return out; }
+    return [rx, ry, rz];
   }
 
   function norm3(v) {
@@ -7350,9 +7588,7 @@
     return [x / l, y / l, z / l];
   }
 
-  const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
-    !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  const MAX_PARTICLES = 5500;
+  const MAX_PARTICLES = IS_MOBILE ? 2400 : 5500;
   const MAX_PROPS_PER_TYPE = 512;
   const MIN_SURVEY_AGL = 4.78e-8; // ~1.00 ft above terrain / ocean / crater floor!
   const GEAR_EYE_AGL = 1.65e-7;   // ~3.4 ft parked cockpit eye height on landing gear
@@ -7554,25 +7790,16 @@
       this._forestCamUp    = new Float32Array(3);
       this._velBlur4       = new Float32Array(4); // [vx, vy, vz, blurAmt] for >= 200 mph shader-native motion blur
       this.camExposure     = 1.0;                 // dynamic impact auto-iris exposure [0.62..1.0]
-      const makePropPool = () => ({
-        count: 0,
-        wx: new Float64Array(MAX_PROPS_PER_TYPE),
-        wy: new Float64Array(MAX_PROPS_PER_TYPE),
-        wz: new Float64Array(MAX_PROPS_PER_TYPE),
-        ux: new Float64Array(MAX_PROPS_PER_TYPE),
-        uy: new Float64Array(MAX_PROPS_PER_TYPE),
-        uz: new Float64Array(MAX_PROPS_PER_TYPE),
-        sc: new Float32Array(MAX_PROPS_PER_TYPE),
-        r:  new Float32Array(MAX_PROPS_PER_TYPE),
-        g:  new Float32Array(MAX_PROPS_PER_TYPE),
-        b:  new Float32Array(MAX_PROPS_PER_TYPE),
-        kind: 0,
-        gpuBuf: new Float32Array(MAX_PROPS_PER_TYPE * 11)
-      });
-      this.propPools = { tree: makePropPool(), rock: makePropPool(), bldg: makePropPool() };
-      this.propPools.tree.kind = 0;
-      this.propPools.rock.kind = 1;
-      this.propPools.bldg.kind = 2;
+      this._camFwdTmp      = [0, 0, -1];
+      this._camUpTmp       = [0, 1, 0];
+      this._camRightTmp    = [1, 0, 0];
+      this._lastSurf       = null;
+      this._biomeCacheStr  = 'TEMPERATE';
+      this._biomeCacheTime = -999;
+      this._biomeCacheBody = '';
+      this._vigGrad        = null;
+      this._vigKey         = '';
+      this.propPools       = null; // Retired in favor of single world-locked GPU FOREST_VS/FOREST_FS super-population field
 
       // Impacts, projectiles & free-flying disintegrated 3D slabs
       this.impacts = [];
@@ -7606,6 +7833,10 @@
       this.pOrbitTag = new Uint8Array(MAX_PARTICLES); // 0=suborbital, 1=bound orbit, 2=escaping
       this.alphaIdx = new Int32Array(MAX_PARTICLES);
       this.alphaDepth = new Float32Array(MAX_PARTICLES);
+      this.alphaDepthU32 = new Uint32Array(this.alphaDepth.buffer); // IEEE-754 monotonic bit view for O(N) 256-bucket radix sort!
+      this._sortCounts = new Int32Array(256);
+      this._sortOffsets = new Int32Array(256);
+      this._sortBucket = new Uint8Array(MAX_PARTICLES);
       this.gpuParticles = new Float32Array((NUM_STARS + MAX_PARTICLES) * 10);
       this.particlesDirty = true;
 
@@ -7633,10 +7864,13 @@
         this.earthVbo = null;
         this.earthEbo = null;
         this.cloudVao = null;
+        this.terrainTex = null;
       });
       canvas.addEventListener('webglcontextrestored', () => {
+        if (this.gl.isContextLost()) return;
         this.contextLost = false;
         this.initGL();
+        if (this.gl.isContextLost()) return;
         this.initStars();
         this.rebuildEarthMeshes();
         this.particlesDirty = true;
@@ -7680,37 +7914,39 @@
 
     initGL() {
       const gl = this.gl;
+      if (gl.isContextLost()) return;
       this.progEarth    = createProgram(gl, EARTH_VS, EARTH_FS);
       this.progCloud    = createProgram(gl, CLOUD_VS, CLOUD_FS);
       this.progAtmo     = createProgram(gl, ATMO_VS, ATMO_FS);
       this.progBody     = createProgram(gl, BODY_VS, BODY_FS);
       this.progParticle  = createProgram(gl, PARTICLE_VS, PARTICLE_FS);
       this.progSurvey    = createProgram(gl, SURVEY_VS, SURVEY_FS);
-      this.progProp      = createProgram(gl, PROP_VS, PROP_FS);
+      this.progProp      = null; // Retired in favor of single-draw GPU FOREST_VS/FOREST_FS super-population field
       this.progForest    = createProgram(gl, FOREST_VS, FOREST_FS);
       this.progSky       = createProgram(gl, SKY_VS, SKY_FS);
       this.progCloudDeck = createProgram(gl, CLOUD_DECK_VS, CLOUD_DECK_FS);
       this.progCrown     = createProgram(gl, CROWN_VS, CROWN_FS);
       this.progWall      = createProgram(gl, WALL_VS, WALL_FS);
       this.progRing      = createProgram(gl, RING_VS, RING_FS);
-      if (!this.progEarth || !this.progCloud || !this.progAtmo || !this.progBody || !this.progParticle || !this.progSurvey || !this.progProp || !this.progForest || !this.progSky || !this.progCloudDeck || !this.progCrown || !this.progWall || !this.progRing) {
+      if (gl.isContextLost()) return;
+      if (!this.progEarth || !this.progCloud || !this.progAtmo || !this.progBody || !this.progParticle || !this.progSurvey || !this.progForest || !this.progSky || !this.progCloudDeck || !this.progCrown || !this.progWall || !this.progRing) {
         throw new Error('WebGL2 shader initialization failed');
       }
 
       const u = (p, names) => { const o = {}; for (const n of names) o[n] = gl.getUniformLocation(p, n); return o; };
       this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uDisintegrate', 'uOceanHealth', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uExposure']);
-      this.uCloud  = u(this.progCloud, ['uVP', 'uLogC', 'uLogF', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uCloudAlpha', 'uCloudTint', 'uImpPos', 'uImpData', 'uImpCount']);
-      this.uAtmo   = u(this.progAtmo,  ['uVP', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun']);
-      this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal']);
-      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uViscous', 'uTime']);
-      this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uTime', 'uSunDir', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uAtmoDay', 'uBodyId']);
+      this.uCloud  = u(this.progCloud, ['uVP', 'uLogC', 'uLogF', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uCloudAlpha', 'uCloudTint', 'uBodyId', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
+      this.uAtmo   = u(this.progAtmo,  ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun', 'uExposure']);
+      this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
+      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uViscous', 'uTime', 'uExposure', 'uStarVis']);
+      this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoDay', 'uExposure', 'uBodyId']);
       this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uBodyId', 'uAtmoDay', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
-      this.uProp   = u(this.progProp,   ['uVPRel', 'uLogC', 'uLogF', 'uFadeDist', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uOceanHealth', 'uBodyId', 'uInnerAtmo', 'uCloseRelief', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay']);
+      this.uProp   = null;
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure']);
-      this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure']);
-      this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uCamAbove', 'uBodyId', 'uCloudTint']);
-      this.uCrown  = u(this.progCrown,     ['uVP', 'uLogC', 'uLogF', 'uOrigin', 'uNormal', 'uDown', 'uObliq', 'uBaseR', 'uMaxH', 'uProg', 'uSeed', 'uSunDir', 'uCamPos', 'uKind', 'uHeatLvl', 'uTrueAltKm', 'uAtmoHealth', 'uThermal', 'uAtmoDay', 'uBodyId']);
-      this.uWall   = u(this.progWall,      ['uVP', 'uLogC', 'uLogF', 'uTargetDir', 'uOriginRel', 'uTargetAxis', 'uStretch', 'uRad', 'uWallH', 'uBaseR', 'uIsHorizon', 'uIsSurvey', 'uTime', 'uArmed']);
+      this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun']);
+      this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
+      this.uCrown  = u(this.progCrown,     ['uVP', 'uLogC', 'uLogF', 'uOrigin', 'uNormal', 'uDown', 'uObliq', 'uBaseR', 'uMaxH', 'uProg', 'uSeed', 'uSunDir', 'uCamPos', 'uKind', 'uHeatLvl', 'uTrueAltKm', 'uAtmoHealth', 'uThermal', 'uExposure', 'uAtmoDay', 'uBodyId']);
+      this.uWall   = u(this.progWall,      ['uVP', 'uLogC', 'uLogF', 'uTargetDir', 'uOriginRel', 'uTargetAxis', 'uStretch', 'uRad', 'uWallH', 'uBaseR', 'uIsHorizon', 'uIsSurvey', 'uTime', 'uArmed', 'uCamPos', 'uExposure']);
 
       // 3D Planetary Ring VAO (Saturn & Uranus)
       const rGeo = buildRingMesh(96);
@@ -7760,33 +7996,8 @@
       this.deckIdxCount = dGeo.indices.length;
       gl.bindVertexArray(null);
 
-      // Instanced 3D Growing Surface Props VAOs (Trees, Craggy Boulders, City Skyscrapers)
-      const makePropVAO = (geo) => {
-        const vao = gl.createVertexArray();
-        gl.bindVertexArray(vao);
-        const vbo = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, geo.verts, gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-        const ebo = gl.createBuffer();
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.indices, gl.STATIC_DRAW);
-        const instVbo = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, instVbo);
-        gl.bufferData(gl.ARRAY_BUFFER, MAX_PROPS_PER_TYPE * 11 * 4, gl.DYNAMIC_DRAW);
-        const iStride = 11 * 4;
-        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, iStride, 0);  gl.vertexAttribDivisor(2, 1);
-        gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, iStride, 16); gl.vertexAttribDivisor(3, 1);
-        gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, iStride, 32); gl.vertexAttribDivisor(4, 1);
-        gl.bindVertexArray(null);
-        return { vao, instVbo, idxCount: geo.indices.length };
-      };
-      this.propVaos = {
-        tree: makePropVAO(buildTreeMesh()),
-        rock: makePropVAO(buildRockMesh()),
-        bldg: makePropVAO(buildBuildingMesh())
-      };
+      // Legacy CPU prop VAOs retired in favor of single-draw GPU FOREST_VS/FOREST_FS super-population field
+      this.propVaos = null;
 
       // Tiny 2-Quad Cross-Card VAO for 100,000-Instance GPU-Procedural Forest & Boulder Field (1 draw call!)
       const fGeo = buildForestCardMesh();
@@ -8085,7 +8296,9 @@
     // ---- Evaluate 3D Cloud Density at Craft Position (Strictly gated on body.hasClouds -> ZERO fog on Sun/Moon/Mercury!) ----
     getCloudImmersionAt(shipR, nad) {
       if (this.disintegrated || this.atmoHealth < 5 || !this.body || !this.body.hasClouds) return 0;
-      const rBot = 1.0135, rTop = 1.0153;
+      const isNonSolid = this.body.hasSolidSurface === false;
+      const rBot = isNonSolid ? 1.0032 : 1.0135;
+      const rTop = isNonSolid ? 1.0050 : 1.0153;
       const mid = (rBot + rTop) * 0.5;
       const halfThick = (rTop - rBot) * 0.5 + 0.00045;
       const dR = Math.abs(shipR - mid);
@@ -8100,7 +8313,8 @@
       const w1 = fbm3CPU(rx * 3.0, ry * 3.0 + 2.3, rz * 3.0 + 1.1);
       const c = fbm3CPU(rx * 3.7 + w1 * 0.7, ry * 3.7 + ry * 1.15, rz * 3.7 - w1 * 0.5);
       const dens = Math.max(0, Math.min(1, (c - 0.46) / 0.24));
-      return band * dens * (this.atmoHealth / 100);
+      const bodyCloudBase = this.body.cloudAlpha || 0.8;
+      return band * dens * (this.atmoHealth / 100) * bodyCloudBase;
     }
 
     // ---- Initialize Hybrid Aerospace Survey Craft (Supports Surface 0-ft Parked Takeoff through Orbit + Non-Solid Cloud/Corona Cruise!) ----
@@ -8301,6 +8515,7 @@
 
     // ---- Camera-Invariant Cube-Sphere Dual-Ring 3D Growing Props (Zero Sliding, Zero Tier Pops, Zero Dead Bands!) ----
     updateSurveyProps(nad, shipAgl) {
+      if (!this.propPools) return;
       const bId = this.body ? this.body.id : 3;
       const lod = Math.max(0, Math.min(3.99, Math.log2(Math.max(1e-7, shipAgl) / 0.000018)));
       const L0 = Math.floor(lod);
@@ -8415,6 +8630,7 @@
     }
 
     renderSurveyProps(nad, shipAgl, totalSpan, logC, logF, trueAltKm, cloudFog, anchorRel, anchorCraterNet, pCenter) {
+      if (!this.progProp || !this.propVaos || !this.propPools) return;
       // Only solid rocky bodies get surface boulders; only Earth gets pine trees & cities!
       const bId = this.body ? this.body.id : 3;
       if (bId === 0 || bId >= 6) return;
@@ -8447,6 +8663,7 @@
       gl.uniform1f(this.uProp.uAtmoHealth, this.atmoHealth / 100.0);
       gl.uniform1f(this.uProp.uCloudFog, cloudFog);
       gl.uniform1f(this.uProp.uThermal, this.showThermal ? 1.0 : 0.0);
+      gl.uniform1f(this.uProp.uExposure, this.camExposure);
       gl.uniform3fv(this.uProp.uAtmoDay, (this.body && this.body.atmoDay) || DEFAULT_ATMO_DAY);
 
       const types = bId === 3 ? ['tree', 'rock', 'bldg'] : ['rock'];
@@ -8484,11 +8701,13 @@
     renderSurveyForest(nad, shipAgl, totalSpan, logC, logF, trueAltKm, cloudFog, anchorRel, anchorCraterNet, camFwdV, camRightV, camUpV, tanHalfFov, aspect) {
       const bId = this.body ? this.body.id : 3;
       if (bId === 0 || bId >= 6) return;
-      const altFade = 1.0 - smoothstepCPU(0.010, 0.030, shipAgl);
+      const rBodyKm = this.getBodyRadiusKm();
+      const altScale = R_EARTH_KM / rBodyKm;
+      // Physical visibility cutoff (~9-24 km on Earth; scales by R_EARTH_KM / rBodyKm on Moon/Mars/Mercury/Venus!)
+      const altFade = 1.0 - smoothstepCPU(0.0014 * altScale, 0.0038 * altScale, shipAgl);
       if (altFade < 0.015) return;
 
       const gl = this.gl;
-      const rBodyKm = this.getBodyRadiusKm();
       const cs = dirToCubeSphere(nad[0], nad[1], nad[2]);
       const face = cs.face;
       const u0 = cs.u, v0 = cs.v;
@@ -8741,7 +8960,7 @@
 
     initStars() {
       // Astronomical Power-Law Starfield + Subtle Tilted Milky Way Galactic Plane + Planckian Spectral Colors!
-      const dprScale = Math.min(2.0, window.devicePixelRatio || 1);
+      const dprScale = Math.min(IS_MOBILE ? 1.25 : 1.5, window.devicePixelRatio || 1);
       const tiltA = 0.96, cT = Math.cos(tiltA), sT = Math.sin(tiltA);
       const tiltB = 0.42, cB = Math.cos(tiltB), sB = Math.sin(tiltB);
       for (let i = 0; i < NUM_STARS; i++) {
@@ -9228,7 +9447,7 @@
         this.shipSpeedMph = 1.34e8;
         if (p >= 0.45 && !ws.swapped) {
           ws.swapped = true;
-          ws.flash = 0.28;
+          ws.flash = 0.52;
           this.setBody(ws.toKey, { silentTransit: true });
           const dest = this.body || SOLAR_BODIES.earth;
           // Choose scenic sunlit 3/4 approach vector (exact 26 deg north above Saturn's ring plane!)
@@ -9594,6 +9813,7 @@
     }
 
     armSurveyStrike() {
+      if (this.warpState && this.warpState.active) return false;
       if (this.disintegrated) {
         const bName = (this.body ? this.body.name : 'Earth').toUpperCase();
         if (this.onImpactEvent) this.onImpactEvent(`${bName} DISINTEGRATED · PRESS RESET (R) TO REBUILD`);
@@ -9680,12 +9900,9 @@
 
       const rBodyKmL = this.getBodyRadiusKm();
       const trueRadUnits = (diam * 0.5) / (rBodyKmL * 1000);
-      // Sleek orbital readability floor for cm-to-km rocks, transitioning smoothly into 1:1 true physical scale for planetoids!
-      let visR;
-      if (diam < 5) visR = 0.0038 + Math.max(0, Math.log10(Math.max(0.01, diam) / 0.01)) * 0.0012;
-      else if (diam < 1000) visR = 0.0070 + Math.log10(diam / 5) * 0.0034;
-      else if (diam < 200000) visR = Math.max(trueRadUnits, 0.0148 + Math.log10(diam / 1000) * 0.0078);
-      else visR = Math.min(0.32, Math.max(0.032, trueRadUnits));
+      // True physical 1:1 projectile radius (up to 1.25 R_body so Moon-sized Theia is never crushed!) with subtle pinpoint floor for tiny bolides!
+      const minPinpoint = Math.min(0.0065, Math.max(0.0022, (this.dist || 4.0) * 0.0014));
+      let visR = Math.max(minPinpoint, Math.min(1.25, trueRadUnits));
       const visSpd = this.computeVisualSpeed(speed);
 
       // 3D Horizon Slab exact ballistic parabola trajectory (1:1 with preview dotted line!)
@@ -9697,6 +9914,7 @@
           x: hTraj.sx, y: hTraj.sy, z: hTraj.sz,
           vx: hTraj.vx, vy: hTraj.vy, vz: 0,
           tx: hTraj.hx, ty: hTraj.hy, tz: hTraj.hz,
+          tRem: hTraj.T,
           downX: 1, downY: 0, downZ: 0,
           angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
           airburstRisk: phys.isAirburst,
@@ -9750,30 +9968,34 @@
       let sx, sy, sz, vx, vy, vz, ux, uy, uz;
       let isSurveyEntry = false;
       let entryDist = 0.25;
+      let rSurf = 1.0;
       let airburstR = phys.isAirburst ? Math.min(1.11, 1.025 + (phys.airburstKm / 60) * 0.075) : 0;
       if (this.mode === 'survey') {
         // Recompute exact trajectory using the locked target & rightRef so any option tweaked in the panel matches 1:1!
         isSurveyEntry = true;
-        // True 1:1 physical projectile radius in Survey mode (tiny <50m bolides get a glowing ionized plasma sheath in step!)
-        visR = Math.max(2e-7, Math.min(0.28, trueRadUnits));
+        // True 1:1 physical projectile radius in Survey mode (10 cm to Moon-sized Theia; tiny <50m bolides get a glowing plasma sheath!)
+        visR = Math.max(5e-9, Math.min(1.25, trueRadUnits));
         const lk = this.lockedStrikeTarget;
         const sil = this.getPredictedImpactSilhouette(tx, ty, tz, true, (lk && lk.rightRef) || this.shipRight);
         sx = sil.sx; sy = sil.sy; sz = sil.sz;
         vx = sil.vx; vy = sil.vy; vz = sil.vz;
         ux = sil.axX; uy = sil.axY; uz = sil.axZ;
         entryDist = sil.entryDist || 0.02;
-        if (phys.isAirburst) airburstR = (sil.rT || 1.0) + (phys.airburstKm / rBodyKmL);
+        rSurf = sil.rT || 1.0;
+        if (phys.isAirburst) airburstR = rSurf + (phys.airburstKm / rBodyKmL);
       } else {
         const traj = this.computeApproachTrajectory(tx, ty, tz, angle, visSpd, 18);
         sx = traj.sx; sy = traj.sy; sz = traj.sz;
         vx = traj.vx; vy = traj.vy; vz = traj.vz;
         ux = traj.ux; uy = traj.uy; uz = traj.uz;
+        rSurf = traj.rSurf || 1.0;
       }
 
       this.projectiles.push({
         x: sx, y: sy, z: sz,
         vx, vy, vz,
         tx, ty, tz,
+        rSurf,
         downX: ux, downY: uy, downZ: uz,
         angle, visR, diam, speed, mat, matDef, shape, shapeDef, orient, orientDef, phys, logE,
         airburstRisk: phys.isAirburst,
@@ -9798,6 +10020,14 @@
     triggerPlanetaryDisintegration(hitX, hitY, hitZ) {
       if (this.disintegrated) return;
       this.disintegrated = true;
+      this.cancelSurveyStrike(true);
+      if (this.surveyPickMode) {
+        this.surveyPickMode = false;
+        this.spawnHoverDir = null;
+        this.spawnHoverSiteId = null;
+      }
+      this.projectiles.length = 0;
+      if (this.onDisintegrate) this.onDisintegrate();
       this.disintegrateProg = 0.01;
       this.crustIntact = 0;
       this.oceanLiquid = 0;
@@ -10189,7 +10419,7 @@
           ? Math.min(0.28, 0.14 + craterRad * 0.48)
           : (proj.diam >= 150000 ? Math.min(0.20, 0.095 + (proj.diam / 3500000) * 0.10) : 0.095);
         // Water & fluid gas/ice giants form taller hydraulic/fluid plume crowns than stiff solid rock!
-        const hMult = arch === 'star' ? 1.38 : (!isSolidBody ? 1.34 : (isOcean ? 0.98 : (cutLayer !== 'crust' ? 1.15 : 0.62)));
+        const hMult = arch === 'star' ? 1.38 : (!isSolidBody ? 1.34 : (isOcean ? 1.25 : (cutLayer !== 'crust' ? 1.15 : 0.85)));
         const cMaxH = Math.min(atmoCap, Math.max(craterRad * hMult, proj.visR * 1.05));
         if (this.crowns.length >= 6) this.crowns.shift();
         this.crowns.push({
@@ -10202,7 +10432,7 @@
           baseR: cBaseR,
           maxH: cMaxH,
           age: 0,
-          dur: Math.min(5.6, (isSolidBody ? 2.15 : 2.85) + craterRad * 3.4),
+          dur: Math.min(4.2, (isSolidBody ? 1.6 : 2.35) + craterRad * 2.5),
           kind: isCut ? 2.0 : crownKind,
           heatLvl,
           seed: Math.random() * 25.0
@@ -10211,10 +10441,10 @@
 
       const velScale = Math.max(0.015, Math.min(1.0, Math.pow(fxScale, 0.72)));
       const szScale  = Math.max(0.008, fxScale);
-      const liftR    = 1.0 + Math.min(0.012, Math.max(0.000005, craterRad * 0.25));
-      const baseX    = isCut ? (px + nx * 0.014) : px * liftR;
-      const baseY    = isCut ? (py + ny * 0.014) : py * liftR;
-      const baseZ    = isCut ? (pz + nz * 0.014) : pz * liftR;
+      const spawnR   = isCut ? 0 : (impSurfR + Math.min(0.0008, Math.max(0.000004, craterRad * 0.04)));
+      const baseX    = isCut ? (px + nx * 0.014) : (isHoriz ? px : nx * spawnR);
+      const baseY    = isCut ? (py + ny * 0.014) : (isHoriz ? py + 0.005 : ny * spawnR);
+      const baseZ    = isCut ? (pz + nz * 0.014) : (isHoriz ? pz : nz * spawnR);
 
       // 1. Impact Fireball Core Flash (Additive, scaled cleanly for cm-scale pebbles up to planetoids!)
       const nFlash = Math.max(3, Math.min(44, Math.floor(3 + Math.max(0, E - 10) * 2.0 * fxScale)));
@@ -10316,9 +10546,10 @@
           ? Math.max(5, Math.floor(50 * fxScale))
           : Math.max(6, Math.min(240, Math.floor((14 + Math.max(0, E - 11) * 15) * fxScale)));
         const nPlumes = Math.max(b.hasAtmo ? 6 : 3, Math.floor(nPlumesRaw * atmoPlumeScale));
-        // Physical crater-proportioned plume ascent speed (keeps 1-2 km Survey craters rising 2-12 km right in front of the ship instead of 400 km into space!)
-        const plumeVel = hasPyroAtmo ? Math.min(velScale, Math.max(0.00055, craterRad * 8.5)) : velScale;
-        const buoyScale = hasPyroAtmo ? Math.min(Math.max(0.10, szScale), Math.max(0.00065, craterRad * 4.2)) : Math.max(0.10, szScale);
+        // Physical crater-proportioned plume ascent speed (distinct dark stem + towering white cauliflower cap visible by +3-5s!)
+        const plumeVel = hasPyroAtmo ? Math.min(velScale, Math.max(0.0012, craterRad * 18.0)) : velScale;
+        const buoyScale = hasPyroAtmo ? Math.min(Math.max(0.10, szScale), Math.max(0.0014, craterRad * 7.8)) : Math.max(0.10, szScale);
+        const survLifeM = this.mode === 'survey' ? 0.45 : 1.0;
         for (let k = 0; k < nPlumes; k++) {
           const a = sampleAzimuth();
           const ringFrac = Math.random();
@@ -10329,20 +10560,22 @@
           const isAnvilLayer = hasPyroAtmo && !isSkip && layerFrac >= 0.75;
 
           const downKick = obliquity * (isSkip ? 0.85 : 0.48);
-          let sp, up, rOff;
+          let sp, up, rOff, hOff = 0;
           if (isBaseSurge) {
             // Low-angle tangent pyroclastic density current hugging ground out to ~3.2x crater radius!
-            sp = (0.14 + ringFrac * (0.34 + craterRad * 0.85)) * plumeVel * 0.85;
-            up = (0.008 + Math.random() * 0.028) * plumeVel;
+            sp = (0.14 + ringFrac * (0.34 + craterRad * 0.85)) * plumeVel * 0.78;
+            up = (0.008 + Math.random() * 0.024) * plumeVel;
             rOff = (0.35 + ringFrac * 0.85) * craterRad;
           } else if (isStemLayer) {
-            sp = (0.02 + Math.random() * (0.08 + craterRad * 0.20)) * plumeVel * 0.70;
-            up = (0.18 + Math.random() * (0.34 + craterRad * 0.44)) * plumeVel * 0.88;
-            rOff = ringFrac * craterRad * 0.32;
+            sp = (0.018 + Math.random() * (0.06 + craterRad * 0.16)) * plumeVel * 0.62;
+            up = (0.22 + Math.random() * (0.40 + craterRad * 0.46)) * plumeVel * 0.94;
+            rOff = ringFrac * craterRad * 0.28;
           } else if (isAnvilLayer) {
-            sp = (0.04 + ringFrac * (0.14 + craterRad * 0.32)) * plumeVel * 0.72;
-            up = (0.30 + Math.random() * (0.44 + craterRad * 0.56)) * plumeVel * 0.94;
-            rOff = ringFrac * craterRad * 0.40;
+            sp = (0.04 + ringFrac * (0.14 + craterRad * 0.30)) * plumeVel * 0.72;
+            up = (0.34 + Math.random() * (0.48 + craterRad * 0.56)) * plumeVel * 1.02;
+            rOff = ringFrac * craterRad * 0.36;
+            // Seed rising thermal crown head slightly elevated above crater so billowing cap separates cleanly from dark stem!
+            hOff = Math.min(0.045, craterRad * (0.35 + Math.random() * 0.70));
           } else {
             sp = (0.14 + ringFrac * (0.32 + craterRad * 0.62)) * velScale * 0.78;
             up = (0.14 + (1.0 - ringFrac * 0.5) * (0.28 + craterRad * 0.38)) * velScale * 0.76;
@@ -10352,9 +10585,9 @@
           const vx = (t1x * (Math.cos(a) + downKick) + t2x * Math.sin(a)) * sp + nx * up;
           const vy = (t1y * (Math.cos(a) + downKick) + t2y * Math.sin(a)) * sp + ny * up;
           const vz = (t1z * (Math.cos(a) + downKick) + t2z * Math.sin(a)) * sp + nz * up;
-          const ox = baseX + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff;
-          const oy = baseY + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff;
-          const oz = baseZ + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff;
+          const ox = baseX + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff + nx * hOff;
+          const oy = baseY + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff + ny * hOff;
+          const oz = baseZ + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff + nz * hOff;
 
           let cr, cg, cb, alpha, pTempInit = 600;
           if (arch === 'star') {
@@ -10414,25 +10647,32 @@
           }
 
           const sizeRoll = Math.pow(Math.random(), 1.75);
-          const basePuff = (0.048 + sizeRoll * (0.22 + craterRad * 0.30)) * szScale * (b.hasAtmo ? 1.0 : 0.48);
-          const pyroMinSz = hasPyroAtmo ? Math.max(0.000045, craterRad * (isBaseSurge ? (0.48 + sizeRoll * 1.15) : (0.52 + sizeRoll * 1.45))) : 0.000025;
-          const size = Math.max(pyroMinSz, basePuff);
-          const alphaAdj = alpha * (0.64 + 0.36 * (1.0 - sizeRoll * 0.38)) * (b.hasAtmo ? 1.0 : 0.62);
+          let size;
+          if (hasPyroAtmo) {
+            // Strictly crater-proportioned puffs (NEVER 23-84 km fog walls over a 2 km crater!): narrow stem, plump cauliflower cap!
+            if (isBaseSurge)      size = Math.max(0.00003,  Math.min(0.16, craterRad * (0.34 + sizeRoll * 0.52)));
+            else if (isStemLayer) size = Math.max(0.000025, Math.min(0.12, craterRad * (0.28 + sizeRoll * 0.42)));
+            else                  size = Math.max(0.00004,  Math.min(0.20, craterRad * (0.48 + sizeRoll * 0.72)));
+          } else {
+            const basePuff = (0.048 + sizeRoll * (0.22 + craterRad * 0.30)) * szScale * (b.hasAtmo ? 1.0 : 0.48);
+            size = Math.max(0.000025, basePuff);
+          }
+          const alphaAdj = alpha * (0.68 + 0.32 * (1.0 - sizeRoll * 0.35)) * (b.hasAtmo ? 1.0 : 0.62);
 
-          // 25-58 s majestic atmospheric dissipation across all 3 layers!
+          // 25-58 s majestic atmospheric dissipation across all 3 layers (real-time-normalized for Survey 0.18x slow-mo!)
           let lifeDur, buoyVal;
           if (!b.hasAtmo) {
             lifeDur = (1.6 + Math.random() * 4.2) * (0.40 + 0.60 * fxScale) * 0.55;
             buoyVal = 0.0;
           } else if (isBaseSurge) {
-            lifeDur = (26.0 + Math.random() * 18.0) * (0.72 + 0.28 * fxScale);
+            lifeDur = (26.0 + Math.random() * 18.0) * (0.72 + 0.28 * fxScale) * survLifeM;
             buoyVal = -0.025; // Negative tag = Ground-Hugging Base Surge!
           } else if (isStemLayer) {
-            lifeDur = (32.0 + Math.random() * 20.0) * (0.72 + 0.28 * fxScale);
-            buoyVal = (0.11 + sizeRoll * 0.09) * buoyScale;
+            lifeDur = (32.0 + Math.random() * 20.0) * (0.72 + 0.28 * fxScale) * survLifeM;
+            buoyVal = (0.12 + sizeRoll * 0.09) * buoyScale;
           } else if (isAnvilLayer) {
-            lifeDur = (38.0 + Math.random() * 20.0) * (0.75 + 0.25 * fxScale);
-            buoyVal = (0.18 + sizeRoll * 0.12) * buoyScale;
+            lifeDur = (38.0 + Math.random() * 20.0) * (0.75 + 0.25 * fxScale) * survLifeM;
+            buoyVal = (0.20 + sizeRoll * 0.12) * buoyScale;
           } else {
             lifeDur = (10.0 + Math.random() * 14.0) * (0.55 + 0.45 * fxScale);
             buoyVal = (0.09 + sizeRoll * 0.08) * buoyScale;
@@ -10496,25 +10736,31 @@
 
       // 5. Extra Towering Slow-Rising Ground-Scale PyroCb Mushroom Stem, Base Surge & Fireball Dome in Survey Mode!
       if (this.mode === 'survey' && b.hasAtmo && !isAirburst && !isSkip && craterRad >= 0.00002) {
-        const nMush = Math.max(16, Math.floor(64 * fxScale));
-        const mushVel = Math.min(velScale, Math.max(0.00055, craterRad * 8.0));
-        const mushBuoy = Math.min(Math.max(0.08, szScale), Math.max(0.00055, craterRad * 3.8));
+        const nMush = Math.max(18, Math.floor(68 * fxScale));
+        const mushVel = Math.min(velScale, Math.max(0.0012, craterRad * 18.0));
+        const mushBuoy = Math.min(Math.max(0.08, szScale), Math.max(0.0014, craterRad * 7.2));
         for (let k = 0; k < nMush; k++) {
           const a = Math.random() * Math.PI * 2;
           const isSurgeM = k >= nMush * 0.72;
           const isCap = !isSurgeM && k >= nMush * 0.36;
-          const rOff = (isSurgeM ? (0.35 + Math.random() * 0.75) : (isCap ? 0.18 * Math.random() : 0.06 * Math.random())) * craterRad;
-          const ox = px * liftR + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff;
-          const oy = py * liftR + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff;
-          const oz = pz * liftR + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff;
-          const upV = (isSurgeM ? (0.008 + Math.random() * 0.022) : (isCap ? (0.24 + Math.random() * 0.34) : (0.08 + Math.random() * 0.22))) * mushVel;
-          const outV = (isSurgeM ? (0.14 + Math.random() * 0.26) : (isCap ? (0.06 + Math.random() * 0.14) : (0.015 + Math.random() * 0.04))) * mushVel;
+          const rOff = (isSurgeM ? (0.35 + Math.random() * 0.75) : (isCap ? 0.22 * Math.random() : 0.08 * Math.random())) * craterRad;
+          const hOffM = isCap ? Math.min(0.045, craterRad * (0.35 + Math.random() * 0.70)) : 0;
+          const ox = baseX + (t1x * Math.cos(a) + t2x * Math.sin(a)) * rOff + nx * hOffM;
+          const oy = baseY + (t1y * Math.cos(a) + t2y * Math.sin(a)) * rOff + ny * hOffM;
+          const oz = baseZ + (t1z * Math.cos(a) + t2z * Math.sin(a)) * rOff + nz * hOffM;
+          const upV = (isSurgeM ? (0.008 + Math.random() * 0.022) : (isCap ? (0.28 + Math.random() * 0.38) : (0.12 + Math.random() * 0.26))) * mushVel;
+          const outV = (isSurgeM ? (0.14 + Math.random() * 0.26) : (isCap ? (0.06 + Math.random() * 0.14) : (0.015 + Math.random() * 0.035))) * mushVel;
           const vx = (t1x * Math.cos(a) + t2x * Math.sin(a)) * outV + nx * upV;
           const vy = (t1y * Math.cos(a) + t2y * Math.sin(a)) * outV + ny * upV;
           const vz = (t1z * Math.cos(a) + t2z * Math.sin(a)) * outV + nz * upV;
           const hotCore = k < nMush * 0.16;
-          const sz = Math.max(craterRad * (isCap ? 0.82 : 0.52), (isCap ? (0.036 + Math.random() * 0.10) : (0.022 + Math.random() * 0.065)) * szScale);
-          let mr = isCap ? 0.28 : 0.20, mg = isCap ? 0.25 : 0.17, mb = isCap ? 0.24 : 0.16;
+          const sR = Math.pow(Math.random(), 1.6);
+          const sz = isSurgeM
+            ? Math.max(0.00003,  Math.min(0.16, craterRad * (0.34 + sR * 0.52)))
+            : (isCap
+              ? Math.max(0.00004,  Math.min(0.20, craterRad * (0.48 + sR * 0.72)))
+              : Math.max(0.000025, Math.min(0.12, craterRad * (0.28 + sR * 0.42))));
+          let mr = isCap ? 0.34 : 0.18, mg = isCap ? 0.32 : 0.16, mb = isCap ? 0.31 : 0.15;
           if (isOcean || isGlacierI) { mr = 0.90; mg = 0.95; mb = 0.99; }
           else if (b.id === 5) { mr = 0.80; mg = 0.46; mb = 0.28; }
           else if (isDesertI) { mr = 0.74; mg = 0.56; mb = 0.36; }
@@ -10524,11 +10770,11 @@
             hotCore ? 1.0 : mr,
             hotCore ? (0.58 + Math.random() * 0.28) : mg,
             hotCore ? 0.16 : mb,
-            hotCore ? 0.68 : 0.62,
+            hotCore ? 0.70 : 0.68,
             sz, hotCore ? 2.0 : 1.0,
-            hotCore ? (2.4 + Math.random() * 2.2) : (isSurgeM ? (24.0 + Math.random() * 16.0) : (30.0 + Math.random() * 22.0)),
-            hotCore ? 4800 : (isSurgeM ? 560 : (isCap ? 960 : 1380)),
-            isSurgeM ? -0.025 : (isCap ? 0.18 : 0.24) * mushBuoy
+            hotCore ? (1.8 + Math.random() * 1.6) : (isSurgeM ? (12.0 + Math.random() * 8.0) : (15.0 + Math.random() * 11.0)),
+            hotCore ? 4800 : (isSurgeM ? 560 : (isCap ? 960 : 1420)),
+            isSurgeM ? -0.025 : (isCap ? 0.20 : 0.26) * mushBuoy
           );
         }
       }
@@ -11414,10 +11660,11 @@
       // Flying 3D projectiles (2-Phase Pacing: Snappy Cruise -> Monumental Atmospheric Entry & Impact!)
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const pr = this.projectiles[i];
+        if (!pr) continue;
 
         if (pr.isHorizon) {
-          pr.age += dtImp;
           if (pr.penetrating) {
+            pr.age += dtImp;
             pr.penAge += dtImp;
             const brake = Math.exp(-dtImp * (3.2 + (1.0 - Math.min(0.80, pr.diam / 2500000)) * 3.4));
             pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
@@ -11426,14 +11673,21 @@
             if (pr.penAge >= pr.penDur) this.projectiles.splice(i, 1);
             continue;
           }
+          const surfYPre = 0.24 - 0.055 * pr.x * pr.x;
+          const rawHDt = (pr.y > surfYPre + 0.55)
+            ? (Math.min(0.035, realDt) * this.timeScale * 0.90)
+            : dtImp;
+          const hDt = (Number.isFinite(pr.tRem) && pr.tRem > 0) ? Math.min(rawHDt, pr.tRem) : rawHDt;
+          pr.age += hDt;
           const oldVy = pr.vy;
-          pr.vy -= 0.45 * dtImp;
-          pr.x += pr.vx * dtImp;
-          pr.y += 0.5 * (oldVy + pr.vy) * dtImp;
-          pr.z += pr.vz * dtImp;
+          pr.vy -= 0.45 * hDt;
+          pr.x += pr.vx * hDt;
+          pr.y += 0.5 * (oldVy + pr.vy) * hDt;
+          pr.z += pr.vz * hDt;
+          if (Number.isFinite(pr.tRem)) pr.tRem -= hDt;
           const surfY = 0.24 - 0.055 * pr.x * pr.x;
           if (pr.y < surfY + 0.45) {
-            pr.heat = Math.min(1.6, pr.heat + dtImp * 3.5);
+            pr.heat = Math.min(1.6, pr.heat + hDt * 3.5);
             if (this.showTrails) {
               this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.12, -pr.vy * 0.12, 0, 1.0, 0.65, 0.25, 0.85, Math.max(0.028, pr.visR * 1.3), 2.0, 0.35, 5500, 0.04);
             }
@@ -11443,15 +11697,15 @@
               continue;
             }
           }
-          if (pr.y <= surfY + Math.min(0.03, pr.visR * 0.35)) {
-            this.triggerImpact(pr.tx, pr.ty, pr.tz, pr, false, false, false);
+          if ((Number.isFinite(pr.tRem) && pr.tRem <= 1e-4) || pr.y <= surfY) {
             pr.x = pr.tx; pr.y = pr.ty; pr.z = pr.tz;
+            this.triggerImpact(pr.tx, pr.ty, pr.tz, pr, false, false, false);
             pr.penetrating = true;
             pr.penAge = 0;
             pr.penDur = Math.min(1.05, 0.45 + pr.visR * 2.2);
             continue;
           }
-          if (pr.age > 12 || pr.y < -1.5) this.projectiles.splice(i, 1);
+          if (pr.age > 16 || pr.y < -1.5) this.projectiles.splice(i, 1);
           continue;
         }
 
@@ -11611,15 +11865,25 @@
           }
 
           if (!this.disintegrated) {
+            const prSurfR = pr.rSurf || 1.0;
             const hitSurfaceR = pr.isSurveyEntry
               ? this.getTerrainAndCraterAt(pr.x / rNew, pr.y / rNew, pr.z / rNew).radius + pr.visR * 0.45
-              : (1.0 + pr.visR * 0.52);
+              : (prSurfR + Math.min(0.012, pr.visR * 0.12));
             if (!pr.piercedEntry && rNew <= hitSurfaceR) {
+              let hitX = pr.x, hitY = pr.y, hitZ = pr.z;
+              if (!pr.isSurveyEntry && !pr.pierceMode && Number.isFinite(pr.tx)) {
+                const pNx = pr.x / rNew, pNy = pr.y / rNew, pNz = pr.z / rNew;
+                if (pNx * pr.tx + pNy * pr.ty + pNz * pr.tz > 0.96) {
+                  hitX = pr.tx * prSurfR;
+                  hitY = pr.ty * prSurfR;
+                  hitZ = pr.tz * prSurfR;
+                }
+              }
               if (pr.pierceMode && !pr.isSurveyEntry) {
                 pr.piercedEntry = true;
-                this.triggerImpact(pr.x, pr.y, pr.z, pr, false, false, false);
+                this.triggerImpact(hitX, hitY, hitZ, pr, false, false, false);
               } else {
-                this.triggerImpact(pr.x, pr.y, pr.z, pr, false, false, false);
+                this.triggerImpact(hitX, hitY, hitZ, pr, false, false, false);
                 // Melosh contact & compression duration tau_c ~ D / v (crisp & fast for small/fast, heavy & slow for giant planetoids!)
                 const vHit = Math.max(0.05, Math.hypot(pr.vx, pr.vy, pr.vz));
                 pr.penetrating = true;
@@ -11646,9 +11910,17 @@
       const bBodyP = this.body || SOLAR_BODIES.earth;
       const hasAtmoP = !!(bBodyP.hasAtmo && this.atmoHealth > 8);
       const hasPyroAtmoP = hasAtmoP && bBodyP.hasSolidSurface !== false;
-      const cTintP = bBodyP.cloudTint || [0.97, 0.98, 1.0];
+      const cTintP = bBodyP.cloudTint || DEFAULT_CLOUD_TINT;
       const impLenP = this.impacts.length;
       const impStartP = Math.max(0, impLenP - 6);
+      // Hoist per-frame exponential drag factors once outside the particle loop (saves up to 5,500 Math.exp/frame!)
+      const dragP    = Math.exp(-dtImp * 0.76);
+      const dragB    = Math.exp(-dtImp * 0.38);
+      const dragBRad = Math.exp(-dtImp * 2.2);
+      const dragCap  = Math.exp(-dtImp * 4.5);
+      const dragH    = Math.exp(-dtImp * 0.82);
+      const dragBH   = Math.exp(-dtImp * 0.36);
+      const dragBVH  = Math.exp(-dtImp * 1.4);
       let orbCnt = 0, escCnt = 0;
       for (let i = this.pCount - 1; i >= 0; i--) {
         this.pLife[i] -= dtImp;
@@ -11666,9 +11938,8 @@
             const buoyH = this.pBuoy[i];
             if (hasPyroAtmoP && buoyH < 0) {
               // Layer 1 Ground-Hugging Base Surge in Horizon mode
-              const dragB = Math.exp(-dtImp * 0.36);
-              vx *= dragB; vz *= dragB;
-              vy = (vy - 0.03 * dtImp) * Math.exp(-dtImp * 1.4);
+              vx *= dragBH; vz *= dragBH;
+              vy = (vy - 0.03 * dtImp) * dragBVH;
               this.pSize[i] += dtImp * 0.016;
             } else if (hasPyroAtmoP && buoyH > 0) {
               const lclH = 0.09, tropoH = 0.24;
@@ -11688,7 +11959,7 @@
                 this.pB[i] += (tB - this.pB[i]) * cBlend;
                 this.pSize[i] += dtImp * 0.036;
               } else {
-                vy *= Math.exp(-dtImp * 4.5);
+                vy *= dragCap;
                 vy -= Math.max(0, hRelH - tropoH) * 1.6 * dtImp;
                 const spreadSgn = (this.pSeed[i] % 2.0 > 1.0) ? 1.0 : -1.0;
                 vx += (spreadSgn * buoyH * 1.2 + 0.025) * dtImp;
@@ -11701,7 +11972,6 @@
                 this.pB[i] += (aB - this.pB[i]) * iBlend;
                 this.pSize[i] += dtImp * 0.044;
               }
-              const dragH = Math.exp(-dtImp * 0.82);
               vx *= dragH; vy *= dragH; vz *= dragH;
             } else {
               vy += (buoyH * 0.65) * dtImp;
@@ -11747,8 +12017,7 @@
             const targetH = Math.min(0.018, this.pSize[i] * 0.28);
             // Gently settle toward ground skirt without burrowing below terrain!
             vRad -= (hRelB - targetH) * 1.45 * dtImp;
-            vRad *= Math.exp(-dtImp * 2.2);
-            const dragB = Math.exp(-dtImp * 0.38);
+            vRad *= dragBRad;
             vx = ux * vRad + vtx * dragB;
             vy = uy * vRad + vty * dragB;
             vz = uz * vRad + vtz * dragB;
@@ -11772,8 +12041,8 @@
             const hRel = Math.max(0, r - stemSurfR);
             const cR = stemIm ? stemIm.craterRad : 0.018;
             const hLvl = stemIm ? stemIm.heatLvl : 0.8;
-            const lclH   = Math.max(0.00042, Math.min(0.024, cR * 2.1));
-            const tropoH = Math.max(0.0017, Math.min(0.11, cR * 7.2 + Math.max(0, hLvl - 1.2) * 0.008));
+            const lclH   = Math.max(0.00022, Math.min(0.018, cR * 1.45));
+            const tropoH = Math.max(0.0009, Math.min(0.09, cR * 5.2 + Math.max(0, hLvl - 1.2) * 0.008));
 
             let vRad = vx * ux + vy * uy + vz * uz;
             let vtx = vx - ux * vRad, vty = vy - uy * vRad, vtz = vz - uz * vRad;
@@ -11829,7 +12098,7 @@
               if (overshoot) {
                 vRad += buoy * 0.42 * dtImp;
               } else {
-                vRad *= Math.exp(-dtImp * 4.5);
+                vRad *= dragCap;
                 if (hRel > tropoH * 1.04) vRad -= (hRel - tropoH) * 1.75 * dtImp;
               }
               // Convert vertical momentum into dramatic flat-topped radial anvil outflow
@@ -11850,10 +12119,10 @@
                 vty += (e2y * sa) * outBoost;
                 vtz += (e1z * ca + e2z * sa) * outBoost;
               }
-              // Planetary zonal jet-stream wind shear (eastward Coriolis drift along (-z, 0, x)!)
+              // Planetary zonal jet-stream wind shear scaled realistically to plume scale (gentle drift on km craters, planetary shear on mega-impacts!)
               const eqL = Math.hypot(x, z);
               if (eqL > 0.02) {
-                const wind = (0.012 + Math.min(0.030, tropoH * 0.26)) * dtImp;
+                const wind = Math.min(0.018, tropoH * 0.14) * dtImp;
                 vtx += (-z / eqL) * wind;
                 vtz += ( x / eqL) * wind;
               }
@@ -11875,7 +12144,6 @@
               this.pSize[i] += dtImp * Math.min(0.016, this.pSize[i] * 0.20 + buoy * 0.08);
             }
 
-            const dragP = Math.exp(-dtImp * 0.76);
             vx = (ux * vRad + vtx) * dragP;
             vy = (uy * vRad + vty) * dragP;
             vz = (uz * vRad + vtz) * dragP;
@@ -12357,6 +12625,7 @@
         nad[0] = this.shipPos[0] / shipR; nad[1] = this.shipPos[1] / shipR; nad[2] = this.shipPos[2] / shipR;
         this._camNad32[0] = nad[0]; this._camNad32[1] = nad[1]; this._camNad32[2] = nad[2];
         shipSurf = this.getTerrainAndCraterAt(nad[0], nad[1], nad[2]);
+        this._lastSurf = shipSurf;
         shipAlt = shipR - 1.0;
         shipAgl = Math.max(this.getMinSurveyAgl(), shipR - shipSurf.radius);
         this._lastAgl = shipAgl;
@@ -12373,17 +12642,17 @@
         const totRoll  = this.shipBufRoll  + this.shipSwayRoll;
         const totYaw   = this.shipSwayYaw;
         if (Math.abs(totPitch) > 1e-5 || Math.abs(totRoll) > 1e-5 || Math.abs(totYaw) > 1e-5) {
-          camFwdV = norm3(rotateAroundAxis(this.shipFwd, this.shipRight, totPitch));
-          camUpV  = norm3(rotateAroundAxis(this.shipUp, this.shipRight, totPitch));
+          camFwdV = norm3(rotateAroundAxis(this.shipFwd, this.shipRight, totPitch, this._camFwdTmp));
+          camUpV  = norm3(rotateAroundAxis(this.shipUp, this.shipRight, totPitch, this._camUpTmp));
           if (Math.abs(totYaw) > 1e-5) {
-            camFwdV = norm3(rotateAroundAxis(camFwdV, camUpV, totYaw));
+            camFwdV = norm3(rotateAroundAxis(camFwdV, camUpV, totYaw, this._camFwdTmp));
           }
-          camUpV  = norm3(rotateAroundAxis(camUpV, camFwdV, totRoll));
-          camRightV = norm3([
-            camFwdV[1] * camUpV[2] - camFwdV[2] * camUpV[1],
-            camFwdV[2] * camUpV[0] - camFwdV[0] * camUpV[2],
-            camFwdV[0] * camUpV[1] - camFwdV[1] * camUpV[0]
-          ]);
+          camUpV  = norm3(rotateAroundAxis(camUpV, camFwdV, totRoll, this._camUpTmp));
+          const cr = this._camRightTmp;
+          cr[0] = camFwdV[1] * camUpV[2] - camFwdV[2] * camUpV[1];
+          cr[1] = camFwdV[2] * camUpV[0] - camFwdV[0] * camUpV[2];
+          cr[2] = camFwdV[0] * camUpV[1] - camFwdV[1] * camUpV[0];
+          camRightV = norm3(cr);
         }
 
         // Logarithmic depth + adaptive near plane: crystal-clear depth from 1 inch to 380,000 km!
@@ -12533,8 +12802,10 @@
         if (isSurvey && shipAlt < 0.84) {
           const nad = this._nad;
           const effAlt = Math.max(shipAgl, this.getMinSurveyAgl());
+          // Stretch clipmap horizon from sea-level altitude too -> standing atop an 8 km mountain NEVER clips the horizon!
+          const horAlt = Math.max(effAlt, Math.max(0, shipR - 1.0));
           // 7 rings (64x span) keep ~6m inner vertices at 1 ft while stretching 4x wider to distant mountain ranges!
-          let totalSpan = Math.sqrt(Math.max(1e-9, 2.0 * effAlt + effAlt * effAlt)) * 3.8;
+          let totalSpan = Math.sqrt(Math.max(1e-9, 2.0 * horAlt + horAlt * horAlt)) * 3.8;
           for (let i = 0; i < this.impacts.length; i++) {
             const im = this.impacts[i];
             const ang = Math.acos(Math.max(-1, Math.min(1, nad[0] * im.nx + nad[1] * im.ny + nad[2] * im.nz)));
@@ -12584,13 +12855,14 @@
           const patchT = Math.max(0, Math.min(1, (0.84 - shipAlt) / 0.40));
           const patchBlend = patchT * patchT * (3 - 2 * patchT);
 
-          if (shipAlt > 0.34) {
+          if (patchBlend < 0.995) {
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.depthMask(false);
           } else {
             gl.disable(gl.BLEND);
+            gl.depthMask(true);
           }
-          gl.depthMask(true);
           gl.useProgram(this.progSurvey);
           gl.uniformMatrix4fv(this.uSurvey.uVPRel, false, this.vpRelMat);
           gl.uniform1f(this.uSurvey.uLogC, logC);
@@ -12667,9 +12939,10 @@
           gl.bindVertexArray(this.surveyVao);
           gl.drawElements(gl.TRIANGLES, this.surveyIdxCount, gl.UNSIGNED_SHORT, 0);
           gl.disable(gl.BLEND);
+          gl.depthMask(true);
 
-          // 1C. Single Authoritative 100,000-Instance World-Locked GPU Multi-Biome Field (1 ft to 15 km, ZERO LOD swaps/flicker!)
-          if (shipAgl < 0.032) {
+          // 1C. Single Authoritative 100,000-Instance World-Locked GPU Multi-Biome Field (1 ft to ~24 km physical cutoff, ZERO LOD swaps!)
+          if (shipAgl < 0.0040 * (R_EARTH_KM / rBodyKm)) {
             this.renderSurveyForest(nad, shipAgl, totalSpan, logC, logF, trueAltKm, cloudFog, anchorRel, anchorCraterNet, camFwdV, camRightV, camUpV, tanHalfFov, w / h);
           }
         }
@@ -12692,6 +12965,8 @@
         gl.uniform3fv(this.uBody.uAtmoDay, bodyAtmoDay);
         gl.uniform1i(this.uBody.uBodyId, bId);
         gl.uniform1f(this.uBody.uTime, this.simTime);
+        gl.uniform1f(this.uBody.uExposure, this.camExposure);
+        gl.uniform1f(this.uBody.uStarVis, 0.0);
 
         if (drawCompInPass2) {
           gl.bindVertexArray(this.bodyVao.vao);
@@ -12769,17 +13044,18 @@
         gl.uniform1f(this.uSky.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform3fv(this.uSky.uAtmoDay, bodyAtmoDay);
         gl.uniform1f(this.uSky.uExposure, this.camExposure);
+        gl.uniform1f(this.uSky.uIsSun, this.bodyKey === 'sun' ? 1.0 : 0.0);
         gl.bindVertexArray(this.skyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.depthFunc(gl.LESS);
       }
 
       // 3.5 Survey Companion Body (Moon / Apollo Earthrise): drawn AFTER Sky-Dome & BEFORE Stars/Clouds!
-      // Mountains/Earth depth-occlude Moon; Moon depth-occludes night stars; daytime Moon blends 100% seamlessly into SKY_FS blue!
+      // Mountains/Earth depth-occlude Moon; Moon depth-occludes night & twilight stars; daytime Moon blends 100% seamlessly into SKY_FS blue!
       if (isSurvey && compBody) {
         const skyVeiledMoon = compBody.key === 'moon' && atmoHealth01 > 0.01 && trueAltKm < 85.0 && !this.showThermal;
         gl.depthFunc(gl.LESS);
-        gl.depthMask(true);
+        gl.depthMask(!skyVeiledMoon || starVis > 0.02);
         gl.enable(gl.CULL_FACE);
         gl.cullFace(gl.BACK);
         if (skyVeiledMoon) {
@@ -12801,6 +13077,8 @@
         gl.uniform3fv(this.uBody.uAtmoDay, bodyAtmoDay);
         gl.uniform1i(this.uBody.uBodyId, bId);
         gl.uniform1f(this.uBody.uTime, this.simTime);
+        gl.uniform1f(this.uBody.uExposure, this.camExposure);
+        gl.uniform1f(this.uBody.uStarVis, starVis);
         gl.bindVertexArray(this.bodyVao.vao);
         gl.uniform3f(this.uBody.uOffset, compBody.pos[0], compBody.pos[1], compBody.pos[2]);
         gl.uniform3f(this.uBody.uScaleVec, compBody.radius, compBody.radius, compBody.radius);
@@ -12815,28 +13093,7 @@
         gl.drawElements(gl.TRIANGLES, this.bodyIdxCount, this.bodyVao.idxType, 0);
         gl.disable(gl.CULL_FACE);
         gl.disable(gl.BLEND);
-      }
-
-      // 3A. 3D Procedural Planetary Rings (After Sky-Dome so rings render cleanly over space in Survey Mode too!)
-      if (this.body && this.body.hasRings && !isHorizon && !this.disintegrated) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-        gl.disable(gl.CULL_FACE);
-        gl.useProgram(this.progRing);
-        gl.uniformMatrix4fv(this.uRing.uVP, false, this.vpMat);
-        gl.uniform1f(this.uRing.uLogC, logC);
-        gl.uniform1f(this.uRing.uLogF, logF);
-        gl.uniform1f(this.uRing.uInnerR, this.body.ringInner || 1.24);
-        gl.uniform1f(this.uRing.uOuterR, this.body.ringOuter || 2.34);
-        gl.uniform1f(this.uRing.uTilt, this.body.ringTilt || 0.44);
-        gl.uniform3fv(this.uRing.uSunDir, this.sunDir);
-        gl.uniform3fv(this.uRing.uCamPos, this.camPos);
-        gl.uniform1f(this.uRing.uIsUranus, this.bodyKey === 'uranus' ? 1.0 : 0.0);
-        gl.uniform1f(this.uRing.uThermal, this.showThermal ? 1.0 : 0.0);
-        gl.bindVertexArray(this.ringVao);
-        gl.drawElements(gl.TRIANGLES, this.ringIdxCount, gl.UNSIGNED_SHORT, 0);
-        gl.bindVertexArray(null);
+        gl.depthMask(true);
       }
 
       // 3B. 3D Sculpted Water-Droplet Splash Crowns (Ocean Water / Mud & Earth / Molten Lava Coronets!)
@@ -12854,6 +13111,7 @@
         gl.uniform1f(this.uCrown.uTrueAltKm, isSurvey ? trueAltKm : 999.0);
         gl.uniform1f(this.uCrown.uAtmoHealth, isSurvey ? atmoHealth01 : 0.0);
         gl.uniform1f(this.uCrown.uThermal, this.showThermal ? 1.0 : 0.0);
+        gl.uniform1f(this.uCrown.uExposure, this.camExposure);
         gl.uniform3fv(this.uCrown.uAtmoDay, bodyAtmoDay);
         gl.uniform1i(this.uCrown.uBodyId, bId);
         gl.bindVertexArray(this.crownVao);
@@ -12896,6 +13154,8 @@
         gl.uniform1f(this.uWall.uIsSurvey, isSurvey ? 1.0 : 0.0);
         gl.uniform1f(this.uWall.uTime, this.simTime);
         gl.uniform1f(this.uWall.uArmed, wallArmed);
+        gl.uniform3fv(this.uWall.uCamPos, this.camPos);
+        gl.uniform1f(this.uWall.uExposure, this.camExposure);
         gl.bindVertexArray(this.crownVao);
         gl.drawElements(gl.TRIANGLES, this.crownIdxCount, gl.UNSIGNED_SHORT, 0);
         gl.bindVertexArray(null);
@@ -12923,8 +13183,32 @@
       }
       gl.depthFunc(gl.LESS);
 
-      // 5A. Orbital 3D Volumetric Cloud Shell (only for bodies with cloud decks; tinted per planet!)
-      const orbCloudFade = isSurvey ? Math.max(0, Math.min(1, (shipAlt - 0.022) / 0.046)) : 1.0;
+      // 4B. 3D Procedural Planetary Rings (AFTER Pass 4 Stars -> additive stars NEVER punch through Saturn's 94%-opaque B-ring!)
+      if (this.body && this.body.hasRings && !isHorizon && !this.disintegrated) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.disable(gl.CULL_FACE);
+        gl.useProgram(this.progRing);
+        gl.uniformMatrix4fv(this.uRing.uVP, false, this.vpMat);
+        gl.uniform1f(this.uRing.uLogC, logC);
+        gl.uniform1f(this.uRing.uLogF, logF);
+        gl.uniform1f(this.uRing.uInnerR, this.body.ringInner || 1.24);
+        gl.uniform1f(this.uRing.uOuterR, this.body.ringOuter || 2.34);
+        gl.uniform1f(this.uRing.uTilt, this.body.ringTilt || 0.44);
+        gl.uniform3fv(this.uRing.uSunDir, this.sunDir);
+        gl.uniform3fv(this.uRing.uCamPos, this.camPos);
+        gl.uniform1f(this.uRing.uIsUranus, this.bodyKey === 'uranus' ? 1.0 : 0.0);
+        gl.uniform1f(this.uRing.uThermal, this.showThermal ? 1.0 : 0.0);
+        gl.uniform1f(this.uRing.uExposure, this.camExposure);
+        gl.bindVertexArray(this.ringVao);
+        gl.drawElements(gl.TRIANGLES, this.ringIdxCount, gl.UNSIGNED_SHORT, 0);
+        gl.bindVertexArray(null);
+      }
+
+      // 5A. Orbital 3D Volumetric Cloud Shell (Unity-sum crossfade with CLOUD_DECK_FS -> zero double stacking!)
+      const orbCloudFade = isSurvey ? smoothstepCPU(0.032, 0.068, shipAlt) : 1.0;
+      const deckFade = 1.0 - orbCloudFade;
       const bodyCloudBase = (this.body && this.body.hasClouds) ? (this.body.cloudAlpha || 0.8) : 0.0;
       const cloudVis = Math.max(0, atmoHealth01 * bodyCloudBase * (1.0 - this.disintegrateProg * 2.2) * orbCloudFade);
       if (cloudVis > 0.015) {
@@ -12943,6 +13227,8 @@
         gl.uniform1f(this.uCloud.uShowShock, this.showShockwaves ? 1.0 : 0.0);
         gl.uniform1f(this.uCloud.uCloudAlpha, cloudVis);
         gl.uniform3fv(this.uCloud.uCloudTint, bodyCloudTint);
+        gl.uniform1i(this.uCloud.uBodyId, bId);
+        gl.uniform1f(this.uCloud.uExposure, this.camExposure);
         if (this.impacts.length > 0) {
           gl.uniform4fv(this.uCloud.uImpPos, this.impPosBuf);
           gl.uniform4fv(this.uCloud.uImpData, this.impDataBuf);
@@ -12953,10 +13239,9 @@
         gl.disable(gl.CULL_FACE);
       }
 
-      // 5B. Pass-Through Dual-Layer Tropospheric Cloud Deck (Safely above ALL continental peaks!)
-      if (isSurvey && !this.disintegrated && shipAlt < 0.075 && atmoHealth01 > 0.02 && b.hasClouds) {
-        const deckFade = Math.max(0, Math.min(1, (0.075 - shipAlt) / 0.035));
-        const deckBaseR = 1.0135;
+      // 5B. Pass-Through Dual-Layer Tropospheric Cloud Deck (Safely above solid peaks, inside gas-giant air, unity-sum with CLOUD_FS!)
+      if (isSurvey && !this.disintegrated && deckFade > 0.01 && atmoHealth01 > 0.02 && b.hasClouds) {
+        const deckBaseR = b.hasSolidSurface === false ? 1.0032 : 1.0135;
         const deckGap = 0.0018;
         const deckSpan = Math.max(0.032, Math.min(0.26, surveyTotalSpan * 0.95));
         const pC = this._pCenter;
@@ -12981,17 +13266,25 @@
         gl.uniform1f(this.uDeck.uLayerGap, deckGap);
         gl.uniform3fv(this.uDeck.uSunDir, this.sunDir);
         gl.uniform1f(this.uDeck.uTime, this.simTime);
-        gl.uniform1f(this.uDeck.uDeckAlpha, deckFade * atmoHealth01);
+        gl.uniform1f(this.uDeck.uDeckAlpha, deckFade * atmoHealth01 * bodyCloudBase);
         gl.uniform1f(this.uDeck.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uDeck.uCamAbove, shipR > deckBaseR + deckGap * 0.5 ? 1.0 : 0.0);
         gl.uniform1i(this.uDeck.uBodyId, bId);
         gl.uniform3fv(this.uDeck.uCloudTint, bodyCloudTint);
+        gl.uniform3fv(this.uDeck.uAtmoDay, bodyAtmoDay);
+        gl.uniform1f(this.uDeck.uExposure, this.camExposure);
+        if (this.impacts.length > 0) {
+          gl.uniform4fv(this.uDeck.uImpPos, this.impPosBuf);
+          gl.uniform4fv(this.uDeck.uImpData, this.impDataBuf);
+        }
+        gl.uniform1i(this.uDeck.uImpCount, this.impacts.length);
         gl.bindVertexArray(this.deckVao);
         gl.drawElements(gl.TRIANGLES, this.deckIdxCount, gl.UNSIGNED_SHORT, 0);
       }
 
-      // 6. 3D Rayleigh Atmosphere / Solar Corona Halo (tinted per Solar System body!)
-      const atmoVis = (isHorizon || isSurvey || !(this.body && this.body.hasAtmo)) ? 0 : Math.max(0, atmoHealth01 * (1.0 - this.disintegrateProg * 1.8));
+      // 6. 3D Rayleigh Atmosphere / Solar Corona Halo (Log-depth safe: blends smoothly into orbital Survey above shipAlt > 0.35!)
+      const surveyAtmoFade = isSurvey ? smoothstepCPU(0.35, 1.20, shipAlt) : 1.0;
+      const atmoVis = (isHorizon || !(this.body && this.body.hasAtmo)) ? 0 : Math.max(0, atmoHealth01 * (1.0 - this.disintegrateProg * 1.8) * surveyAtmoFade);
       if (atmoVis > 0.02) {
         gl.enable(gl.BLEND);
         gl.depthMask(false);
@@ -13000,6 +13293,8 @@
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
         gl.useProgram(this.progAtmo);
         gl.uniformMatrix4fv(this.uAtmo.uVP, false, this.vpMat);
+        gl.uniform1f(this.uAtmo.uLogC, logC);
+        gl.uniform1f(this.uAtmo.uLogF, logF);
         gl.uniform3fv(this.uAtmo.uCamPos, this.camPos);
         gl.uniform3fv(this.uAtmo.uSunDir, this.sunDir);
         gl.uniform1f(this.uAtmo.uThermal, this.showThermal ? 1.0 : 0.0);
@@ -13007,6 +13302,7 @@
         gl.uniform3fv(this.uAtmo.uAtmoDay, bodyAtmoDay);
         gl.uniform3fv(this.uAtmo.uAtmoNight, bodyAtmoNight);
         gl.uniform1f(this.uAtmo.uIsSun, this.bodyKey === 'sun' ? 1.0 : 0.0);
+        gl.uniform1f(this.uAtmo.uExposure, this.camExposure);
         gl.bindVertexArray(this.atmoVao.vao);
         gl.drawElements(gl.TRIANGLES, this.atmoIdxCount, this.atmoVao.idxType, 0);
         gl.disable(gl.CULL_FACE);
@@ -13035,20 +13331,30 @@
             }
           }
 
-          if (alphaCount > 1 && alphaCount < 2400) {
-            for (let g = alphaCount >> 1; g > 0; g >>= 1) {
-              for (let i = g; i < alphaCount; i++) {
-                const td = aDep[i], ti = aIdx[i];
-                let j = i;
-                while (j >= g && aDep[j - g] < td) {
-                  aDep[j] = aDep[j - g]; aIdx[j] = aIdx[j - g]; j -= g;
-                }
-                aDep[j] = td; aIdx[j] = ti;
-              }
+          // Zero-allocation O(N) 256-bucket IEEE-754 float32 radix sort (back-to-front across all active alpha particles, ZERO cutoff pop!)
+          if (alphaCount > 1) {
+            const counts = this._sortCounts;
+            const offsets = this._sortOffsets;
+            const bucket = this._sortBucket;
+            const u32 = this.alphaDepthU32;
+            counts.fill(0);
+            for (let k = 0; k < alphaCount; k++) {
+              let bIdx = (u32[k] >>> 21) - 340;
+              if (bIdx < 0) bIdx = 0;
+              else if (bIdx > 255) bIdx = 255;
+              bucket[k] = bIdx;
+              counts[bIdx]++;
             }
-          }
-          for (let k = 0; k < alphaCount; k++) {
-            this.packParticle(NUM_STARS + k, aIdx[k]);
+            let acc = 0;
+            for (let bIdx = 255; bIdx >= 0; bIdx--) {
+              offsets[bIdx] = acc;
+              acc += counts[bIdx];
+            }
+            for (let k = 0; k < alphaCount; k++) {
+              this.packParticle(NUM_STARS + offsets[bucket[k]]++, aIdx[k]);
+            }
+          } else if (alphaCount === 1) {
+            this.packParticle(NUM_STARS, aIdx[0]);
           }
 
           this._alphaCount = alphaCount;
@@ -13067,13 +13373,19 @@
         gl.uniform1f(this.uPart.uPointScale, h * 1.15);
         gl.uniform1f(this.uPart.uTime, this.simTime);
         gl.uniform3fv(this.uPart.uSunDir, this.sunDir);
+        const vmP = this.viewMat;
+        const sunScrX = this.sunDir[0] * vmP[0] + this.sunDir[1] * vmP[4] + this.sunDir[2] * vmP[8];
+        const sunScrY = this.sunDir[0] * vmP[1] + this.sunDir[1] * vmP[5] + this.sunDir[2] * vmP[9];
+        gl.uniform2f(this.uPart.uSunScreen, sunScrX, sunScrY);
         gl.uniform1f(this.uPart.uEarthExists, earthExists);
         gl.uniform1f(this.uPart.uStarVis, 1.0);
         gl.uniform3fv(this.uPart.uCamNad, this._camNad32);
         gl.uniform3fv(this.uPart.uCamPos, this.camPos);
         gl.uniform1f(this.uPart.uTrueAltKm, isSurvey ? trueAltKm : 999.0);
         gl.uniform1f(this.uPart.uAtmoHealth, isSurvey ? atmoHealth01 : 0.0);
+        gl.uniform1f(this.uPart.uCloudFog, cloudFog);
         gl.uniform3fv(this.uPart.uAtmoDay, bodyAtmoDay);
+        gl.uniform1f(this.uPart.uExposure, this.camExposure);
         gl.uniform1i(this.uPart.uBodyId, bId);
         gl.bindVertexArray(this.partVao);
 
@@ -13097,9 +13409,11 @@
       const o = slot * 10;
       let fade;
       if (this.pKind[i] === 1.0) {
-        // Smooth cloud dissipation: crisp 5% fade-in, rich body through most of life, gradual wispy tail!
-        const ageFrac = Math.max(0, Math.min(1, 1.0 - this.pLife[i] / Math.max(0.25, this.pMaxLife[i])));
-        const fi = Math.min(1, ageFrac / 0.05);
+        // Fast real-time emergence (~1.0s in Survey slow-mo, ~0.3-0.5s in Globe!) + smooth gradual dissipation!
+        const maxL = Math.max(0.25, this.pMaxLife[i]);
+        const ageSim = Math.max(0, maxL - this.pLife[i]);
+        const ageFrac = Math.max(0, Math.min(1, ageSim / maxL));
+        const fi = Math.min(1.0, ageSim / 0.18);
         const sIn = fi * fi * (3.0 - 2.0 * fi);
         fade = sIn * Math.pow(Math.max(0, 1.0 - ageFrac), 0.72);
       } else {
@@ -13372,8 +13686,9 @@
       const cx = w * 0.5 + swayPxX, cy = h * 0.5 + swayPxY;
       const rBodyKm = this.getBodyRadiusKm();
       const rLen = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
-      const radUp = [this.shipPos[0] / rLen, this.shipPos[1] / rLen, this.shipPos[2] / rLen];
-      const surf = this.getTerrainAndCraterAt(radUp[0], radUp[1], radUp[2]);
+      const radUp = this._lastNad;
+      radUp[0] = this.shipPos[0] / rLen; radUp[1] = this.shipPos[1] / rLen; radUp[2] = this.shipPos[2] / rLen;
+      const surf = this._lastSurf || this.getTerrainAndCraterAt(radUp[0], radUp[1], radUp[2]);
       const agl = Math.max(0, rLen - surf.radius);
       const aglFt = agl * rBodyKm * 3280.84;
       const isLanded = this.shipState === 'landed';
@@ -13402,7 +13717,12 @@
       const lonDeg = Math.atan2(radUp[2], radUp[0]) * (180 / Math.PI);
       const latStr = `${Math.abs(latDeg).toFixed(2)}°${latDeg >= 0 ? 'N' : 'S'}`;
       const lonStr = `${Math.abs(lonDeg).toFixed(2)}°${lonDeg >= 0 ? 'E' : 'W'}`;
-      const biomeStr = this.getShipBiome(radUp).toUpperCase();
+      if (this.simTime - this._biomeCacheTime >= 0.125 || this.simTime < this._biomeCacheTime || this._biomeCacheBody !== this.bodyKey) {
+        this._biomeCacheStr = this.getShipBiome(radUp).toUpperCase();
+        this._biomeCacheTime = this.simTime;
+        this._biomeCacheBody = this.bodyKey;
+      }
+      const biomeStr = this._biomeCacheStr;
       const zoneStr  = this.shipBlackout ? 'MESOSPHERE · RF BLACKOUT' : `${this.shipAtmoZone} · ${biomeStr}`;
 
       const heat   = Number.isFinite(this.shipHeat) ? Math.max(0, Math.min(1, this.shipHeat)) : 0;
@@ -13464,17 +13784,22 @@
 
       ctx.save();
 
-      // 00. Subtle Optical IMAX Cockpit Vignette (0% center -> 14% edge, deepening smoothly to 24% under high-G/Mach)
+      // 00. Subtle Optical IMAX Cockpit Vignette (cached CanvasGradient keyed by size + edge opacity!)
       if (!this.showThermal && whiteout < 0.35) {
         const gStress = Math.max(0, ((this.shipGLoad || 1) - 1.2) / 5.0);
         const mStress = Math.min(0.5, (this.shipMach || 0) / 10.0);
         const vigEdge = Math.min(0.24, 0.14 + Math.min(1.0, gStress + mStress) * 0.10);
-        const vRad = Math.hypot(w * 0.5, h * 0.5) * 1.06;
-        const vGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, vRad * 0.42, w * 0.5, h * 0.5, vRad);
-        vGrad.addColorStop(0.0, 'rgba(3, 6, 12, 0)');
-        vGrad.addColorStop(0.68, `rgba(3, 6, 12, ${(vigEdge * 0.28).toFixed(3)})`);
-        vGrad.addColorStop(1.0, `rgba(2, 4, 9, ${vigEdge.toFixed(3)})`);
-        ctx.fillStyle = vGrad;
+        const vigKey = `${w}x${h}x${Math.round(vigEdge * 100)}`;
+        if (this._vigKey !== vigKey || !this._vigGrad) {
+          const vRad = Math.hypot(w * 0.5, h * 0.5) * 1.06;
+          const vGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, vRad * 0.42, w * 0.5, h * 0.5, vRad);
+          vGrad.addColorStop(0.0, 'rgba(3, 6, 12, 0)');
+          vGrad.addColorStop(0.68, `rgba(3, 6, 12, ${(vigEdge * 0.28).toFixed(3)})`);
+          vGrad.addColorStop(1.0, `rgba(2, 4, 9, ${vigEdge.toFixed(3)})`);
+          this._vigGrad = vGrad;
+          this._vigKey = vigKey;
+        }
+        ctx.fillStyle = this._vigGrad;
         ctx.fillRect(0, 0, w, h);
       }
 
@@ -13854,7 +14179,7 @@
         ctx.textBaseline = 'top';
         ctx.font = sans(9.5);
         ctx.fillStyle = 'rgba(170, 245, 215, 0.90)';
-        ctx.fillText('PRESS [SPACE] OR CLICK TAKE OFF', cx, cy + 48 * dpr);
+        ctx.fillText('PRESS [SPACE] OR CLICK START', cx, cy + 48 * dpr);
       }
 
       // 5A. Subtle Amber Diamond HUD Waypoints for Nearby Recorded Impact Craters (< 50 km when below 200 km alt!)
@@ -13966,7 +14291,9 @@
         }
       }
 
-      if (this.paused) {
+      const pauseEl = this._pauseOverlayEl || (this._pauseOverlayEl = document.getElementById('pauseOverlay'));
+      const pauseModalOpen = !!(pauseEl && !pauseEl.classList.contains('hidden'));
+      if (this.paused && !pauseModalOpen) {
         const stY = tapeY + 50 * dpr;
         const pauseTxt = 'SIM PAUSED  ·  PRESS [P] TO RESUME';
         ctx.save();
@@ -14094,15 +14421,16 @@
           const shipAgl = this._lastAgl !== undefined ? this._lastAgl : Math.max(0, camR - 1.0);
           if (bDef.hasSolidSurface !== false && shipAgl < 0.08 && visSphere > 0.002) {
             let minClr = 1.0;
-            // 7 logarithmically spaced raymarch steps from ~500 m ridges out to ~380 km horizon
+            // 7 logarithmically spaced raymarch steps (adaptive t0 occludes 1-20 ft low-flying crater rims cleanly!)
+            const t0 = Math.max(0.000015, Math.min(0.00008, shipAgl * 2.5));
             for (let m = 0; m < 7; m++) {
-              const t = m === 0 ? 0.00008
-                : m === 1 ? 0.00028
-                : m === 2 ? 0.00090
-                : m === 3 ? 0.00280
-                : m === 4 ? 0.00800
-                : m === 5 ? 0.02200
-                : 0.06000;
+              const t = m === 0 ? t0
+                : m === 1 ? 0.00012
+                : m === 2 ? 0.00045
+                : m === 3 ? 0.00150
+                : m === 4 ? 0.00500
+                : m === 5 ? 0.01800
+                : 0.05800;
               const px = ex + sx * t, py = ey + sy * t, pz = ez + sz * t;
               const pR = Math.hypot(px, py, pz) || 1;
               const terrR = this.getTerrainAndCraterAt(px / pR, py / pR, pz / pR).radius;
@@ -14362,6 +14690,7 @@
     return;
   }
 
+  let onViewportResizePanels = null;
   function resize() {
     const dpr = Math.min(IS_MOBILE ? 1.25 : 1.5, window.devicePixelRatio || 1);
     const cssW = Math.max(1, window.innerWidth);
@@ -14371,9 +14700,12 @@
     hudCanvas.width  = Math.floor(cssW * dpr);
     hudCanvas.height = Math.floor(cssH * dpr);
     sim.canvasRect = simCanvas.getBoundingClientRect();
+    if (onViewportResizePanels) onViewportResizePanels();
     sim.needsRender = true;
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', resize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
   resize();
 
   // Throttled Glassed skylight rim pointer tracking
@@ -14600,6 +14932,7 @@
       updateSpawnLabel();
       sim.needsRender = true;
     }
+    updateZoomLabel();
   }
 
   bodySelect?.addEventListener('change', () => {
@@ -14750,8 +15083,15 @@
     const target = restoreMode || sim.prevNonSurveyMode || 'globe';
     sim.setMode(target);
     setModePills(target);
+    updateZoomLabel();
     updateHUD();
   }
+
+  sim.onDisintegrate = () => {
+    document.body.classList.remove('survey-pick-mode');
+    surveySpawnBar?.classList.add('hidden');
+    setModePills(sim.mode);
+  };
 
   function confirmLaunchSurvey() {
     if (!sim.surveyPickMode) return;
@@ -14808,6 +15148,7 @@
       }
       setModePills(key);
       sim.setMode(key);
+      updateZoomLabel();
       updateHUD();
     });
   });
@@ -14832,6 +15173,7 @@
     hideExitConfirm();
     setModePills(dest);
     sim.setMode(dest);
+    updateZoomLabel();
     updateHUD();
   });
   document.getElementById('btnStaySurvey')?.addEventListener('click', hideExitConfirm);
@@ -15056,10 +15398,10 @@
     if (pauseMenuOpen) closePauseMenu(true);
     else openPauseMenu();
   });
-  btnPauseClose?.addEventListener('click', () => closePauseMenu(true));
+  btnPauseClose?.addEventListener('click', () => closePauseMenu(false));
   btnPauseResume?.addEventListener('click', () => closePauseMenu(true));
   pauseOverlay?.addEventListener('click', (e) => {
-    if (e.target === pauseOverlay) closePauseMenu(true);
+    if (e.target === pauseOverlay) closePauseMenu(false);
   });
   prefPlanetTags?.addEventListener('click', () => setPlanetTags(!sim.showPlanetTags));
   prefWarpLock?.addEventListener('click', () => setWarpLock(!sim.warpLockEnabled));
@@ -15128,6 +15470,13 @@
     rightPanel?.classList.add('collapsed');
   }
   syncPanelFabs();
+  onViewportResizePanels = () => {
+    if (window.innerWidth <= 768 && leftPanel && rightPanel &&
+        !leftPanel.classList.contains('collapsed') && !rightPanel.classList.contains('collapsed')) {
+      rightPanel.classList.add('collapsed');
+    }
+    syncPanelFabs();
+  };
 
   const btnLegendToggle = document.getElementById('btnLegendToggle');
   const layerLegend = document.getElementById('layerLegend');
@@ -15201,7 +15550,7 @@
     // Escape key priority: Close Pause -> Cancel Spawn Picker / Armed Strike / Exit Confirm -> Open Pause Menu!
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (pauseMenuOpen) { closePauseMenu(true); return; }
+      if (pauseMenuOpen) { closePauseMenu(false); return; }
       if (sim.surveyPickMode) { cancelSurveyPickMode(); return; }
       if (sim.mode === 'survey') {
         if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown') {
@@ -15263,7 +15612,7 @@
       } else sim.launchImpactor();
     }
     else if (e.key === 'r' || e.key === 'R') {
-      if (sim.mode === 'survey') {
+      if (sim.mode === 'survey' && !sim.disintegrated) {
         sim.cancelSurveyStrike(true);
         sim.initSurveyShip(false, sim.spawnBeaconDir, sim.spawnAltMiles);
       } else sim.resetEarth();
@@ -15280,6 +15629,7 @@
     sim.keys = {};
     resetMobileFlightPad();
     clearCanvasPointers();
+    if (sim.mode === 'survey') sim.sound.silenceFlight();
   });
 
   // ---- Mobile Touch Flight Pad (#mobileFlightPad): Simultaneous Multi-Touch Thumbstick + Roll Pills via pointerId! ----

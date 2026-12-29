@@ -425,6 +425,11 @@ body.survey-pick-mode .panel-fab {
   pointer-events: none;
 }
 
+body.survey-mode.strike-panel-open:not(.hud-hidden) #btnOpenLeft {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* Cinema Mode: smoothly hide all HUD chrome */
 body.hud-hidden .hud-el,
 body.hud-hidden #hudCanvas {
