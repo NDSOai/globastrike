@@ -18597,8 +18597,37 @@
           }
           this._windshieldDustCanvas = wc;
 
+          // Pre-bake subtle weathered polycarbonate/glass cloudiness film (soft non-uniform haze patches that bloom softly in bright light & heat!)
+          const cc = document.createElement('canvas');
+          cc.width = 512; cc.height = 288;
+          const cctx = cc.getContext('2d');
+          cctx.clearRect(0, 0, 512, 288);
+          // Delicate soft milky haze clouds (very faint at center, slightly more aged near windshield perimeter)
+          for (let cp = 0; cp < 34; cp++) {
+            const angC = wrand() * Math.PI * 2;
+            const radC = 0.16 + Math.pow(wrand(), 0.78) * 0.88;
+            const px = 256 + Math.cos(angC) * 248 * radC;
+            const py = 144 + Math.sin(angC) * 140 * radC;
+            const rx = 38 + wrand() * 98;
+            const cg = cctx.createRadialGradient(px, py, 0, px, py, rx);
+            const cA = (0.045 + wrand() * 0.075) * (0.55 + 0.45 * radC);
+            cg.addColorStop(0, `rgba(222, 234, 248, ${cA.toFixed(3)})`);
+            cg.addColorStop(0.55, `rgba(216, 230, 245, ${(cA * 0.42).toFixed(3)})`);
+            cg.addColorStop(1, 'rgba(216, 230, 245, 0)');
+            cctx.fillStyle = cg;
+            cctx.beginPath(); cctx.arc(px, py, rx, 0, Math.PI * 2); cctx.fill();
+          }
+          // Subtle soft perimeter glass-seal haze
+          const edgeFog = cctx.createRadialGradient(256, 144, 118, 256, 144, 298);
+          edgeFog.addColorStop(0.0, 'rgba(220, 234, 248, 0)');
+          edgeFog.addColorStop(0.68, 'rgba(220, 234, 248, 0.055)');
+          edgeFog.addColorStop(1.0, 'rgba(226, 238, 252, 0.18)');
+          cctx.fillStyle = edgeFog;
+          cctx.fillRect(0, 0, 512, 288);
+          this._windshieldCloudCanvas = cc;
+
           // Pre-generate 340 ultra-varied, whisper-subtle canopy micro-wear marks:
-          // long sweeping scrapes, short hairline scratches, tiny crisp nicks & micrometeorite pockmarks!
+          // long sweeping scrapes, short hairline scratches (many with tapered faded ends!), tiny crisp nicks & micrometeorite pockmarks!
           const scratches = [];
           for (let sc = 0; sc < 340; sc++) {
             const ang = wrand() * Math.PI * 2;
@@ -18607,32 +18636,38 @@
             const nyS = 0.5 + Math.sin(ang) * 0.48 * rad;
             const dirA = wrand() * Math.PI * 2;
             const roll = wrand();
-            let kind, len, bend, wPx, depth;
+            let kind, len, bend, wPx, depth, taperStart = false, taperEnd = false;
             if (roll < 0.085) {
-              // Long sweeping hairline scrapes (~28)
+              // Long sweeping hairline scrapes (~28, almost always feathered gently at both tips!)
               kind = 'scrape';
               len = 26.0 + Math.pow(wrand(), 1.3) * 44.0;
               bend = (wrand() - 0.5) * 10.5;
               wPx = 0.30 + wrand() * 0.20;
               depth = 0.38 + wrand() * 0.34;
+              taperStart = wrand() < 0.88;
+              taperEnd   = wrand() < 0.88;
             } else if (roll < 0.53) {
-              // Short directional micro-scratches (~152)
+              // Short directional micro-scratches (~152, organic mix of tapered & half-tapered ends!)
               kind = 'short';
               len = 5.0 + Math.pow(wrand(), 1.45) * 14.0;
               bend = (wrand() - 0.5) * 4.4;
               wPx = 0.30 + wrand() * 0.22;
               depth = 0.40 + wrand() * 0.38;
+              taperStart = wrand() < 0.72;
+              taperEnd   = wrand() < 0.72;
             } else if (roll < 0.765) {
-              // Little crisp angled nicks (~80)
+              // Little crisp angled nicks (~80, some feathering out on the exit tail!)
               kind = 'nick';
               len = 1.8 + wrand() * 2.9;
               bend = (wrand() - 0.5) * 1.1;
               wPx = 0.42 + wrand() * 0.24;
               depth = 0.48 + wrand() * 0.38;
+              taperStart = wrand() < 0.28;
+              taperEnd   = wrand() < 0.62;
             } else {
               // Tiny pinpoint micrometeorite / grit pockmarks (~80)
               kind = 'pock';
-              len = 0.55 + Math.pow(wrand(), 1.7) * 0.95; // radius in CSS px
+              len = 0.55 + Math.pow(wrand(), 1.7) * 0.95;
               bend = 0;
               wPx = 0.40 + wrand() * 0.25;
               depth = 0.42 + wrand() * 0.40;
@@ -18645,7 +18680,9 @@
               cosA: Math.cos(dirA), sinA: Math.sin(dirA),
               bend,
               w: wPx,
-              depth
+              depth,
+              taperStart,
+              taperEnd
             });
           }
           this._windshieldScratches = scratches;
@@ -18670,47 +18707,112 @@
           }
           const sunVis = Math.max(0, Math.min(1, (sunFwd + 0.48) / 1.18));
           const dayLit = Math.max(0, Math.min(1, (this._lastNad[0] * this.sunDir[0] + this._lastNad[1] * this.sunDir[1] + this._lastNad[2] * this.sunDir[2] + 0.28) / 0.68));
-          const flashBoost = Math.min(1.0, blastFlashHud * 1.15 + heat * 0.45);
+          const flashBoost = Math.min(1.0, blastFlashHud * 1.15 + heat * 0.72);
           const lx = blastFlashHud > 0.12 ? (sunScrX * 0.35 + cx * 0.65) : sunScrX;
           const ly = blastFlashHud > 0.12 ? (sunScrY * 0.35 + cy * 0.65) : sunScrY;
-
-          // 1) Whisper-faint micro-dust haze (catches subtle warm glare near Sun)
           const solarCone = Math.pow(Math.max(0, sunFwd), 2.2);
           const nearSunGlare = Math.pow(Math.max(0, sunFwd), 4.6);
-          const dustAlpha = Math.min(0.14, 0.018 + solarCone * 0.075 + nearSunGlare * 0.045 + dayLit * 0.012 + flashBoost * 0.055);
+
+          // 0) Very slight automotive-style UV tint strip along the top edge of the windshield!
+          {
+            const uvH = h * 0.145;
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            const uvG = ctx.createLinearGradient(0, 0, 0, uvH);
+            uvG.addColorStop(0.00, 'rgba(9, 25, 40, 0.24)');
+            uvG.addColorStop(0.36, 'rgba(11, 30, 46, 0.125)');
+            uvG.addColorStop(0.72, 'rgba(13, 33, 50, 0.032)');
+            uvG.addColorStop(1.00, 'rgba(14, 34, 50, 0)');
+            ctx.fillStyle = uvG;
+            ctx.fillRect(0, 0, w, uvH);
+            // Subtle cool emerald-teal UV glass tint sheen when sunlight hits the upper strip (or warm amber glow on reentry!)
+            const uvSheen = Math.min(0.065, solarCone * 0.042 + dayLit * 0.012);
+            if (uvSheen > 0.004 || heat > 0.02) {
+              ctx.globalCompositeOperation = 'screen';
+              const sG = ctx.createLinearGradient(0, 0, 0, uvH);
+              const uR = Math.round(62 + heat * 193);
+              const uG = Math.round(148 - heat * 36);
+              const uB = Math.round(162 - heat * 116);
+              const uA = Math.min(0.14, uvSheen + heat * 0.085);
+              sG.addColorStop(0.00, `rgba(${uR}, ${uG}, ${uB}, ${uA.toFixed(3)})`);
+              sG.addColorStop(0.55, `rgba(${uR}, ${uG}, ${uB}, ${(uA * 0.32).toFixed(3)})`);
+              sG.addColorStop(1.00, `rgba(${uR}, ${uG}, ${uB}, 0)`);
+              ctx.fillStyle = sG;
+              ctx.fillRect(0, 0, w, uvH);
+            }
+            ctx.restore();
+          }
+
+          // 1) Very slight windshield cloudiness / haze that gently scatters bright Sun, planet & impact light (and glows warm as glass heats up!)
+          if (this._windshieldCloudCanvas) {
+            const cloudAlpha = Math.min(0.20, 0.014 * dayLit + 0.032 * sunVis + 0.088 * solarCone + 0.055 * nearSunGlare + 0.085 * flashBoost);
+            if (cloudAlpha > 0.004) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'screen';
+              ctx.globalAlpha = cloudAlpha;
+              ctx.drawImage(this._windshieldCloudCanvas, 0, 0, w, h);
+              // Soft milky forward-scatter veil blooming around projected Sun through the slight glass cloudiness!
+              const sunCloudBloom = (0.028 * solarCone + 0.044 * nearSunGlare + 0.050 * blastFlashHud);
+              if (sunCloudBloom > 0.004 && sunFwd > 0.12) {
+                const sbR = diag * 0.42;
+                const sbG = ctx.createRadialGradient(lx, ly, 0, lx, ly, sbR);
+                sbG.addColorStop(0.00, `rgba(255, 246, 228, ${Math.min(0.095, sunCloudBloom).toFixed(3)})`);
+                sbG.addColorStop(0.42, `rgba(232, 240, 252, ${Math.min(0.048, sunCloudBloom * 0.48).toFixed(3)})`);
+                sbG.addColorStop(1.00, 'rgba(220, 234, 248, 0)');
+                ctx.globalAlpha = 1.0;
+                ctx.fillStyle = sbG;
+                ctx.fillRect(0, 0, w, h);
+              }
+              ctx.restore();
+            }
+          }
+
+          // 1B) Whisper-faint micro-dust flecks
+          const dustAlpha = Math.min(0.13, 0.016 + solarCone * 0.068 + nearSunGlare * 0.042 + dayLit * 0.010 + flashBoost * 0.055);
           ctx.save();
           ctx.globalCompositeOperation = 'screen';
           ctx.globalAlpha = dustAlpha;
           ctx.drawImage(this._windshieldDustCanvas, 0, 0, w, h);
           ctx.restore();
 
-          // 2) Subtle Angle-Selective Canopy Micro-Wear (340 scrapes, scratches, nicks & pockmarks — delicate & never glaring!)
+          // 2) Subtle Angle-Selective Canopy Micro-Wear (340 tapered scrapes, scratches, nicks & pockmarks — also illuminates with fiery reentry heat on the glass!)
           const scratches = this._windshieldScratches;
-          if (scratches && (dayLit > 0.04 || sunVis > 0.04 || flashBoost > 0.04)) {
+          if (scratches && (dayLit > 0.04 || sunVis > 0.04 || flashBoost > 0.04 || heat > 0.02)) {
             const warmTint = Math.min(1, solarCone * 0.85 + flashBoost * 0.90);
-            const hiR = Math.round(234 + warmTint * 21);
-            const hiG = Math.round(242 + warmTint * 6 - flashBoost * 18);
-            const hiB = Math.round(255 - warmTint * 52 - flashBoost * 36);
-            const grazingDrive = Math.max(0, 1.0 - Math.abs(sunFwd - 0.18) * 1.15) * 0.15;
-            const specDrive = 0.025 * dayLit + 0.12 * Math.pow(sunVis, 1.3) + grazingDrive + 0.25 * solarCone + 0.18 * nearSunGlare + 0.18 * flashBoost;
+            const baseHiR = Math.round(234 + warmTint * 21);
+            const baseHiG = Math.round(242 + warmTint * 6 - flashBoost * 24);
+            const baseHiB = Math.round(255 - warmTint * 52 - flashBoost * 54);
+            const grazingDrive = Math.max(0, 1.0 - Math.abs(sunFwd - 0.18) * 1.15) * 0.14;
+            const specDrive = 0.024 * dayLit + 0.115 * Math.pow(sunVis, 1.3) + grazingDrive + 0.24 * solarCone + 0.17 * nearSunGlare + 0.18 * blastFlashHud;
+            const maxRadH = Math.hypot(cx, cy) || 1;
             ctx.save();
             ctx.lineCap = 'round';
             for (let i = 0; i < scratches.length; i++) {
               const sc = scratches[i];
               const sx = sc.nx * w;
               const sy = sc.ny * h;
+              // Reentry windshield glass heating: perimeter scratches & pockmarks catch glowing fiery amber/violet thermal refraction!
+              let glassHeatBoost = 0;
+              if (heat > 0.02 || plasma > 0.02) {
+                const rNormH = Math.hypot(sx - cx, sy - cy) / maxRadH;
+                const edgeW = Math.max(0, Math.min(1, (rNormH - 0.24) / 0.72));
+                glassHeatBoost = (heat * 0.44 + plasma * 0.24) * (0.14 + 0.86 * edgeW * edgeW);
+              }
               const toLx = lx - sx, toLy = ly - sy;
               const dL = Math.hypot(toLx, toLy) || 1;
               const uLx = toLx / dL, uLy = toLy / dL;
               const spatial = 0.20 + 0.80 * Math.exp(-dL / (diag * 0.48)) + nearSunGlare * 0.45 * Math.exp(-dL / (diag * 0.24));
+              const heatMix = Math.min(1, glassHeatBoost * 2.2);
+              const hiR = Math.round(baseHiR + (255 - baseHiR) * heatMix);
+              const hiG = Math.round(baseHiG + ((plasma > 0.35 ? 128 : 158) - baseHiG) * heatMix);
+              const hiB = Math.round(baseHiB + ((plasma > 0.35 ? 235 : 72) - baseHiB) * heatMix);
 
               if (sc.kind === 'pock') {
-                // Tiny pinpoint pockmark pit: dark micro-crescent on shadow edge + soft glint dot on sunlit rim!
-                const pAlpha = Math.min(0.24, specDrive * spatial * sc.depth * (0.30 + 0.70 * solarCone));
-                if (pAlpha < 0.012) continue;
+                const pAlpha = Math.min(0.32, (specDrive * spatial * (0.30 + 0.70 * solarCone) + glassHeatBoost * 0.78) * sc.depth);
+                if (pAlpha < 0.011) continue;
                 const pr = sc.len * dpr;
                 ctx.globalCompositeOperation = 'source-over';
-                ctx.fillStyle = `rgba(4, 9, 18, ${(pAlpha * 0.45).toFixed(3)})`;
+                ctx.fillStyle = `rgba(4, 9, 18, ${(pAlpha * 0.44).toFixed(3)})`;
                 ctx.beginPath();
                 ctx.arc(sx - uLx * pr * 0.45, sy - uLy * pr * 0.45, pr * 0.92, 0, Math.PI * 2);
                 ctx.fill();
@@ -18731,7 +18833,7 @@
               const d0x = (mx - x0), d0y = (my - y0);
               const d1x = (x1 - mx), d1y = (y1 - my);
               const lobePow = sc.kind === 'nick' ? 9.0 : 14.0;
-              const maxCap = sc.kind === 'scrape' ? 0.22 : (sc.kind === 'nick' ? 0.28 : 0.26);
+              const maxCap = (sc.kind === 'scrape' ? 0.22 : (sc.kind === 'nick' ? 0.28 : 0.26)) + glassHeatBoost * 0.38;
               const evalGlint = (t) => {
                 const tx = (1 - t) * d0x + t * d1x;
                 const ty = (1 - t) * d0y + t * d1y;
@@ -18739,43 +18841,66 @@
                 const perp = Math.abs((tx / tl) * uLy - (ty / tl) * uLx);
                 const sharp = Math.pow(perp, lobePow);
                 const sheen = Math.pow(perp, 5.5) * 0.14;
-                return Math.min(maxCap, specDrive * spatial * sc.depth * (0.005 + sharp * 1.05 + sheen));
+                // Reentry thermal refraction illuminates edge scratches from the heated glass frame regardless of solar angle!
+                const thermalCatch = glassHeatBoost * (0.38 + 0.62 * Math.pow(perp, 3.0));
+                return Math.min(maxCap, (specDrive * spatial * (0.005 + sharp * 1.05 + sheen) + thermalCatch) * sc.depth);
               };
 
-              const a0 = evalGlint(0.12);
+              const a0 = evalGlint(0.18);
               const aM = evalGlint(0.50);
-              const a1 = evalGlint(0.88);
+              const a1 = evalGlint(0.82);
               const aMax = Math.max(a0, aM, a1);
               if (aMax < 0.011) continue;
 
               const lw = sc.w * dpr;
               const shOff = 0.55 * dpr;
               const hiOff = 0.36 * dpr;
+              const endA0 = sc.taperStart ? 0.0 : a0 * 0.86;
+              const endA1 = sc.taperEnd   ? 0.0 : a1 * 0.86;
 
-              // Faint dark micro-bevel shadow on away-from-Sun wall
+              // Faint dark micro-bevel shadow on away-from-Sun wall (matching tapered fade at tips!)
               ctx.globalCompositeOperation = 'source-over';
-              ctx.strokeStyle = `rgba(3, 8, 16, ${(Math.min(0.18, aMax * 0.48)).toFixed(3)})`;
+              if (sc.taperStart || sc.taperEnd) {
+                const gSh = ctx.createLinearGradient(x0 - uLx * shOff, y0 - uLy * shOff, x1 - uLx * shOff, y1 - uLy * shOff);
+                const shM = Math.min(0.18, aM * 0.48);
+                gSh.addColorStop(0.00, `rgba(3, 8, 16, ${(sc.taperStart ? 0 : Math.min(0.16, a0 * 0.42)).toFixed(3)})`);
+                gSh.addColorStop(0.22, `rgba(3, 8, 16, ${(Math.min(0.16, a0 * 0.46)).toFixed(3)})`);
+                gSh.addColorStop(0.50, `rgba(3, 8, 16, ${shM.toFixed(3)})`);
+                gSh.addColorStop(0.78, `rgba(3, 8, 16, ${(Math.min(0.16, a1 * 0.46)).toFixed(3)})`);
+                gSh.addColorStop(1.00, `rgba(3, 8, 16, ${(sc.taperEnd ? 0 : Math.min(0.16, a1 * 0.42)).toFixed(3)})`);
+                ctx.strokeStyle = gSh;
+              } else {
+                ctx.strokeStyle = `rgba(3, 8, 16, ${(Math.min(0.18, aMax * 0.48)).toFixed(3)})`;
+              }
               ctx.lineWidth = lw * 1.15;
               ctx.beginPath();
               ctx.moveTo(x0 - uLx * shOff, y0 - uLy * shOff);
               ctx.quadraticCurveTo(mx - uLx * shOff, my - uLy * shOff, x1 - uLx * shOff, y1 - uLy * shOff);
               ctx.stroke();
 
-              // Sliding specular highlight gradient along the curved scratch/scrape/nick
+              // Tapered sliding specular highlight gradient along the curved scratch/scrape/nick!
               ctx.globalCompositeOperation = 'screen';
               const gHi = ctx.createLinearGradient(x0 + uLx * hiOff, y0 + uLy * hiOff, x1 + uLx * hiOff, y1 + uLy * hiOff);
-              gHi.addColorStop(0.0, `rgba(${hiR}, ${hiG}, ${hiB}, ${a0.toFixed(3)})`);
-              gHi.addColorStop(0.5, `rgba(${hiR}, ${hiG}, ${hiB}, ${aM.toFixed(3)})`);
-              gHi.addColorStop(1.0, `rgba(${hiR}, ${hiG}, ${hiB}, ${a1.toFixed(3)})`);
+              gHi.addColorStop(0.00, `rgba(${hiR}, ${hiG}, ${hiB}, ${endA0.toFixed(3)})`);
+              gHi.addColorStop(0.22, `rgba(${hiR}, ${hiG}, ${hiB}, ${a0.toFixed(3)})`);
+              gHi.addColorStop(0.50, `rgba(${hiR}, ${hiG}, ${hiB}, ${aM.toFixed(3)})`);
+              gHi.addColorStop(0.78, `rgba(${hiR}, ${hiG}, ${hiB}, ${a1.toFixed(3)})`);
+              gHi.addColorStop(1.00, `rgba(${hiR}, ${hiG}, ${hiB}, ${endA1.toFixed(3)})`);
 
               if (aMax > 0.12) {
                 const gBloom = ctx.createLinearGradient(x0 + uLx * hiOff, y0 + uLy * hiOff, x1 + uLx * hiOff, y1 + uLy * hiOff);
-                const b0 = Math.max(0, a0 - 0.10) * 0.30;
-                const bM = Math.max(0, aM - 0.10) * 0.30;
-                const b1 = Math.max(0, a1 - 0.10) * 0.30;
-                gBloom.addColorStop(0.0, `rgba(255, 240, 206, ${Math.min(0.09, b0).toFixed(3)})`);
-                gBloom.addColorStop(0.5, `rgba(255, 240, 206, ${Math.min(0.09, bM).toFixed(3)})`);
-                gBloom.addColorStop(1.0, `rgba(255, 240, 206, ${Math.min(0.09, b1).toFixed(3)})`);
+                const bR = heatMix > 0.25 ? 255 : 255;
+                const bG = heatMix > 0.25 ? (plasma > 0.35 ? 115 : 138) : 240;
+                const bB = heatMix > 0.25 ? (plasma > 0.35 ? 230 : 48) : 206;
+                const bCap = 0.09 + heatMix * 0.11;
+                const b0 = Math.max(0, a0 - 0.10) * 0.32;
+                const bM = Math.max(0, aM - 0.10) * 0.32;
+                const b1 = Math.max(0, a1 - 0.10) * 0.32;
+                gBloom.addColorStop(0.00, `rgba(${bR}, ${bG}, ${bB}, ${(sc.taperStart ? 0 : Math.min(bCap, b0 * 0.7)).toFixed(3)})`);
+                gBloom.addColorStop(0.24, `rgba(${bR}, ${bG}, ${bB}, ${Math.min(bCap, b0).toFixed(3)})`);
+                gBloom.addColorStop(0.50, `rgba(${bR}, ${bG}, ${bB}, ${Math.min(bCap, bM).toFixed(3)})`);
+                gBloom.addColorStop(0.76, `rgba(${bR}, ${bG}, ${bB}, ${Math.min(bCap, b1).toFixed(3)})`);
+                gBloom.addColorStop(1.00, `rgba(${bR}, ${bG}, ${bB}, ${(sc.taperEnd ? 0 : Math.min(bCap, b1 * 0.7)).toFixed(3)})`);
                 ctx.strokeStyle = gBloom;
                 ctx.lineWidth = lw * 2.3;
                 ctx.beginPath();
@@ -18796,41 +18921,69 @@
         }
       }
 
-      // 0A. Sutton-Graves Reentry Plasma Sheath (Violet-Magenta N2+/O2+ Ionization Rim + Incandescent Amber Glow!)
+      // 0A. Heated Windshield Glass & Sutton-Graves Reentry Plasma Sheath (Glass itself glows, heats inward from thermal seal & streaks with plasma!)
       if (heat > 0.01 || plasma > 0.01) {
         const maxR = Math.hypot(cx, cy);
-        const innerR = maxR * (0.94 - heat * 0.44);
+        const innerR = maxR * (0.90 - heat * 0.46);
         const pulse = 0.92 + 0.08 * Math.sin(tSafe * 19.0) + 0.04 * Math.cos(tSafe * 31.0);
 
         ctx.save();
-        const baseGrad = ctx.createRadialGradient(cx, cy, Math.max(1, innerR), cx, cy, maxR * 1.06);
-        baseGrad.addColorStop(0.00, 'rgba(140, 38, 195, 0)');
+        // 1) Warm thermal soak across the windshield pane itself (very subtle at center so pilot keeps clear vision, intense fiery glass glow toward edges!)
+        const paneTint = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR * 1.05);
+        paneTint.addColorStop(0.00, `rgba(255, 118, 42, ${(0.032 * heat * pulse).toFixed(4)})`);
         if (plasma > 0.05) {
-          baseGrad.addColorStop(0.32, `rgba(175, 65, 240, ${(0.11 * plasma * pulse).toFixed(4)})`);
+          paneTint.addColorStop(0.42, `rgba(195, 72, 238, ${(0.085 * plasma * pulse).toFixed(4)})`);
         } else {
-          baseGrad.addColorStop(0.40, `rgba(210, 42, 8, ${(0.09 * heat * pulse).toFixed(4)})`);
+          paneTint.addColorStop(0.46, `rgba(225, 58, 16, ${(0.075 * heat * pulse).toFixed(4)})`);
         }
-        baseGrad.addColorStop(0.74, `rgba(235, 68, 12, ${(0.24 * heat * pulse).toFixed(4)})`);
-        baseGrad.addColorStop(0.92, `rgba(255, 118, 28, ${(0.38 * heat * pulse).toFixed(4)})`);
-        baseGrad.addColorStop(1.00, `rgba(255, 192, 72, ${(0.48 * Math.pow(heat, 1.1) * pulse).toFixed(4)})`);
-        ctx.fillStyle = baseGrad;
+        paneTint.addColorStop(0.76, `rgba(242, 78, 16, ${(0.22 * heat * pulse).toFixed(4)})`);
+        paneTint.addColorStop(0.92, `rgba(255, 128, 32, ${(0.36 * heat * pulse).toFixed(4)})`);
+        paneTint.addColorStop(1.00, `rgba(255, 204, 92, ${(0.48 * Math.pow(heat, 1.05) * pulse).toFixed(4)})`);
+        ctx.fillStyle = paneTint;
         ctx.fillRect(0, 0, w, h);
 
+        // 2) Heated windshield glass cloudiness catching glowing reentry fire across the pane surface!
+        if (this._windshieldCloudCanvas) {
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = Math.min(0.28, (heat * 0.22 + plasma * 0.12) * pulse);
+          ctx.drawImage(this._windshieldCloudCanvas, 0, 0, w, h);
+          ctx.globalAlpha = 1.0;
+        }
+
+        // 3) Superheated radial plasma streamers & thermal licks grazing across the canopy glass from stagnation point outward!
         ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < 14; i++) {
-          const ang = (i / 14) * Math.PI * 2 + Math.sin(tSafe * 2.8 + i * 1.7) * 0.14;
-          const reach = maxR * (0.98 - heat * (0.18 + 0.14 * (0.5 + 0.5 * Math.sin(tSafe * 10.5 + i * 2.3))));
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2 + Math.sin(tSafe * 2.6 + i * 1.7) * 0.12;
+          const reach = maxR * (0.96 - heat * (0.18 + 0.14 * (0.5 + 0.5 * Math.sin(tSafe * 10.5 + i * 2.3))));
           const px = cx + Math.cos(ang) * maxR * 0.98;
           const py = cy + Math.sin(ang) * maxR * 0.98;
-          const rad = (maxR - reach) * 1.15 + 58 * dpr;
+          const rad = (maxR - reach) * 1.12 + 54 * dpr;
           const lg = ctx.createRadialGradient(px, py, 0, px, py, rad);
-          lg.addColorStop(0.00, `rgba(255, 182, 68, ${(0.18 * heat * pulse).toFixed(4)})`);
-          lg.addColorStop(0.45, plasma > 0.25 ? `rgba(215, 78, 165, ${(0.12 * plasma * pulse).toFixed(4)})` : `rgba(255, 76, 14, ${(0.11 * heat * pulse).toFixed(4)})`);
-          lg.addColorStop(1.00, 'rgba(180, 20, 4, 0)');
+          lg.addColorStop(0.00, `rgba(255, 192, 82, ${(0.17 * heat * pulse).toFixed(4)})`);
+          lg.addColorStop(0.45, plasma > 0.25 ? `rgba(218, 84, 178, ${(0.12 * plasma * pulse).toFixed(4)})` : `rgba(255, 82, 18, ${(0.11 * heat * pulse).toFixed(4)})`);
+          lg.addColorStop(1.00, 'rgba(180, 22, 4, 0)');
           ctx.fillStyle = lg;
           ctx.beginPath();
           ctx.arc(px, py, rad, 0, Math.PI * 2);
           ctx.fill();
+
+          // Grazing thermal plasma streak skimming across the outer windshield glass
+          if (heat > 0.14 && (i & 1) === 0) {
+            const sR0 = maxR * (0.52 - heat * 0.14 + 0.08 * Math.sin(tSafe * 13.0 + i * 3.1));
+            const sR1 = maxR * 1.04;
+            const sx0 = cx + Math.cos(ang) * sR0, sy0 = cy + Math.sin(ang) * sR0;
+            const sx1 = cx + Math.cos(ang) * sR1, sy1 = cy + Math.sin(ang) * sR1;
+            const sg = ctx.createLinearGradient(sx0, sy0, sx1, sy1);
+            sg.addColorStop(0.0, 'rgba(255, 120, 30, 0)');
+            sg.addColorStop(0.55, plasma > 0.30 ? `rgba(220, 96, 210, ${(0.075 * plasma * pulse).toFixed(3)})` : `rgba(255, 128, 42, ${(0.085 * heat * pulse).toFixed(3)})`);
+            sg.addColorStop(1.0, `rgba(255, 214, 124, ${(0.16 * heat * pulse).toFixed(3)})`);
+            ctx.strokeStyle = sg;
+            ctx.lineWidth = (1.6 + heat * 2.4) * dpr;
+            ctx.beginPath();
+            ctx.moveTo(sx0, sy0);
+            ctx.lineTo(sx1, sy1);
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
@@ -20650,7 +20803,9 @@
       const selObj = selIdx >= 0 ? sim.impactSites[selIdx] : null;
       const prefix = selObj ? `${selObj.isExit ? 'Exit' : 'Impact'} #${selIdx + 1} · ` : '';
       spawnZoneLabel.textContent = `${prefix}${biome} · ${altStr}`;
+      surveySpawnBar?.classList.toggle('has-site', !!selObj);
     } else {
+      surveySpawnBar?.classList.remove('has-site');
       spawnZoneLabel.textContent = sim.impactSites.length > 0
         ? `Click strike marker or ${bDef.name}`
         : `Click ${bDef.name} to place beacon`;
@@ -20825,7 +20980,7 @@
     lastGearKey = key;
     gearBeadsEl.dataset.gear = String(g);
     gearBeadsEl.dataset.step = String(st);
-    if (gearTagEl) gearTagEl.textContent = g > 0 ? `G${g}` : 'N';
+    if (gearTagEl) gearTagEl.textContent = g > 0 ? `G${g}` : '';
     for (let i = 0; i < gearBeadNodes.length; i++) {
       const lit = g > 0 && (i + 1) <= st;
       const cur = g > 0 && (i + 1) === st;

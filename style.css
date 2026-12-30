@@ -610,7 +610,7 @@ body.survey-pick-mode #simCanvas {
   cursor: crosshair;
 }
 
-/* Survey Spawn Picker & Exit Confirm */
+/* Survey Spawn Picker Dock — Clean Cohesive Glass Layout */
 .survey-spawn-bar {
   position: fixed;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
@@ -618,76 +618,146 @@ body.survey-pick-mode #simCanvas {
   transform: translateX(-50%);
   z-index: 36;
   border-radius: 999px;
-  max-width: calc(100vw - 28px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 }
 
 .spawn-bar-inner {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
   white-space: nowrap;
+}
+
+.spawn-target-block {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.spawn-pin-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #8fd8ff;
+  box-shadow: 0 0 8px rgba(143, 216, 255, 0.72), 0 0 0 2.5px rgba(143, 216, 255, 0.16);
+}
+
+.survey-spawn-bar.has-site .spawn-pin-dot {
+  background: #ffbf75;
+  box-shadow: 0 0 8px rgba(255, 191, 117, 0.76), 0 0 0 2.5px rgba(255, 191, 117, 0.18);
 }
 
 .spawn-info {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   line-height: 1.15;
-  min-width: 145px;
-  max-width: 240px;
+  min-width: 120px;
+  max-width: 224px;
 }
 
 .spawn-info .fr-val {
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 11px;
 }
 
 .spawn-impact-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
 }
 
 .spawn-impact-select-wrap {
-  min-width: 172px;
-  max-width: 245px;
+  min-width: 152px;
+  max-width: 220px;
 }
 
 .spawn-impact-select-wrap .select-chev {
-  color: rgba(255, 206, 158, 0.88);
+  color: rgba(255, 206, 158, 0.78);
 }
 
 .glass-select.spawn-impact-select {
   padding: 5px 24px 5px 10px;
   border-radius: 999px;
   font-size: 10.5px;
-  background-color: rgba(255, 146, 78, 0.16);
-  border-color: rgba(255, 188, 138, 0.36);
-  color: rgba(255, 232, 208, 0.96);
+  background-color: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 198, 146, 0.28);
+  color: rgba(255, 234, 214, 0.94);
 }
 
 .glass-select.spawn-impact-select:hover {
-  background-color: rgba(255, 146, 78, 0.26);
-  border-color: rgba(255, 205, 160, 0.54);
+  background-color: rgba(255, 178, 112, 0.14);
+  border-color: rgba(255, 206, 160, 0.46);
 }
 
 .spawn-alt-group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(220, 240, 255, 0.10);
+}
+
+.spawn-alt-group .speed-btn {
+  padding: 4.5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+.spawn-alt-group .speed-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.spawn-alt-group .speed-btn.is-active {
+  color: #eef9ff;
+  background: rgba(154, 216, 255, 0.20);
+  border-color: rgba(180, 230, 255, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.spawn-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .confirm-btn {
-  background: linear-gradient(180deg, rgba(130, 220, 255, 0.30), rgba(55, 145, 220, 0.22));
-  border-color: rgba(175, 232, 255, 0.42);
-  color: #f0f9ff;
+  background: linear-gradient(180deg, rgba(130, 220, 255, 0.32), rgba(55, 145, 220, 0.24));
+  border-color: rgba(175, 232, 255, 0.44);
+  color: #f4fbff;
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 5.5px 13px;
 }
 
 .confirm-btn:hover {
-  background: linear-gradient(180deg, rgba(150, 232, 255, 0.44), rgba(65, 165, 240, 0.34));
+  background: linear-gradient(180deg, rgba(150, 232, 255, 0.46), rgba(65, 165, 240, 0.36));
   color: #ffffff;
+}
+
+.spawn-cancel-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(220, 240, 255, 0.12);
+}
+
+.spawn-cancel-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 110, 96, 0.22);
+  border-color: rgba(255, 160, 148, 0.36);
 }
 
 .survey-dock-wrap {
@@ -762,6 +832,10 @@ body.survey-pick-mode #simCanvas {
   min-width: 12px;
   text-align: right;
   transition: color 0.18s ease;
+}
+
+.gear-tag:empty {
+  display: none;
 }
 
 .gear-beads:not([data-gear="0"]) .gear-tag {
