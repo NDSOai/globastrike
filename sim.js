@@ -16847,9 +16847,9 @@
           camRightV = norm3(cr);
         }
 
-        // Logarithmic depth + tight adaptive near plane: crystal-clear depth from 2 inches to 380,000 km with zero steep-bank corner clipping!
+        // Logarithmic depth + wide far plane (clears Earth from Moon at 53 R + outer sibling moons & solar system companions from every viewing angle!)
         const nearP = Math.max(1.5e-9, Math.min(0.04, shipAgl * 0.04));
-        const farP  = Math.max(12.0, shipR + 48.0);
+        const farP  = Math.max(220.0, shipR + 220.0);
         logC = 2.0e7;
         logF = 1.0 / Math.log2(farP * logC + 1.0);
 
@@ -16885,7 +16885,7 @@
         this.camPos[1] = this.dist * sp + shY;
         this.camPos[2] = this.dist * cp * sy;
         this._camNad32[0] = 0; this._camNad32[1] = 1; this._camNad32[2] = 0;
-        mat4Perspective(this.projMat, (42 * Math.PI) / 180, w / h, 0.08, 80.0);
+        mat4Perspective(this.projMat, (42 * Math.PI) / 180, w / h, 0.08, 220.0);
         mat4LookAt(this.viewMat, this.camPos, isHorizon ? VEC_HORIZON_TGT : VEC_ZERO, VEC_UP);
         mat4Mul(this.vpMat, this.projMat, this.viewMat);
         gl.clearColor(0.0015, 0.003, 0.010, 1.0);
