@@ -451,7 +451,7 @@
                   <span class="gear-bead"></span>
                 </span>
               </div>
-              <strong class="fr-val" id="fltSpeed">0 mph</strong>
+              <strong class="fr-val" id="fltSpeed">0 km/h</strong>
             </div>
             <button id="btnThrottleUp" class="dock-btn speed-step-btn" title="Increase Speed (W)">
               <svg id="iconTakeoffArrow" class="dock-icon hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -687,6 +687,17 @@
                       <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M4 6l4 4 4-4" />
                       </svg>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Units</strong>
+                      <span>Metric (km, m, km/h) or Imperial (mi, ft, mph)</span>
+                    </div>
+                    <div id="prefUnits" class="pref-segmented" role="group" aria-label="Measurement Units">
+                      <button type="button" class="pref-seg-btn is-active" data-units="km">km</button>
+                      <button type="button" class="pref-seg-btn" data-units="mi">mi</button>
                     </div>
                   </div>
 
@@ -1108,6 +1119,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=107"></script>
+  <script src="sim.js?v=108"></script>
 </body>
 </html>

@@ -561,7 +561,21 @@
   const sliderToSpeed = (v) => Math.pow(10, SPD_MIN_LOG + (v / 100) * (SPD_MAX_LOG - SPD_MIN_LOG));
   const speedToSlider = (s) => ((Math.log10(Math.max(3, Math.min(0.95 * C_LIGHT_KMS, s))) - SPD_MIN_LOG) / (SPD_MAX_LOG - SPD_MIN_LOG)) * 100;
 
+  const KM_TO_MI = 0.6213711922;
+  const MI_TO_KM = 1.609344;
+  const M_TO_FT  = 3.280839895;
+  const M_TO_IN  = 39.37007874;
+  let unitSystem = 'km'; // 'km' (Metric) | 'mi' (Imperial)
+
   function formatDiam(m) {
+    if (unitSystem === 'mi') {
+      const inches = m * M_TO_IN;
+      if (inches < 12) return inches < 10 ? `${inches.toFixed(1)} in` : `${Math.round(inches)} in`;
+      const ft = m * M_TO_FT;
+      if (ft < 5280) return ft < 10 ? `${ft.toFixed(1)} ft` : `${Math.round(ft).toLocaleString()} ft`;
+      const mi = (m / 1000) * KM_TO_MI;
+      return mi < 100 ? `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi` : `${Math.round(mi).toLocaleString()} mi`;
+    }
     if (m < 0.01) return `${(m * 1000).toFixed(1)} mm`;
     if (m < 1) {
       const cm = m * 100;
@@ -575,8 +589,55 @@
   function formatSpeed(kms) {
     const beta = kms / C_LIGHT_KMS;
     if (beta >= 0.05) return `${beta.toFixed(2)}c`;
-    if (kms >= 1000) return `${Math.round(kms).toLocaleString()} km/s`;
-    return kms >= 100 ? `${Math.round(kms)} km/s` : `${kms.toFixed(1)} km/s`;
+    const v = unitSystem === 'mi' ? kms * KM_TO_MI : kms;
+    const u = unitSystem === 'mi' ? 'mi/s' : 'km/s';
+    if (v >= 1000) return `${Math.round(v).toLocaleString()} ${u}`;
+    return v >= 100 ? `${Math.round(v)} ${u}` : `${v.toFixed(1)} ${u}`;
+  }
+
+  function formatOrbitalSpeed(kms) {
+    const v = unitSystem === 'mi' ? kms * KM_TO_MI : kms;
+    const u = unitSystem === 'mi' ? 'mi/s' : 'km/s';
+    if (v >= 1000) return `${Math.round(v).toLocaleString()} ${u}`;
+    if (v >= 100) return `${Math.round(v)} ${u}`;
+    return v < 10 ? `${v.toFixed(2)} ${u}` : `${v.toFixed(1)} ${u}`;
+  }
+
+  function formatAirburstAlt(km) {
+    const v = unitSystem === 'mi' ? km * KM_TO_MI : km;
+    return `${Math.max(1, Math.round(v))} ${unitSystem === 'mi' ? 'mi' : 'km'}`;
+  }
+
+  function formatDepthKm(depthKm) {
+    const v = unitSystem === 'mi' ? depthKm * KM_TO_MI : depthKm;
+    return `Depth ${Math.round(v).toLocaleString()} ${unitSystem === 'mi' ? 'mi' : 'km'}`;
+  }
+
+  function formatPinDistKm(distKm) {
+    if (unitSystem === 'mi') {
+      const mi = distKm * KM_TO_MI;
+      return mi < 0.25 ? `${Math.round(mi * 5280).toLocaleString()} ft` : `${mi.toFixed(1)} mi`;
+    }
+    return distKm < 1.0 ? `${Math.round(distKm * 1000).toLocaleString()} m` : `${distKm.toFixed(1)} km`;
+  }
+
+  function formatVertSpeed(vFps) {
+    if (unitSystem === 'mi') {
+      return Math.abs(vFps) >= 5280
+        ? `${vFps >= 0 ? '+' : ''}${(vFps / 5280).toFixed(1)} mi/s`
+        : `${vFps >= 0 ? '+' : ''}${vFps.toLocaleString()} ft/s`;
+    }
+    const vMs = Math.round(vFps * 0.3048);
+    return Math.abs(vMs) >= 1000
+      ? `${vMs >= 0 ? '+' : ''}${(vMs / 1000).toFixed(1)} km/s`
+      : `${vMs >= 0 ? '+' : ''}${vMs.toLocaleString()} m/s`;
+  }
+
+  function formatRadialSpeed(radKms) {
+    const v = unitSystem === 'mi' ? radKms * KM_TO_MI : radKms;
+    const u = unitSystem === 'mi' ? 'mi/s' : 'km/s';
+    if (Math.abs(v) < 0.05) return `RAD 0.0 ${u}`;
+    return `RAD ${v >= 0 ? '+' : ''}${Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)} ${u}`;
   }
 
   // ---- Universal Impact Physics Scaling (Relativistic KE + Shape/Attitude Aero-Drag + Oblique Trench + Holsapple/Melosh Crater for ANY Solar Body!) ----
@@ -10585,25 +10646,52 @@
   }
 
   function formatShipSpeed(mph) {
-    if (mph < 0.25) return '0 mph';
-    if (mph < 10) return `${mph.toFixed(1)} mph`;
-    if (mph < 10000) return `${Math.round(mph).toLocaleString()} mph`;
-    if (mph < 1e6) return `${(mph / 1000).toFixed(1)}k mph`;
     const cFrac = mph / 670616629;
     if (cFrac >= 0.02) return `${cFrac.toFixed(2)}c`;
-    return `${(mph / 1e6).toFixed(2)}M mph`;
+    if (unitSystem === 'mi') {
+      if (mph < 0.25) return '0 mph';
+      if (mph < 10) return `${mph.toFixed(1)} mph`;
+      if (mph < 10000) return `${Math.round(mph).toLocaleString()} mph`;
+      if (mph < 1e6) return `${(mph / 1000).toFixed(1)}k mph`;
+      return `${(mph / 1e6).toFixed(2)}M mph`;
+    }
+    const kmh = mph * MI_TO_KM;
+    if (kmh < 0.4) return '0 km/h';
+    if (kmh < 10) return `${kmh.toFixed(1)} km/h`;
+    if (kmh < 10000) return `${Math.round(kmh).toLocaleString()} km/h`;
+    if (kmh < 1e6) return `${(kmh / 1000).toFixed(1)}k km/h`;
+    return `${(kmh / 1e6).toFixed(2)}M km/h`;
   }
 
   function formatAltitude(altUnits, isLanded = false, rBodyKm = R_EARTH_KM) {
-    if (isLanded) return '0 ft';
-    const miles = Math.max(0, altUnits * rBodyKm * 0.621371);
-    if (miles < 0.25) return `${Math.max(1, Math.round(miles * 5280)).toLocaleString()} ft`;
-    if (miles < 100) return `${miles.toFixed(1)} mi`;
-    return formatSpaceDistMiles(miles);
+    if (unitSystem === 'mi') {
+      if (isLanded) return '0 ft';
+      const miles = Math.max(0, altUnits * rBodyKm * KM_TO_MI);
+      if (miles < 0.25) return `${Math.max(1, Math.round(miles * 5280)).toLocaleString()} ft`;
+      if (miles < 100) return `${miles.toFixed(1)} mi`;
+      return formatSpaceDistMiles(miles);
+    }
+    if (isLanded) return '0 m';
+    const km = Math.max(0, altUnits * rBodyKm);
+    if (km < 1.0) return `${Math.max(1, Math.round(km * 1000)).toLocaleString()} m`;
+    if (km < 100) return `${km.toFixed(1)} km`;
+    return formatSpaceDistKm(km);
+  }
+
+  function formatSpaceDistKm(kmVal) {
+    const km = Math.max(0, kmVal);
+    if (unitSystem === 'mi') return formatSpaceDistMiles(km * KM_TO_MI);
+    if (km < 1.0) return `${Math.max(1, Math.round(km * 1000)).toLocaleString()} m`;
+    if (km < 100) return `${km.toFixed(1)} km`;
+    if (km < 10000) return `${Math.round(km).toLocaleString()} km`;
+    if (km < 1e6) return `${(km / 1000).toFixed(km < 1e5 ? 1 : 0)}k km`;
+    if (km < 4e7) return `${(km / 1e6).toFixed(2)}M km`;
+    return `${(km / 149597870.7).toFixed(2)} AU`;
   }
 
   function formatSpaceDistMiles(miles) {
     const m = Math.max(0, miles);
+    if (unitSystem === 'km') return formatSpaceDistKm(m * MI_TO_KM);
     if (m < 0.25) return `${Math.max(1, Math.round(m * 5280)).toLocaleString()} ft`;
     if (m < 100) return `${m.toFixed(1)} mi`;
     if (m < 10000) return `${Math.round(m).toLocaleString()} mi`;
@@ -13883,6 +13971,7 @@
           speedKms: proj.speed || 20,
           angleDeg: proj.angle || 55,
           depthKm: depthKmSite,
+          airburstKm: isAirburst ? (proj.phys.airburstKm || 0) : 0,
           energyJ: proj.phys.energyJ || 0,
           overlapLinks
         });
@@ -17098,7 +17187,7 @@
       if (hit.onCut) {
         const r = Math.max(0.0, Math.min(1.0, hit.r));
         const depthKm = Math.round((1.0 - r) * rKm);
-        const depthStr = `Depth ${depthKm.toLocaleString()} km`;
+        const depthStr = formatDepthKm(depthKm);
         const interpT = Math.round(b.coreTempK + (b.baseTempK - b.coreTempK) * Math.min(1, Math.max(0, r)));
 
         if (bId === 0) {
@@ -19002,11 +19091,9 @@
       const plasma = Number.isFinite(this.shipPlasma) ? Math.max(0, Math.min(1, this.shipPlasma)) : 0;
       const hullK  = Math.round(Number.isFinite(this.shipHullK) ? this.shipHullK : 288);
       const vFps   = isLanded ? 0 : Math.round(this.shipSpeedMph * 1.46667 * sinVel + this.shipVtolVel * rBodyKm * 3280.84);
-      const vsStr  = Math.abs(vFps) >= 5280
-        ? `${vFps >= 0 ? '+' : ''}${(vFps / 5280).toFixed(1)} mi/s`
-        : `${vFps >= 0 ? '+' : ''}${vFps.toLocaleString()} ft/s`;
+      const vsStr  = formatVertSpeed(vFps);
 
-      // Physical velocity readout: Mach + Q kPa in continuum atmosphere; switches to Orbital km/s above body Karman line (or always on vacuum worlds)!
+      // Physical velocity readout: Mach + Q kPa in continuum atmosphere; switches to Orbital km/s (or mi/s) above body Karman line (or always on vacuum worlds)!
       const gHud = this.getBodyGravity();
       const vOrbKms = Math.sqrt(gHud * rBodyKm * 1e-3);
       const vEscKms = vOrbKms * Math.SQRT2;
@@ -19016,13 +19103,13 @@
       if (this.warpState && this.warpState.active) {
         velPrimary = this.shipSpeedMph >= 6706166
           ? `${(this.shipSpeedMph / 670616629).toFixed(2)} c`
-          : `${speedKms < 10 ? speedKms.toFixed(2) : Math.round(speedKms).toLocaleString()} km/s`;
+          : formatOrbitalSpeed(speedKms);
         velSub = 'SUPERCRUISE';
       } else if (this.shipSpeedMph >= 6706166) {
         velPrimary = `${(this.shipSpeedMph / 670616629).toFixed(3)} c`;
         velSub = 'RELATIVISTIC';
       } else if (!bHud.hasAtmo || this.shipTrueAltKm >= karmanHud || this.shipMach <= 0.001) {
-        velPrimary = `${speedKms < 10 ? speedKms.toFixed(2) : speedKms.toFixed(1)} km/s`;
+        velPrimary = formatOrbitalSpeed(speedKms);
         if (isLanded) velSub = 'PARKED';
         else if (!bHud.hasAtmo && this.shipSpeedMph < 85 && aglFt < 1600) velSub = 'RCS HOVER';
         else if (this.shipTrueAltKm >= karmanHud || !bHud.hasAtmo) {
@@ -19875,8 +19962,7 @@
       ctx.fillStyle = sinkWarn ? 'rgba(255, 128, 92, 0.96)' : dim(0.72);
       if (highSpaceFrame) {
         const radKms = speedKms * sinVel;
-        const radStr = Math.abs(radKms) < 0.05 ? 'RAD 0.0 km/s' : `RAD ${radKms >= 0 ? '+' : ''}${Math.abs(radKms) < 10 ? radKms.toFixed(1) : Math.round(radKms)} km/s`;
-        ctx.fillText(radStr, lx, cy + 4 * dpr);
+        ctx.fillText(formatRadialSpeed(radKms), lx, cy + 4 * dpr);
       } else {
         ctx.fillText(`V/S ${vsStr}`, lx, cy + 4 * dpr);
       }
@@ -20041,7 +20127,7 @@
           ctx.beginPath();
           ctx.arc(sp[0], sp[1], (isInsp ? 2.1 : 1.5) * dpr, 0, Math.PI * 2);
           ctx.fill();
-          const distStr = distKm < 1.0 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`;
+          const distStr = formatPinDistKm(distKm);
           ctx.fillText(`${isExitW ? 'EXIT #' : '#'}${si + 1} · ${distStr}`, sp[0] + (ds + 5 * dpr), sp[1]);
         }
         ctx.restore();
@@ -20087,7 +20173,7 @@
           const labelStr = isLocking
             ? `WARP LOCK · ${bc.name.toUpperCase()} ${lockPct}%`
             : (this.warpLockEnabled && alignedNav && this.shipSpeedMph <= 65000 && shipAltHud > 0.35
-              ? `${bc.name.toUpperCase()} · ACCEL > 65k MPH`
+              ? `${bc.name.toUpperCase()} · ACCEL > ${unitSystem === 'km' ? '105k KM/H' : '65k MPH'}`
               : `${bc.name.toUpperCase()} · ${distStr}`);
           ctx.fillText(labelStr, bp[0] + (ds + 7 * dpr), bp[1]);
         }
@@ -20200,9 +20286,7 @@
       } else if (ws && ws.active) {
         const destDef = SOLAR_BODIES[ws.toKey] || bHud;
         const remKm = Math.max(0, ws.remDistKm || 0);
-        const remStr = remKm >= 14959787 ? `${(remKm / 149597870.7).toFixed(2)} AU`
-          : (remKm >= 10000 ? `${Math.round(remKm).toLocaleString()} km`
-          : `${Math.round(remKm).toLocaleString()} km`);
+        const remStr = formatSpaceDistKm(remKm);
         const phaseTag = ws.phase === 'approach' || ws.phase === 'capture' ? 'APPROACHING' : 'SUPERCRUISE →';
         setTextShadow(true);
         ctx.textAlign = 'center';
@@ -20665,7 +20749,11 @@
     const num = idx >= 0 ? idx + 1 : 1;
     const prefix = site.isExit ? `Exit Crater #${num}` : `Impact #${num}`;
     if (craterPinTitle) craterPinTitle.textContent = `${prefix} · ${site.biome || 'Surface'}`;
-    if (craterPinSub) craterPinSub.textContent = site.title || (site.isAirburst ? 'Atmospheric Airburst' : 'Crustal Impact');
+    if (craterPinSub) {
+      craterPinSub.textContent = site.isAirburst && site.airburstKm > 0
+        ? `Airburst (${formatAirburstAlt(site.airburstKm)})`
+        : (site.title || (site.isAirburst ? 'Atmospheric Airburst' : 'Crustal Impact'));
+    }
     if (cpDiamEl) cpDiamEl.textContent = site.isAirburst ? 'Airburst' : formatDiam((site.craterKm || 0) * 1000);
     if (cpDepthEl) cpDepthEl.textContent = site.depthKm > 0.0005 ? formatDiam(site.depthKm * 1000) : 'Surface';
     if (cpYieldEl) cpYieldEl.textContent = site.tonsTNT > 0 ? formatTNT(site.tonsTNT) : 'Seismic';
@@ -20673,7 +20761,7 @@
       ? `${formatDiam(site.diam)} ${site.matName || ''}`.trim()
       : (site.isExit ? 'Antipodal Focus' : '—');
     if (cpEntryEl) cpEntryEl.textContent = site.speedKms > 0
-      ? `${site.speedKms >= 100 ? Math.round(site.speedKms) : site.speedKms.toFixed(1)} km/s · ${Math.round(site.angleDeg || 55)}°`
+      ? `${formatSpeed(site.speedKms)} · ${Math.round(site.angleDeg || 55)}°`
       : '—';
     if (cpStructEl) {
       const nHits = site.hits || 1;
@@ -20927,7 +21015,7 @@
 
     const parts = [];
     const bKindUI = sim.body ? sim.body.kind : 'terrestrial';
-    if (p.isAirburst) parts.push(`Airburst ~${Math.round(p.airburstKm)} km`);
+    if (p.isAirburst) parts.push(`Airburst ~${formatAirburstAlt(p.airburstKm)}`);
     else if (bKindUI === 'star') parts.push(`Flare Ø ${formatDiam(p.craterKm * 1000)}`);
     else if (bKindUI === 'gas' || bKindUI === 'ice') parts.push(`Plume Ø ${formatDiam(p.craterKm * 1000)}`);
     else parts.push(`Crater Ø ${formatDiam(p.craterKm * 1000)}`);
@@ -21192,8 +21280,14 @@
       metricSecondaryLabel.textContent = (def.telemetryLabels && def.telemetryLabels.secondary) || 'Oceans';
     }
     if (layerLegendEl && def.layers) {
+      const fmtLayerMeta = (meta) => {
+        if (unitSystem !== 'mi' || !meta) return meta;
+        return meta
+          .replace('100 km Deep Liquid', '62 mi Deep Liquid')
+          .replace('2,100 km/h Winds', '1,305 mph Winds');
+      };
       layerLegendEl.innerHTML = def.layers.map(([sw, name, meta]) =>
-        `<li><span class="swatch" style="background:${sw}"></span><b>${name}</b><span>${meta}</span></li>`
+        `<li><span class="swatch" style="background:${sw}"></span><b>${name}</b><span>${fmtLayerMeta(meta)}</span></li>`
       ).join('');
     }
     syncSpawnAltLabels(def);
@@ -21318,8 +21412,10 @@
     const bDef = sim.body || SOLAR_BODIES.earth;
     if (sim.spawnBeaconDir) {
       const biome = sim.getShipBiome(sim.spawnBeaconDir);
-      const lowAltLabel = bDef.kind === 'star' ? 'Corona' : ((bDef.kind === 'gas' || bDef.kind === 'ice') ? 'Cloud Tops' : 'Low Alt (~300 ft)');
-      const altStr = sim.spawnAltMiles <= 0.01 ? lowAltLabel : (sim.spawnAltMiles >= 500 ? 'Orbit' : `${sim.spawnAltMiles} mi`);
+      const lowAltLabel = bDef.kind === 'star' ? 'Corona' : ((bDef.kind === 'gas' || bDef.kind === 'ice') ? 'Cloud Tops' : (unitSystem === 'km' ? 'Low Alt (~90 m)' : 'Low Alt (~300 ft)'));
+      const altStr = sim.spawnAltMiles <= 0.01
+        ? lowAltLabel
+        : (sim.spawnAltMiles >= 500 ? 'Orbit' : (unitSystem === 'km' ? `${(sim.spawnAltMiles * MI_TO_KM).toFixed(1)} km` : `${sim.spawnAltMiles} mi`));
       const selIdx = sim.spawnSelectedSiteId != null
         ? sim.impactSites.findIndex(s => s.id === sim.spawnSelectedSiteId)
         : -1;
@@ -21527,7 +21623,7 @@
       btnThrottleDown.classList.toggle('is-stop', isStop);
       btnThrottleDown.classList.toggle('is-parked', isParked);
       btnThrottleDown.disabled = isDisabled;
-      btnThrottleDown.title = st === 'air-hover' ? 'Hovering (0 mph)'
+      btnThrottleDown.title = st === 'air-hover' ? `Hovering (0 ${unitSystem === 'km' ? 'km/h' : 'mph'})`
         : st === 'air-slow' ? 'Shift Down to Stop / Hover (S)'
         : 'Shift Down 1 Gear (S)';
       btnThrottleDown.setAttribute('aria-label', isStop ? 'Stop or Hover Brake' : 'Shift Down Gear');
@@ -21667,6 +21763,7 @@
   const btnPauseClose  = document.getElementById('btnPauseClose');
   const btnPauseResume = document.getElementById('btnPauseResume');
   const btnPauseReset  = document.getElementById('btnPauseReset');
+  const prefUnits      = document.getElementById('prefUnits');
   const prefSpaceNav   = document.getElementById('prefSpaceNav');
   const pauseTabsEl    = document.getElementById('pauseTabs');
   const prefThermal    = document.getElementById('prefThermal');
@@ -21702,6 +21799,54 @@
       updateHUD();
     }
   });
+
+  function syncPresetLabels() {
+    if (!presetSelect) return;
+    const labels = {
+      chelyabinsk:  `Chelyabinsk · ${formatDiam(PRESETS.chelyabinsk.diam)} Airburst`,
+      tunguska:     `Tunguska · ${formatDiam(PRESETS.tunguska.diam)} Ice Comet`,
+      chicxulub:    `Chicxulub · ${formatDiam(PRESETS.chicxulub.diam)} Extinction`,
+      tungsten:     `Tungsten Rod · ${formatDiam(PRESETS.tungsten.diam)} Penetrator`,
+      relativistic: '0.9c Sphere · Relativistic',
+      ceres:        `Ceres · ${formatDiam(PRESETS.ceres.diam)} Dwarf Planet`,
+      moon:         `Moon-Sized · ${formatDiam(PRESETS.moon.diam)} Giant Impact`,
+      neutron:      'Exotic Core · Piercer'
+    };
+    for (let i = 0; i < presetSelect.options.length; i++) {
+      const opt = presetSelect.options[i];
+      if (labels[opt.value]) opt.textContent = labels[opt.value];
+    }
+  }
+
+  function syncUnitsUI() {
+    prefUnits?.querySelectorAll('.pref-seg-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.units === unitSystem);
+    });
+  }
+
+  function setUnitSystem(u) {
+    const next = u === 'mi' ? 'mi' : 'km';
+    unitSystem = next;
+    try { localStorage.setItem('globastrike_units', next); } catch (_) {}
+    syncUnitsUI();
+    syncPresetLabels();
+    syncBodyUI(sim.body);
+    syncImpactorUI();
+    syncSpeedButtonsUI();
+    populateSpawnImpactSites();
+    updateSpawnLabel();
+    if (sim.inspectedSiteId != null && craterPinCard && !craterPinCard.classList.contains('hidden')) {
+      const activeSite = sim.impactSites.find(s => s.id === sim.inspectedSiteId);
+      if (activeSite) showCraterPinCard(activeSite);
+    }
+    if (typeof syncSoundLabUI === 'function' && soundLabPanel && !soundLabPanel.classList.contains('hidden')) {
+      syncSoundLabUI();
+    }
+    lastSpeedText = '';
+    hudPrev.slt = '';
+    updateHUD();
+    sim.needsRender = true;
+  }
 
   function syncSpaceNavUI() {
     const mode = sim.warpLockEnabled ? 'warp' : (sim.showPlanetTags ? 'tags' : 'off');
@@ -21792,6 +21937,7 @@
 
   // Glassed Pause Screen (#pauseOverlay) Lifecycle & Preference Switches
   function syncPausePrefs() {
+    syncUnitsUI();
     syncSpaceNavUI();
     if (prefThermal)    prefThermal.setAttribute('aria-checked', sim.showThermal ? 'true' : 'false');
     if (prefSound)      prefSound.setAttribute('aria-checked', sim.sound.enabled ? 'true' : 'false');
@@ -21836,6 +21982,10 @@
   btnPauseResume?.addEventListener('click', () => closePauseMenu(true));
   pauseOverlay?.addEventListener('click', (e) => {
     if (e.target === pauseOverlay) closePauseMenu(false);
+  });
+  prefUnits?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pref-seg-btn');
+    if (btn && btn.dataset.units) setUnitSystem(btn.dataset.units);
   });
   prefSpaceNav?.addEventListener('click', (e) => {
     const btn = e.target.closest('.pref-seg-btn');
@@ -23247,6 +23397,12 @@
 
   let lastSpeedText = '';
   let lastSpeedBtnState = '';
+  try {
+    const savedUnits = localStorage.getItem('globastrike_units');
+    if (savedUnits === 'mi' || savedUnits === 'km') unitSystem = savedUnits;
+  } catch (_) {}
+  syncUnitsUI();
+  syncPresetLabels();
   applyPreset('chicxulub');
   syncBodyUI(sim.body);
   setSpaceNavMode('off');
