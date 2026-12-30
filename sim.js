@@ -11601,7 +11601,7 @@
       return band * dens * (this.atmoHealth / 100) * bodyCloudBase;
     }
 
-    // ---- Cinematic High-Altitude Stratospheric Skyline Backdrop (~24 miles up, curved glowing horizon + gentle drift) ----
+    // ---- Cinematic Low-Orbit Earth Horizon Skyline Backdrop (~740 mi up, sweeping curved glowing limb + sunlit ocean & islands) ----
     initSplashSkyline() {
       this._splashSavedSun = { az: this.sunAz, el: this.sunEl };
       this.splashBackdrop = true;
@@ -11609,7 +11609,7 @@
       const sc = this.findScenicCoastalSpawn();
       const baseDir = sc.dir;
       const baseFwd = sc.fwd;
-      const altUnits = 38.6 / R_EARTH_KM; // ~24 miles (~38.6 km) up in Earth's stratosphere -> curved glowing skyline!
+      const altUnits = 1190.0 / R_EARTH_KM; // ~740 miles (~1,190 km) low orbit -> dramatic curved glowing blue Earth limb!
       const r0 = 1.0 + altUnits;
       this.shipPos[0] = baseDir[0] * r0;
       this.shipPos[1] = baseDir[1] * r0;
@@ -11620,14 +11620,15 @@
         baseFwd[2] * baseDir[0] - baseFwd[0] * baseDir[2],
         baseFwd[0] * baseDir[1] - baseFwd[1] * baseDir[0]
       ]);
-      const pitchRad = (-6.2 * Math.PI) / 180;
+      // Horizon dip at ~740 mi is -32.6°; pitching -43° frames the glowing curved blue limb across the upper third (matching reference shot) with sunlit ocean below!
+      const pitchRad = (-43.0 * Math.PI) / 180;
       const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
       this.shipFwd   = norm3([baseFwd[0] * cp + baseDir[0] * sp, baseFwd[1] * cp + baseDir[1] * sp, baseFwd[2] * cp + baseDir[2] * sp]);
       this.shipUp    = norm3([baseDir[0] * cp - baseFwd[0] * sp, baseDir[1] * cp - baseFwd[1] * sp, baseDir[2] * cp - baseFwd[2] * sp]);
       this.shipRight = rRight;
       this.shipVelDir = [baseFwd[0], baseFwd[1], baseFwd[2]];
-      this.shipSpeedMph = 480;
-      this.shipTargetMph = 480;
+      this.shipSpeedMph = 12000;
+      this.shipTargetMph = 12000;
       this.shipGear = 0;
       this.shipGearStep = 0;
       this.shipFov = 54;
@@ -11638,11 +11639,11 @@
       this.shipPlasma = 0;
       this.shipState = 'flight';
 
-      // Position Sun subtly near the right-forward limb so Rayleigh + Mie atmosphere glows along the curved skyline!
+      // Sun high forward-left so the entire curved atmospheric limb glows brilliant sapphire-cyan & shimmers across the ocean below!
       const sVec = norm3([
-        baseFwd[0] * 0.72 + rRight[0] * 0.56 + baseDir[0] * 0.34,
-        baseFwd[1] * 0.72 + rRight[1] * 0.56 + baseDir[1] * 0.34,
-        baseFwd[2] * 0.72 + rRight[2] * 0.56 + baseDir[2] * 0.34
+        baseFwd[0] * 0.44 - rRight[0] * 0.30 + baseDir[0] * 0.84,
+        baseFwd[1] * 0.44 - rRight[1] * 0.30 + baseDir[1] * 0.84,
+        baseFwd[2] * 0.44 - rRight[2] * 0.30 + baseDir[2] * 0.84
       ]);
       this.sunDir[0] = sVec[0]; this.sunDir[1] = sVec[1]; this.sunDir[2] = sVec[2];
       this.sunEl = Math.asin(Math.max(-1, Math.min(1, sVec[1])));
@@ -15760,15 +15761,15 @@
       this.needsRender = true;
       if (this._warpCooldown > 0) this._warpCooldown = Math.max(0, this._warpCooldown - realDt);
 
-      // ---- 1. Serene Stratospheric Skyline Drift during Splash Title Screen ----
+      // ---- 1. Serene Low-Orbit Horizon Drift during Splash Title Screen ----
       if (this.splashBackdrop) {
-        const rCur = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1.006;
+        const rCur = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1.187;
         const nX = this.shipPos[0] / rCur, nY = this.shipPos[1] / rCur, nZ = this.shipPos[2] / rCur;
         const vDot = this.shipVelDir[0] * nX + this.shipVelDir[1] * nY + this.shipVelDir[2] * nZ;
         let tx = this.shipVelDir[0] - nX * vDot, ty = this.shipVelDir[1] - nY * vDot, tz = this.shipVelDir[2] - nZ * vDot;
         const tl = Math.hypot(tx, ty, tz) || 1;
         tx /= tl; ty /= tl; tz /= tl;
-        const driftAng = dt * 0.0022;
+        const driftAng = dt * 0.0042;
         const ca = Math.cos(driftAng), sa = Math.sin(driftAng);
         const nx2 = nX * ca + tx * sa, ny2 = nY * ca + ty * sa, nz2 = nZ * ca + tz * sa;
         const tx2 = tx * ca - nX * sa, ty2 = ty * ca - nY * sa, tz2 = tz * ca - nZ * sa;
@@ -15779,7 +15780,7 @@
           tz2 * nx2 - tx2 * nz2,
           tx2 * ny2 - ty2 * nx2
         ]);
-        const pRad = (-6.2 * Math.PI) / 180;
+        const pRad = (-43.0 * Math.PI) / 180;
         const cp = Math.cos(pRad), sp = Math.sin(pRad);
         this.shipFwd   = norm3([tx2 * cp + nx2 * sp, ty2 * cp + ny2 * sp, tz2 * cp + nz2 * sp]);
         this.shipUp    = norm3([nx2 * cp - tx2 * sp, ny2 * cp - ty2 * sp, nz2 * cp - tz2 * sp]);
