@@ -5433,85 +5433,93 @@
     void main() {
       float r = vR01;
       float fw = fwidth(r);
-      float edgeFade = smoothstep(0.0, 0.025, r) * (1.0 - smoothstep(0.985, 1.0, r));
-      // Band-limited multi-frequency concentric icy ringlet striations (zero distance Moire shimmer!)
-      float bl490  = clamp(1.0 - fw * 490.0  * 0.28, 0.0, 1.0);
-      float bl860  = clamp(1.0 - fw * 860.0  * 0.28, 0.0, 1.0);
-      float bl1380 = clamp(1.0 - fw * 1380.0 * 0.28, 0.0, 1.0);
-      float ringlets = 0.72
-        + 0.12 * sin(r * 92.0 + 0.4)
-        + 0.09 * cos(r * 228.0 - 0.8)
-        + 0.06 * sin(r * 490.0 + 1.3) * bl490
-        + 0.04 * cos(r * 860.0) * bl860;
-      float microGrain = 0.94 + 0.06 * sin(r * 1380.0 + dot(vWorldPos.xz, vec2(19.0, -17.0))) * bl1380;
+      float edgeFade = smoothstep(0.0, 0.018, r) * (1.0 - smoothstep(0.986, 1.0, r));
+      // Band-limited multi-frequency concentric Cassini ringlet striations (silky smooth from orbit, zero Moire!)
+      float bl280  = clamp(1.0 - fw * 280.0  * 0.25, 0.0, 1.0);
+      float bl540  = clamp(1.0 - fw * 540.0  * 0.26, 0.0, 1.0);
+      float bl980  = clamp(1.0 - fw * 980.0  * 0.28, 0.0, 1.0);
+      float bl1650 = clamp(1.0 - fw * 1650.0 * 0.30, 0.0, 1.0);
+      float ringlets = 0.80
+        + 0.085 * sin(r * 68.0 + 0.3)
+        + 0.075 * cos(r * 156.0 - 0.7)
+        + 0.060 * sin(r * 280.0 + 1.1) * bl280
+        + 0.048 * cos(r * 540.0 - 0.4) * bl540
+        + 0.036 * sin(r * 980.0 + 2.1) * bl980
+        + 0.022 * cos(r * 1650.0) * bl1650;
+      float camRingD = length(uCamPos - vWorldPos);
+      // Imperceptible from full-planet view; fine icy sparkle emerges only when approaching the ring plane!
+      float nearSparkleMask = 1.0 - smoothstep(0.18, 0.85, camRingD);
+      float microGrain = 1.0 + nearSparkleMask * 0.09 * sin(r * 1650.0 + dot(vWorldPos.xz, vec2(42.0, -37.0))) * bl1650;
       float alpha;
       vec3 col;
       if (uIsUranus > 0.5) {
         float bands = smoothstep(0.32, 0.86, sin(r * 44.0) * 0.5 + 0.5);
-        float epsilon = exp(-pow((r - 0.84) / 0.028, 2.0)) * 0.44;
-        alpha = edgeFade * max((0.12 + 0.22 * bands) * ringlets, epsilon);
-        col = mix(vec3(0.46, 0.78, 0.89), vec3(0.78, 0.95, 1.00), clamp(bands + epsilon, 0.0, 1.0));
+        float epsilon = exp(-pow((r - 0.84) / 0.024, 2.0)) * 0.52;
+        alpha = edgeFade * max((0.12 + 0.24 * bands) * ringlets, epsilon);
+        col = mix(vec3(0.48, 0.78, 0.89), vec3(0.80, 0.95, 1.00), clamp(bands + epsilon, 0.0, 1.0));
       } else {
-        // 1. C-Ring (translucent smoky crepe ring + Maxwell Gap at r ~ 0.165)
-        float maxwell = 1.0 - 0.72 * exp(-pow((r - 0.165) / 0.008, 2.0));
-        float cRing = smoothstep(0.01, 0.055, r) * (1.0 - smoothstep(0.195, 0.218, r)) * 0.34 * maxwell;
+        // 1. C-Ring (translucent smoky crepe ring + Colombo & Maxwell gaps)
+        float colombo = 1.0 - 0.62 * exp(-pow((r - 0.088) / 0.0055, 2.0));
+        float maxwell = 1.0 - 0.78 * exp(-pow((r - 0.165) / 0.0065, 2.0));
+        float cRing = smoothstep(0.012, 0.048, r) * (1.0 - smoothstep(0.198, 0.214, r)) * 0.30 * colombo * maxwell;
 
-        // 2. B-Ring (bright dense creamy-gold core with dramatic internal ringlet bands)
-        float bBand = 0.84 + 0.16 * sin((r - 0.21) * 46.0) * cos((r - 0.21) * 19.0);
-        float bRing = smoothstep(0.205, 0.232, r) * (1.0 - smoothstep(0.562, 0.580, r)) * 0.96 * bBand;
+        // 2. B-Ring (dense opaque Cassini cream-gold core with fine concentric optical-depth structure)
+        float bBand = 0.88 + 0.12 * sin((r - 0.21) * 42.0) * cos((r - 0.21) * 17.0);
+        float bRing = smoothstep(0.206, 0.224, r) * (1.0 - smoothstep(0.568, 0.580, r)) * 0.98 * bBand;
 
-        // 3. Cassini Division (crisp dark gap r = 0.58..0.648 + delicate Huygens ringlet whisper at 0.596)
-        float cassiniFloor = smoothstep(0.575, 0.590, r) * (1.0 - smoothstep(0.640, 0.655, r)) * 0.055;
-        float huygens = exp(-pow((r - 0.596) / 0.0045, 2.0)) * 0.18;
+        // 3. Cassini Division (razor-sharp dark gap r = 0.580..0.646 + delicate Huygens ringlet at 0.596)
+        float cassiniFloor = smoothstep(0.576, 0.588, r) * (1.0 - smoothstep(0.640, 0.652, r)) * 0.042;
+        float huygens = exp(-pow((r - 0.596) / 0.0038, 2.0)) * 0.16;
 
         // 4. A-Ring (silvery-ivory with crisp Encke Gap at 0.858 & Keeler Gap at 0.922)
-        float encke  = 1.0 - 0.90 * exp(-pow((r - 0.858) / 0.0085, 2.0));
-        float keeler = 1.0 - 0.75 * exp(-pow((r - 0.922) / 0.0055, 2.0));
-        float aRing = smoothstep(0.644, 0.664, r) * (1.0 - smoothstep(0.928, 0.946, r)) * 0.76 * encke * keeler;
+        float encke  = 1.0 - 0.92 * exp(-pow((r - 0.858) / 0.0062, 2.0));
+        float keeler = 1.0 - 0.80 * exp(-pow((r - 0.922) / 0.0042, 2.0));
+        float aRing = smoothstep(0.645, 0.660, r) * (1.0 - smoothstep(0.930, 0.944, r)) * 0.80 * encke * keeler;
 
-        // 5. F-Ring (delicate braided outer hairline thread at r ~ 0.968)
-        float fRing = exp(-pow((r - 0.968) / 0.0058, 2.0)) * 0.42;
+        // 5. F-Ring (gossamer hairline outer braid at r ~ 0.968)
+        float fRing = exp(-pow((r - 0.968) / 0.0044, 2.0)) * 0.36;
 
         alpha = edgeFade * max(max(cRing, max(bRing, aRing)), max(cassiniFloor + huygens, fRing)) * ringlets;
 
-        // Physically distinct ring-band ice & tholin color palette
-        vec3 cCol = vec3(0.56, 0.53, 0.50);
-        vec3 bInner = vec3(0.86, 0.76, 0.60);
-        vec3 bPeak  = vec3(1.00, 0.94, 0.80);
-        vec3 bCol = mix(bInner, bPeak, clamp(0.45 + 0.55 * sin((r - 0.22) * 14.0) + (ringlets - 0.72) * 1.4, 0.0, 1.0));
-        vec3 aCol = mix(vec3(0.80, 0.78, 0.74), vec3(0.92, 0.90, 0.86), clamp((r - 0.65) * 3.0 + (ringlets - 0.72), 0.0, 1.0));
-        vec3 fCol = vec3(0.94, 0.92, 0.88);
+        // Authentic Cassini natural-color ice & tholin palette (warm pale ochre/ivory/slate, zero garish tint)
+        vec3 cCol = vec3(0.54, 0.51, 0.48);
+        vec3 bInner = vec3(0.84, 0.76, 0.63);
+        vec3 bPeak  = vec3(0.98, 0.93, 0.83);
+        vec3 bSub   = vec3(0.78, 0.71, 0.59);
+        float bTintT = clamp(0.45 + 0.42 * sin((r - 0.22) * 18.0) + (ringlets - 0.80) * 1.9, 0.0, 1.0);
+        vec3 bCol = mix(mix(bSub, bInner, smoothstep(0.21, 0.32, r)), bPeak, bTintT);
+        vec3 aCol = mix(vec3(0.79, 0.76, 0.71), vec3(0.91, 0.89, 0.84), clamp((r - 0.65) * 2.8 + (ringlets - 0.80) * 1.6, 0.0, 1.0));
+        vec3 fCol = vec3(0.93, 0.91, 0.87);
 
-        col = mix(cCol, bCol, smoothstep(0.19, 0.23, r));
-        col = mix(col, aCol, smoothstep(0.60, 0.66, r));
-        col = mix(col, fCol, smoothstep(0.94, 0.965, r));
+        col = mix(cCol, bCol, smoothstep(0.195, 0.226, r));
+        col = mix(col, aCol, smoothstep(0.605, 0.658, r));
+        col = mix(col, fCol, smoothstep(0.942, 0.965, r));
         col *= microGrain;
       }
-      if (alpha < 0.015) discard;
+      if (alpha < 0.012) discard;
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
       float proj = dot(vWorldPos, L);
       float perp = length(vWorldPos - L * proj);
-      float shadow = proj < 0.0 ? smoothstep(0.972, 1.022, perp) : 1.0;
-      float penumbra = proj < 0.0 ? exp(-pow((perp - 1.0) / 0.025, 2.0)) : 0.0;
+      float shadow = proj < 0.0 ? smoothstep(0.978, 1.018, perp) : 1.0;
+      float penumbra = proj < 0.0 ? exp(-pow((perp - 1.0) / 0.022, 2.0)) : 0.0;
 
       if (uThermal > 0.5) {
-        fragColor = vec4(thermalFLIR(85.0 + shadow * 18.0), clamp(alpha * 0.72, 0.0, 0.72));
+        fragColor = vec4(thermalFLIR(85.0 + shadow * 18.0), clamp(alpha * 0.76, 0.0, 0.76));
         return;
       }
 
-      // Henyey-Greenstein icy forward-scatter sheen (C & F rings glow backlit!) + opposition backscatter surge
+      // Henyey-Greenstein icy forward-scatter sheen (C & F rings glow backlit!) + Seeliger opposition surge
       float cosPhi = dot(-V, L);
-      float fwdScatter = pow(max(0.0, cosPhi), 3.4) * (0.58 * (1.0 - alpha * 0.45));
-      float backSurge  = pow(max(0.0, -cosPhi), 2.2) * 0.30;
-      float phase = 0.90 + fwdScatter + backSurge;
-      vec3 shadowTint = col * vec3(0.075, 0.082, 0.105);
-      vec3 sunLit = col * (1.06 * phase) + vec3(0.28, 0.14, 0.05) * penumbra;
+      float fwdScatter = pow(max(0.0, cosPhi), 3.4) * (0.55 * (1.0 - alpha * 0.45));
+      float backSurge  = pow(max(0.0, -cosPhi), 2.4) * 0.28;
+      float phase = 0.92 + fwdScatter + backSurge;
+      vec3 shadowTint = col * vec3(0.055, 0.062, 0.082);
+      vec3 sunLit = col * (1.06 * phase) + vec3(0.24, 0.12, 0.04) * penumbra;
       vec3 lit = mix(shadowTint, sunLit, shadow);
-      // Dissolve far-field translucent optical scatter sheet cleanly near camera so close-up rings are 100% real 3D tumbling rocks!
-      float camRingD = length(uCamPos - vWorldPos);
-      float farSheetFade = smoothstep(0.04, 0.42, camRingD) * (0.42 + 0.36 * smoothstep(0.8, 3.2, camRingD));
-      float outA = clamp(alpha * farSheetFade, 0.0, 0.78);
+      // Full silky Cassini optical depth from orbital/full-planet view; dissolves smoothly ONLY when flying right inside the ring plane!
+      float farSheetFade = smoothstep(0.022, 0.24, camRingD);
+      float outA = clamp(alpha * farSheetFade, 0.0, 0.94);
       if (outA < 0.008) discard;
       fragColor = vec4(filmicTonemap(lit, uExposure), outA);
     }
@@ -5610,7 +5618,7 @@
       float icy = 0.0;
 
       if (uFieldMode == 0) {
-        // MODE 0: Macro 3D Orbiting Ring Rocks around Saturn & Uranus!
+        // MODE 0: Near-Approach 3D Ice-Pebbles (100% imperceptible in full-planet view; fine pebbles resolve only up close!)
         float r01 = h1;
         float dens = saturnRingDensity(r01, uIsUranus);
         if (h2 > dens) {
@@ -5620,19 +5628,23 @@
         float rad = mix(uInnerR, uOuterR, r01);
         float omega = 0.055 * pow(max(1.0, rad), -1.5);
         float ang = h3 * 6.2831853 + uTime * omega;
-        float thick = (uIsUranus > 0.5 ? 0.0028 : 0.0052) * (0.45 + 0.55 * dens);
+        float thick = (uIsUranus > 0.5 ? 0.0014 : 0.0024) * (0.45 + 0.55 * dens);
         float yLoc = (h4 - 0.5) * 2.0 * thick;
         float lx = cos(ang) * rad;
         float lz = sin(ang) * rad;
         worldCenter = vec3(lx, yLoc * ct - lz * st, yLoc * st + lz * ct);
-        // Power-law boulder size distribution: thousands of tiny pebbles + occasional larger icebergs
+        // Strictly hide chunks beyond close ring approach (imperceptible when full planet is in view!)
         float camD = length(worldCenter - uCamPos);
-        float baseSz = (0.0026 + pow(h5, 3.2) * 0.0095) * (uIsUranus > 0.5 ? 0.65 : 1.0);
-        // Keep rocks crisp & legible at orbital distances without inflating into giant balloons up close!
-        float visSz = baseSz * clamp(0.42 + camD * 0.16, 0.35, 1.35);
+        float prox = 1.0 - smoothstep(0.18, 0.68, camD);
+        if (prox < 0.015) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+        // Fine power-law icy pebble scale (never inflated by camera distance!)
+        float visSz = (0.00045 + pow(h5, 3.8) * 0.0021) * prox * (uIsUranus > 0.5 ? 0.65 : 1.0);
         rockScale = vec3(visSz * (0.72 + h2 * 0.68), visSz * (0.58 + h4 * 0.62), visSz * (0.72 + h3 * 0.68));
-        rockCol = ringBandColor(r01, h4, uIsUranus) * (0.76 + 0.36 * h5);
-        icy = uIsUranus > 0.5 ? 0.85 : 0.72;
+        rockCol = ringBandColor(r01, h4, uIsUranus) * (0.78 + 0.34 * h5);
+        icy = uIsUranus > 0.5 ? 0.88 : 0.78;
       } else if (uFieldMode == 1) {
         // MODE 1: Close-Up Survey Ring-Plane Flythrough (World-Locked 3D Tumbling Ring Boulders around Cockpit!)
         int gx = (gl_InstanceID % 24) - 12;
@@ -5661,7 +5673,7 @@
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           return;
         }
-        float bSz = uCellStep * (0.045 + pow(c5, 2.6) * 0.22) * edgeFade;
+        float bSz = uCellStep * (0.024 + pow(c5, 3.2) * 0.115) * edgeFade;
         rockScale = vec3(bSz * (0.68 + c1 * 0.72), bSz * (0.55 + c2 * 0.68), bSz * (0.68 + c3 * 0.72));
         mat3 rm = rotEuler(c1 * 6.28 + uTime * (0.18 + c4 * 0.35), c2 * 6.28 + uTime * 0.22, c3 * 6.28);
         vec3 localV = rm * (aPos * rockScale);
@@ -18026,45 +18038,48 @@
       }
       gl.depthFunc(gl.LESS);
 
-      // 4B. 3D Planetary Rings (ACTUAL 3D Tumbling Ice-Rocks + Close-Up Ring Flythrough + Far-Field Optical Scatter!)
+      // 4B. 3D Planetary Rings (Silky Cassini Concentric Bands from Orbit + Fine 3D Ice-Pebbles ONLY Up Close!)
       if (this.body && this.body.hasRings && !isHorizon && !this.disintegrated) {
         const rIn = this.body.ringInner || 1.24;
         const rOut = this.body.ringOuter || 2.34;
         const rTilt = this.body.ringTilt || 0.44;
         const isU = this.bodyKey === 'uranus' ? 1.0 : 0.0;
 
-        // 4B-1: Opaque Depth-Tested 3D Orbiting Ring Rocks (18,000 desktop / 7,500 mobile — 1 instanced draw call!)
-        gl.disable(gl.BLEND);
-        gl.depthMask(true);
-        gl.enable(gl.CULL_FACE);
-        gl.cullFace(gl.BACK);
-        gl.useProgram(this.progRockField);
-        gl.uniformMatrix4fv(this.uRockField.uVP, false, this.vpMat);
-        gl.uniform1f(this.uRockField.uLogC, logC);
-        gl.uniform1f(this.uRockField.uLogF, logF);
-        gl.uniform1i(this.uRockField.uFieldMode, 0);
-        gl.uniform1f(this.uRockField.uInnerR, rIn);
-        gl.uniform1f(this.uRockField.uOuterR, rOut);
-        gl.uniform1f(this.uRockField.uTilt, rTilt);
-        gl.uniform1f(this.uRockField.uTime, this.simTime);
-        gl.uniform1f(this.uRockField.uIsUranus, isU);
-        gl.uniform3fv(this.uRockField.uCamPos, this.camPos);
-        gl.uniform3fv(this.uRockField.uSunDir, this.sunDir);
-        gl.uniform1f(this.uRockField.uThermal, this.showThermal ? 1.0 : 0.0);
-        gl.uniform1f(this.uRockField.uExposure, this.camExposure);
-        gl.bindVertexArray(this.rockFieldVao);
-        gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, IS_MOBILE ? 7500 : 18000);
+        // Compute exact camera distance to ring annulus plane (zero wasted 3D chunk draws when viewing full planet!)
+        const ctR = Math.cos(rTilt), stR = Math.sin(rTilt);
+        const rLocX = this.camPos[0];
+        const rLocY = this.camPos[1] * ctR + this.camPos[2] * stR;
+        const rLocZ = -this.camPos[1] * stR + this.camPos[2] * ctR;
+        const camRadPlane = Math.hypot(rLocX, rLocZ);
+        const drRing = camRadPlane < rIn ? (rIn - camRadPlane) : (camRadPlane > rOut ? (camRadPlane - rOut) : 0.0);
+        const distToRing = Math.hypot(drRing, rLocY);
 
-        // 4B-2: Close-Up Survey Ring-Plane Flythrough Boulders (Camera-Relative 3D Lattice when flying near/inside rings!)
-        if (isSurvey) {
-          const ct = Math.cos(rTilt), st = Math.sin(rTilt);
-          // Transform camPos into ring-local coordinates (x, y_normal, z_plane)
-          const rLocX = this.camPos[0];
-          const rLocY = this.camPos[1] * ct + this.camPos[2] * st;
-          const rLocZ = -this.camPos[1] * st + this.camPos[2] * ct;
-          const camRadPlane = Math.hypot(rLocX, rLocZ);
-          if (Math.abs(rLocY) < 0.28 && camRadPlane > rIn - 0.22 && camRadPlane < rOut + 0.22) {
-            const cellStep = Math.max(0.0025, Math.min(0.018, 0.0032 + Math.abs(rLocY) * 0.055));
+        if (distToRing < 0.72) {
+          // 4B-1: Near-Approach 3D Orbiting Ice-Pebbles (only rendered when swooping close to the ring plane!)
+          gl.disable(gl.BLEND);
+          gl.depthMask(true);
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+          gl.useProgram(this.progRockField);
+          gl.uniformMatrix4fv(this.uRockField.uVP, false, this.vpMat);
+          gl.uniform1f(this.uRockField.uLogC, logC);
+          gl.uniform1f(this.uRockField.uLogF, logF);
+          gl.uniform1i(this.uRockField.uFieldMode, 0);
+          gl.uniform1f(this.uRockField.uInnerR, rIn);
+          gl.uniform1f(this.uRockField.uOuterR, rOut);
+          gl.uniform1f(this.uRockField.uTilt, rTilt);
+          gl.uniform1f(this.uRockField.uTime, this.simTime);
+          gl.uniform1f(this.uRockField.uIsUranus, isU);
+          gl.uniform3fv(this.uRockField.uCamPos, this.camPos);
+          gl.uniform3fv(this.uRockField.uSunDir, this.sunDir);
+          gl.uniform1f(this.uRockField.uThermal, this.showThermal ? 1.0 : 0.0);
+          gl.uniform1f(this.uRockField.uExposure, this.camExposure);
+          gl.bindVertexArray(this.rockFieldVao);
+          gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, IS_MOBILE ? 7500 : 18000);
+
+          // 4B-2: Close-Up Survey Ring-Plane Flythrough Ice Stones (Camera-Relative 3D Lattice right inside the rings!)
+          if (isSurvey && Math.abs(rLocY) < 0.20 && camRadPlane > rIn - 0.18 && camRadPlane < rOut + 0.18) {
+            const cellStep = Math.max(0.0022, Math.min(0.015, 0.0028 + Math.abs(rLocY) * 0.048));
             const sx = Math.round(rLocX / cellStep);
             const sy = Math.round(rLocY / cellStep);
             const sz = Math.round(rLocZ / cellStep);
@@ -18075,8 +18090,8 @@
             gl.uniform1f(this.uRockField.uCellStep, cellStep);
             gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, 24 * 7 * 24);
           }
+          gl.disable(gl.CULL_FACE);
         }
-        gl.disable(gl.CULL_FACE);
 
         // 4B-3: Translucent Far-Field Optical Scattering Sheet (fades out cleanly near camera so close-up is 100% 3D rocks!)
         gl.enable(gl.BLEND);
