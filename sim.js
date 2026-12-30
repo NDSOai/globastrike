@@ -2443,7 +2443,7 @@
       } catch (_) {}
     }
 
-    // Deep Cinema Planetary Impact Acoustics (ZERO chiptune triangle sweeps — pure sub-bass pressure drop + filtered thunder + geological rumble, comfortable volume!)
+    // Deep Cinema Planetary Impact + Undulating Earthquake & Distant-Fireworks Acoustics (max <= 14.5s, pure sub-bass & rolling rumble!)
     playImpact(val, opts = null) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
@@ -2461,92 +2461,143 @@
         const isVacuum = !!o.isVacuum;
         const isOcean = !!o.isOcean;
         const isAirburst = !!o.isAirburst;
-        const distScale = Math.max(0.06, Math.min(1.0, o.distScale !== undefined ? o.distScale : 1.0));
-        const vacScale = isVacuum ? 0.72 : 1.0;
+        const distScale = Math.max(0.08, Math.min(1.0, o.distScale !== undefined ? o.distScale : 1.0));
+        const vacScale = isVacuum ? 0.70 : 1.0;
 
-        // Continuous energy scale [0 = small meteorite .. 1 = planetary cataclysm] — ALWAYS deep & massive, never shrill or loud!
+        // Continuous energy scale [0 = small meteorite .. 1 = planetary cataclysm] — total audio capped strictly <= 14.5 s!
         const eNorm = Math.max(0, Math.min(1, (logE - 7.5) / 17.5));
-        const dur = 0.55 + eNorm * 2.15;
-        const atk = 0.016 + eNorm * 0.028;
-        if (eNorm > 0.15) this._duckFlightForImpact(0.14 + eNorm * 0.18, 0.08 + eNorm * 0.08, 0.25 + eNorm * 0.20);
+        const boomDur  = 0.95 + eNorm * 1.85;
+        const quakeDur = Math.min(14.5, 3.0 + Math.pow(eNorm, 0.85) * 11.4);
+        const atk = 0.022 + eNorm * 0.036;
+        if (eNorm > 0.15) this._duckFlightForImpact(0.16 + eNorm * 0.18, 0.10 + eNorm * 0.10, 0.35 + eNorm * 0.30);
 
-        // Layer 1: Deep Pure-Sine Sub-Seismic Pressure Drop (82->34 Hz small .. 54->20 Hz huge — zero synth/chiptune overtones!)
+        // Layer 1: Deep Distant-Fireworks Sub-Bass Pressure Boom (66->22 Hz pure sine, zero synth chirp!)
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(84 - eNorm * 32, now);
-        sub.frequency.exponentialRampToValueAtTime(Math.max(19, 38 - eNorm * 18), now + dur * 0.85);
+        sub.frequency.setValueAtTime(66 - eNorm * 22, now);
+        sub.frequency.exponentialRampToValueAtTime(Math.max(19, 30 - eNorm * 11), now + boomDur * 0.90);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.0005, now);
-        sg.gain.linearRampToValueAtTime((0.12 + eNorm * 0.14) * distScale * vacScale, now + atk);
-        sg.gain.exponentialRampToValueAtTime(0.0005, now + dur + 0.16);
+        sg.gain.linearRampToValueAtTime((0.14 + eNorm * 0.15) * distScale * vacScale, now + atk);
+        sg.gain.exponentialRampToValueAtTime(0.0005, now + boomDur + 0.35);
         sub.connect(sg).connect(this.nodes.master);
         sg.connect(this.nodes.cabinReverb);
-        sub.start(now); sub.stop(now + dur + 0.20);
+        sub.start(now); sub.stop(now + boomDur + 0.40);
         this._autoDisconnect(sub, sg);
 
-        // Layer 2: Organic Cascaded Lowpass Air-Displacement / Tectonic Thunder Body (pure filtered noise, warm 70-180 Hz weight on laptops!)
+        // Layer 2: Warm Cascaded 24 dB/oct Distant-Thunder / Shockwave Thump (strictly low-passed <= 165 Hz!)
         if (this.noiseBuf) {
           const nSrc = ctx.createBufferSource();
           nSrc.buffer = this.noiseBuf;
+          nSrc.loop = true;
           const lp1 = ctx.createBiquadFilter();
           lp1.type = 'lowpass';
-          lp1.frequency.setValueAtTime(isVacuum ? 135 : (isOcean ? 175 : (210 - eNorm * 45)), now);
-          lp1.frequency.exponentialRampToValueAtTime(36 + (1 - eNorm) * 22, now + dur);
+          lp1.frequency.setValueAtTime(isVacuum ? 115 : (isOcean ? 150 : (168 - eNorm * 35)), now);
+          lp1.frequency.exponentialRampToValueAtTime(34 + (1 - eNorm) * 16, now + boomDur * 1.15);
           lp1.Q.value = 0.72;
           const lp2 = ctx.createBiquadFilter();
           lp2.type = 'lowpass';
-          lp2.frequency.setValueAtTime(isVacuum ? 115 : (165 - eNorm * 25), now);
-          lp2.frequency.exponentialRampToValueAtTime(32 + (1 - eNorm) * 18, now + dur);
+          lp2.frequency.setValueAtTime(isVacuum ? 98 : (138 - eNorm * 24), now);
+          lp2.frequency.exponentialRampToValueAtTime(30 + (1 - eNorm) * 14, now + boomDur * 1.15);
           lp2.Q.value = 0.707;
           const ng = ctx.createGain();
           ng.gain.setValueAtTime(0.0005, now);
-          ng.gain.linearRampToValueAtTime((0.15 + eNorm * 0.13) * distScale * vacScale, now + atk * 1.15);
-          ng.gain.exponentialRampToValueAtTime(0.0005, now + dur + 0.22);
+          ng.gain.linearRampToValueAtTime((0.16 + eNorm * 0.14) * distScale * vacScale, now + atk * 1.25);
+          ng.gain.exponentialRampToValueAtTime(0.0005, now + boomDur * 1.25 + 0.30);
           nSrc.connect(lp1).connect(lp2).connect(ng).connect(this.nodes.master);
           ng.connect(this.nodes.cabinReverb);
-          nSrc.start(now); nSrc.stop(now + dur + 0.28);
+          nSrc.start(now); nSrc.stop(now + boomDur * 1.25 + 0.36);
           this._autoDisconnect(nSrc, lp1, lp2, ng);
+
+          // Layer 3: Rolling Seismic Earthquake Rumble (undulating LFO-modulated sub-seismic waves dying out smoothly <= 14.5 s!)
+          const qStart = now + 0.22;
+          const qEnd = now + quakeDur;
+          const qSrc = ctx.createBufferSource();
+          qSrc.buffer = this.noiseBuf;
+          qSrc.loop = true;
+          const qLp1 = ctx.createBiquadFilter();
+          qLp1.type = 'lowpass';
+          qLp1.frequency.setValueAtTime(isAirburst ? 120 : (102 + eNorm * 24), qStart);
+          qLp1.frequency.exponentialRampToValueAtTime(36, qEnd);
+          qLp1.Q.value = 0.85;
+          const qLp2 = ctx.createBiquadFilter();
+          qLp2.type = 'lowpass';
+          qLp2.frequency.setValueAtTime(84 + eNorm * 18, qStart);
+          qLp2.frequency.exponentialRampToValueAtTime(30, qEnd);
+          qLp2.Q.value = 0.707;
+          const qMod = ctx.createGain();
+          qMod.gain.setValueAtTime(0.76, qStart);
+          const lfo1 = ctx.createOscillator();
+          lfo1.type = 'sine';
+          lfo1.frequency.setValueAtTime(0.42 + (1 - eNorm) * 0.26, qStart);
+          const lfo1G = ctx.createGain();
+          lfo1G.gain.setValueAtTime(0.24, qStart);
+          lfo1.connect(lfo1G).connect(qMod.gain);
+          const lfo2 = ctx.createOscillator();
+          lfo2.type = 'sine';
+          lfo2.frequency.setValueAtTime(1.11 + (1 - eNorm) * 0.45, qStart);
+          const lfo2G = ctx.createGain();
+          lfo2G.gain.setValueAtTime(0.14, qStart);
+          lfo2.connect(lfo2G).connect(qMod.gain);
+
+          const qEnv = ctx.createGain();
+          const qPeak = (0.095 + eNorm * 0.135) * distScale * vacScale * (isAirburst ? 0.78 : 1.0);
+          qEnv.gain.setValueAtTime(0.0005, qStart);
+          qEnv.gain.linearRampToValueAtTime(qPeak, qStart + 0.45 + eNorm * 0.45);
+          qEnv.gain.setTargetAtTime(qPeak * 0.48, qStart + 0.95 + eNorm * 0.95, Math.max(0.6, quakeDur * 0.24));
+          qEnv.gain.exponentialRampToValueAtTime(0.0005, qEnd);
+
+          qSrc.connect(qLp1).connect(qLp2).connect(qMod).connect(qEnv).connect(this.nodes.master);
+          qEnv.connect(this.nodes.cabinReverb);
+          qSrc.start(qStart); qSrc.stop(qEnd + 0.08);
+          lfo1.start(qStart); lfo1.stop(qEnd + 0.08);
+          lfo2.start(qStart); lfo2.stop(qEnd + 0.08);
+          this._autoDisconnect(qSrc, qLp1, qLp2, qMod, qEnv, lfo1, lfo1G, lfo2, lfo2G);
+
+          // Layer 4: Staggered Distant Fireworks / Mountain Thunder Echo Rolls (strictly <= quakeDur!)
+          const nEchoes = eNorm > 0.65 ? 3 : (eNorm > 0.25 ? 2 : 1);
+          for (let ei = 0; ei < nEchoes; ei++) {
+            const eOff = 0.75 + ei * (1.25 + eNorm * 1.45);
+            const eLen = Math.min(quakeDur - eOff - 0.15, 1.35 + eNorm * 1.65);
+            if (eLen < 0.45) continue;
+            const tE = now + eOff;
+            const eSrc = ctx.createBufferSource();
+            eSrc.buffer = this.noiseBuf;
+            eSrc.loop = true;
+            const eLp = ctx.createBiquadFilter();
+            eLp.type = 'lowpass';
+            eLp.frequency.setValueAtTime(128 - ei * 18, tE);
+            eLp.frequency.exponentialRampToValueAtTime(38, tE + eLen);
+            eLp.Q.value = 0.75;
+            const eG = ctx.createGain();
+            const eGain = (0.068 + eNorm * 0.055) * Math.pow(0.64, ei) * distScale * vacScale;
+            eG.gain.setValueAtTime(0.0005, tE);
+            eG.gain.linearRampToValueAtTime(eGain, tE + 0.18 + ei * 0.08);
+            eG.gain.exponentialRampToValueAtTime(0.0005, tE + eLen);
+            eSrc.connect(eLp).connect(eG).connect(this.nodes.master);
+            eG.connect(this.nodes.cabinReverb);
+            eSrc.start(tE); eSrc.stop(tE + eLen + 0.06);
+            this._autoDisconnect(eSrc, eLp, eG);
+          }
         }
 
-        // Layer 3: Low Cavernous Crust-Fracture / Distant Rolling Thunder Tail (strictly <= 340 Hz — zero harsh high-freq hiss!)
-        const rollBuf = (isAirburst && !isVacuum) ? this.noiseBuf : (this.crackleBuf || this.noiseBuf);
-        if (rollBuf) {
-          const tRoll = now + (isVacuum ? 0.02 : (0.04 + eNorm * 0.12));
-          const rDur = dur * (0.72 + eNorm * 0.48);
-          const cSrc = ctx.createBufferSource();
-          cSrc.buffer = rollBuf;
-          const cFlt = ctx.createBiquadFilter();
-          cFlt.type = 'lowpass';
-          cFlt.frequency.setValueAtTime(isVacuum ? 240 : (isOcean ? 260 : (340 - eNorm * 90)), tRoll);
-          cFlt.frequency.exponentialRampToValueAtTime(52, tRoll + rDur);
-          cFlt.Q.value = 0.80;
-          const cg = ctx.createGain();
-          cg.gain.setValueAtTime(0.0005, tRoll);
-          cg.gain.linearRampToValueAtTime((0.08 + eNorm * 0.09) * distScale * vacScale, tRoll + 0.035 + eNorm * 0.04);
-          cg.gain.exponentialRampToValueAtTime(0.0005, tRoll + rDur + 0.16);
-          cSrc.connect(cFlt).connect(cg).connect(this.nodes.master);
-          cg.connect(this.nodes.cabinReverb);
-          cSrc.start(tRoll); cSrc.stop(tRoll + rDur + 0.20);
-          this._autoDisconnect(cSrc, cFlt, cg);
-        }
-
-        // Audible LP ocean water-column cavitation whump layered on oceanic impacts
+        // Low-passed ocean water-column cavitation whump layered softly on oceanic impacts
         if (isOcean && logE >= 8.0 && this.hissBuf) {
-          const wDur = 0.65 + Math.min(0.75, (logE - 8.0) * 0.045);
+          const wDur = 0.85 + Math.min(1.15, (logE - 8.0) * 0.06);
           const wSrc = ctx.createBufferSource();
           wSrc.buffer = this.hissBuf;
           const wFlt = ctx.createBiquadFilter();
           wFlt.type = 'lowpass';
-          wFlt.frequency.setValueAtTime(720, now);
-          wFlt.frequency.exponentialRampToValueAtTime(150, now + wDur);
-          wFlt.Q.value = 0.85;
+          wFlt.frequency.setValueAtTime(420, now);
+          wFlt.frequency.exponentialRampToValueAtTime(95, now + wDur);
+          wFlt.Q.value = 0.78;
           const wg = ctx.createGain();
           wg.gain.setValueAtTime(0.0005, now);
-          wg.gain.linearRampToValueAtTime(Math.min(0.18, (0.07 + (logE - 8.0) * 0.008) * distScale), now + 0.024);
-          wg.gain.exponentialRampToValueAtTime(0.0005, now + wDur + 0.06);
+          wg.gain.linearRampToValueAtTime(Math.min(0.14, (0.055 + (logE - 8.0) * 0.006) * distScale), now + 0.04);
+          wg.gain.exponentialRampToValueAtTime(0.0005, now + wDur + 0.08);
           wSrc.connect(wFlt).connect(wg).connect(this.nodes.master);
           wg.connect(this.nodes.cabinReverb);
-          wSrc.start(now); wSrc.stop(now + wDur + 0.10);
+          wSrc.start(now); wSrc.stop(now + wDur + 0.12);
           this._autoDisconnect(wSrc, wFlt, wg);
         }
       } catch (_) {}
@@ -2631,26 +2682,27 @@
       } catch (_) {}
     }
 
+    // Whisper-subtle distant low sub-rumble on projectile approach (almost silent — zero harsh whoosh!)
     playWhoosh() {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running' || !this.noiseBuf) return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
-        if (now - this._lastWhooshT < 0.045) return;
+        if (now - this._lastWhooshT < 0.08) return;
         this._lastWhooshT = now;
         const src = ctx.createBufferSource();
         src.buffer = this.noiseBuf;
         const flt = ctx.createBiquadFilter();
-        flt.type = 'bandpass';
-        flt.frequency.setValueAtTime(420, now);
-        flt.frequency.exponentialRampToValueAtTime(125, now + 0.48);
-        flt.Q.value = 1.2;
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(86, now);
+        flt.frequency.exponentialRampToValueAtTime(38, now + 0.72);
+        flt.Q.value = 0.707;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.038, now + 0.06);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.50);
+        g.gain.setValueAtTime(0.0004, now);
+        g.gain.linearRampToValueAtTime(0.014, now + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0004, now + 0.76);
         src.connect(flt).connect(g).connect(this.nodes.master);
         g.connect(this.nodes.cabinReverb);
-        src.start(now); src.stop(now + 0.52);
+        src.start(now); src.stop(now + 0.80);
         this._autoDisconnect(src, flt, g);
       } catch (_) {}
     }
@@ -5947,26 +5999,26 @@
         float f3 = f3Atten > 0.01 ? mix(0.5, n2(mRot * (p * 4.6) + 7.4), f3Atten) : 0.5;
         float f = f1 * 0.52 + f2 * 0.32 + f3 * 0.16;
 
-        // Continuous unbroken cloud body + organically feathered billowing rim (ZERO Swiss-cheese holes or jagged fragments!)
-        float rimNoise = (f - 0.5) * 0.34 * smoothstep(0.14, 0.88, rad);
+        // Continuous unbroken volumetric cloud body + feathery turbulent billowing edge (ZERO cheap circular particle disks!)
+        float rimNoise = (f - 0.48) * 0.42 * smoothstep(0.10, 0.88, rad);
         float rEff = clamp(rad + rimNoise, 0.0, 1.0);
-        float softCore = pow(max(0.0, 1.0 - rEff * rEff), 1.80);
-        float billowTex = 0.78 + 0.22 * smoothstep(0.20, 0.82, f);
+        float softCore = pow(max(0.0, 1.0 - rEff * rEff), 2.10);
+        float billowTex = 0.70 + 0.30 * smoothstep(0.16, 0.86, f);
         float density = clamp(softCore * billowTex, 0.0, 1.0);
-        if (density < 0.010) discard;
+        if (density < 0.008) discard;
 
-        // Cohesive volumetric shading (gentle per-puff gradient so overlapping puffs melt into one unified cloud mass!)
+        // Volumetric cloud shading (rich shadowed undersides + warm sunlit cauliflower crests so overlapping puffs fuse into one unified plume!)
         vec3 Vp = normalize(uIsSurvey > 0.5 ? vWorldPos : (vWorldPos - uCamPos));
         float cosTh = dot(Vp, L);
-        float hg = 0.60 / (12.566 * pow(max(0.18, 1.38 - 1.18 * cosTh), 1.5));
-        float sunGrad = clamp(dot(uv, sunScr) * 0.28 + (f - 0.48) * 0.54 - uv.y * 0.14, -0.45, 0.55);
+        float hg = 0.65 / (12.566 * pow(max(0.18, 1.38 - 1.18 * cosTh), 1.5));
+        float sunGrad = clamp(dot(uv, sunScr) * 0.34 + (f - 0.46) * 0.62 - uv.y * 0.18, -0.52, 0.60);
         float cloudLuma = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
-        vec3 shadowTint = vColor.rgb * mix(vec3(0.64, 0.67, 0.75), vec3(0.72, 0.76, 0.84), smoothstep(0.35, 0.85, cloudLuma));
-        vec3 litTint = vColor.rgb * (0.94 + 0.28 * max(0.0, sunGrad));
-        vec3 cloudCol = mix(shadowTint, litTint, smoothstep(-0.45, 0.48, sunGrad)) * lightFactor;
-        // Soft sunlit silver-white cumulus rim & forward scatter
-        float silverRim = (0.20 + clamp(hg * 0.38, 0.0, 0.52)) * (1.0 - density * 0.52) * smoothstep(0.04, 0.45, density) * daySide;
-        cloudCol += mix(vec3(0.24, 0.22, 0.20), vec3(0.46, 0.48, 0.52), smoothstep(0.32, 0.82, cloudLuma)) * silverRim;
+        vec3 shadowTint = vColor.rgb * mix(vec3(0.52, 0.56, 0.66), vec3(0.64, 0.70, 0.80), smoothstep(0.35, 0.85, cloudLuma));
+        vec3 litTint = vColor.rgb * (0.96 + 0.36 * max(0.0, sunGrad));
+        vec3 cloudCol = mix(shadowTint, litTint, smoothstep(-0.48, 0.46, sunGrad)) * lightFactor;
+        // Soft sunlit silver-gold cumulus rim & forward Mie scatter
+        float silverRim = (0.24 + clamp(hg * 0.42, 0.0, 0.58)) * (1.0 - density * 0.56) * smoothstep(0.03, 0.42, density) * daySide;
+        cloudCol += mix(vec3(0.28, 0.24, 0.20), vec3(0.52, 0.54, 0.58), smoothstep(0.32, 0.82, cloudLuma)) * silverRim;
 
         // Crater fire under-glow illuminating the underside of dark lower PyroCb stem clouds!
         if (pyroHeat > 0.12) {
@@ -6362,7 +6414,8 @@
         }
       }
 
-      float outerNorm = aRingPos.w > 6.5 ? maxC : 0.0;
+      // Circular radial edge norm (NEVER square maxC -> eliminates 90-deg corner artifacts in mid-altitude flight!)
+      float outerNorm = aRingPos.w > 6.5 ? clamp(length(gp), 0.0, 1.0) : 0.0;
       float bz = smoothstep(0.30, 0.46, uShipAlt);
       float lift = bz * 0.00035 * (1.0 - smoothstep(0.76, 1.0, outerNorm));
       float netH = max(-0.76, elev + craterR - craterD + shockHeave + plateSepS + lift);
@@ -6516,7 +6569,7 @@
 
     void main() {
       float bz = smoothstep(0.30, 0.46, uShipAlt);
-      float edgeFade = mix(1.0, 1.0 - smoothstep(0.76, 1.0, vOuterEdge), bz);
+      float edgeFade = mix(1.0 - smoothstep(0.84, 1.0, vOuterEdge), 1.0 - smoothstep(0.74, 1.0, vOuterEdge), bz);
       float patchAlpha = edgeFade * uPatchBlend;
       if (patchAlpha < 0.01) discard;
 
@@ -8786,7 +8839,13 @@
       vec3 D = normalize(uDown);
       vec3 B = normalize(cross(N, D));
       vec3 ringDir = D * cos(theta) + B * sin(theta);
-      float dirBias = 1.0 + uObliq * 0.38 * cos(theta);
+      // Multi-angle Pierazzo & Melosh asymmetry: symmetric at 90 deg, downrange-tilted oblique, butterfly-wing + uprange forbidden zone when glancing!
+      float cTh = cos(theta);
+      float glancM = smoothstep(0.55, 0.94, uObliq);
+      float upSuppress = mix(1.0, 0.22 + 0.78 * smoothstep(-0.82, 0.25, cTh), glancM);
+      float bflyWing = 1.0 + glancM * (0.42 * abs(sin(theta)) * smoothstep(-0.35, 0.65, cTh));
+      float dirBias = (1.0 + uObliq * 0.46 * cTh) * bflyWing;
+      float hBias = (1.0 + uObliq * 0.38 * cTh) * upSuppress;
 
       float fluting = 0.5 + 0.18 * sin(theta * 11.0 + uSeed) + 0.11 * cos(theta * 7.0 - uSeed * 1.4) + 0.06 * sin(theta * 17.0 + uSeed * 0.6);
       float rad, height;
@@ -8816,8 +8875,8 @@
         float flare = 1.0 + pow(h, 1.65) * (0.52 + uProg * 0.60);
         rad = uBaseR * expand * flare * dirBias;
         float curlDrop = pow(max(0.0, h - 0.62) / 0.38, 2.0) * uProg * 0.30 * uMaxH;
-        height = (h * uMaxH * rise * dirBias) * (0.82 + 0.30 * pow(h, 2.2) * fluting) - curlDrop;
-        float dHdh = uMaxH * rise * dirBias - 2.0 * max(0.0, h - 0.62) / 0.1444 * uProg * 0.30 * uMaxH;
+        height = (h * uMaxH * rise * hBias) * (0.82 + 0.30 * pow(h, 2.2) * fluting) - curlDrop;
+        float dHdh = uMaxH * rise * hBias - 2.0 * max(0.0, h - 0.62) / 0.1444 * uProg * 0.30 * uMaxH;
         float dRdh = uBaseR * expand * 1.65 * pow(max(0.01, h), 0.65) * (0.52 + uProg * 0.60) * dirBias;
         approxN = normalize(ringDir * max(0.15, dHdh) - N * dRdh + N * 0.25 * max(0.0, 1.0 - h));
       } else if (uKind < 2.5) {
@@ -8828,7 +8887,7 @@
         float flare = 1.0 + h * (0.95 + uProg * 0.85);
         rad = uBaseR * expand * flare * dirBias;
         float parab = h * (1.16 - 0.34 * h * uProg);
-        height = (parab * uMaxH * rise * dirBias) * (0.88 + 0.18 * pow(h, 1.8) * fluting * vacClean);
+        height = (parab * uMaxH * rise * hBias) * (0.88 + 0.18 * pow(h, 1.8) * fluting * vacClean);
         approxN = normalize(ringDir * (0.76 - 0.18 * h * uProg) + N * (0.64 + 0.22 * h * uProg));
       } else if (uKind < 3.75) {
         // 3.0 / 3.5: GAS & ICE GIANT BUOYANT THERMAL MUSHROOM PLUME (closed rounded dome cap at apex h=1!)
@@ -8849,9 +8908,10 @@
         approxN = normalize(ringDir * 0.82 + N * (0.42 - h * 0.30));
       }
 
-      // Spherical curvature drop (-0.5*rad^2) + cavity/slope grounding sink -> ZERO floating gaps over hills or ocean cavities!
+      // Spherical curvature drop (-0.5*rad^2) + downrange oblique lean + cavity/slope grounding sink -> ZERO floating gaps!
       float sphereDrop = 0.5 * rad * rad;
-      vec3 worldPos = uOrigin + ringDir * rad + N * (height - sinkOff - sphereDrop);
+      vec3 leanShift = (uKind < 2.5 && abs(uKind - 0.5) > 0.25) ? (D * (height * uObliq * 0.48)) : vec3(0.0);
+      vec3 worldPos = uOrigin + ringDir * rad + leanShift + N * (height - sinkOff - sphereDrop);
 
       vUV = vec2(theta / 6.2831853, h);
       vWorldPos = worldPos;
@@ -13310,9 +13370,10 @@
           const vx = (u1x * Math.cos(angT) + u2x * Math.sin(angT)) * drift + nx * 0.0002;
           const vy = (u1y * Math.cos(angT) + u2y * Math.sin(angT)) * drift + ny * 0.0002;
           const vz = (u1z * Math.cos(angT) + u2z * Math.sin(angT)) * drift + nz * 0.0002;
-          const pSz = airSzBase * (0.48 + (1.0 - frac * 0.45) * 0.65);
-          const life = 18.0 + Math.random() * 14.0;
-          this.spawnParticle(ox, oy, oz, vx, vy, vz, 0.86 + Math.random() * 0.10, 0.90 + Math.random() * 0.08, 0.95 + Math.random() * 0.05, 0.36 + (1.0 - frac) * 0.14, pSz, 1.0, life, 720 - frac * 220, 0.003);
+          const pSz = airSzBase * (0.58 + (1.0 - frac * 0.42) * 0.72);
+          const life = 20.0 + Math.random() * 14.0;
+          // Zero-gravity stratospheric contrail tag (buoy = -1.0 -> hangs straight along entry vector, NEVER sags under gravity!)
+          this.spawnParticle(ox, oy, oz, vx, vy, vz, 0.86 + Math.random() * 0.10, 0.90 + Math.random() * 0.08, 0.95 + Math.random() * 0.05, 0.38 + (1.0 - frac) * 0.14, pSz, 1.0, life, 720 - frac * 220, -1.0);
         }
         // If airburst occurred over Earth's ocean, spawn a visible low-altitude Mach-stem sea-spray mist ring directly on the water surface!
         if (b.hasOcean && landH <= seaLevel && !isHoriz) {
@@ -14874,7 +14935,8 @@
             pr.heat = Math.min(1.85, pr.heat + hDt * 4.2);
             pr.bowPlasma = Math.min(2.0, (pr.bowPlasma || 0) + hDt * 5.5);
             if (this.showTrails) {
-              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.12, -pr.vy * 0.12, 0, 1.0, 0.72, 0.30, 0.88, Math.max(0.028, pr.visR * 1.35), 2.0, 0.40, 5800, 0.04);
+              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.03, -pr.vy * 0.03, 0, 1.0, 0.72, 0.30, 0.86, Math.max(0.028, pr.visR * 1.35), 2.0, 0.38, 5800, -2.0);
+              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.02, -pr.vy * 0.02, 0, 0.82, 0.78, 0.74, 0.30, Math.max(0.034, pr.visR * 1.65), 1.0, 6.5 + Math.random() * 3.5, 520, -1.0);
             }
             if (pr.airburstRisk && pr.y <= pr.airburstR) {
               this.triggerImpact(pr.x, pr.y, pr.z, pr, true, false, false);
@@ -14915,7 +14977,7 @@
             pr.heat = Math.min(1.85, pr.heat + cDt * 4.2);
             pr.bowPlasma = Math.min(1.6, (pr.bowPlasma || 0) + cDt * 4.5);
             if (this.showTrails) {
-              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.08, -pr.vy * 0.08, -pr.vz * 0.08, 1.0, 0.70, 0.28, 0.90, Math.max(0.016, pr.visR * 1.25), 2.0, 0.30, 5800, 0.02);
+              this.spawnParticle(pr.x, pr.y, pr.z, -pr.vx * 0.03, -pr.vy * 0.03, -pr.vz * 0.03, 1.0, 0.70, 0.28, 0.88, Math.max(0.016, pr.visR * 1.25), 2.0, 0.30, 5800, -2.0);
             }
           }
           if (stepDist >= pr.remDist - pr.visR * 0.45) {
@@ -15052,7 +15114,7 @@
               pr.vx *= brake; pr.vy *= brake; pr.vz *= brake;
             }
 
-            // Multi-layer continuous ablation wake in BOTH Overview & Survey (no dotted gaps!)
+            // Seamless Zero-Gravity Continuous Atmospheric Ablation Ribbon (ZERO dotted beads, ZERO gravity sag!)
             if ((this.showTrails || pr.isSurveyEntry) && (sub === 0 || sub === (nSub >> 1) || isRelProj)) {
               const isIceComet = pr.mat === 'ice';
               const isHotBlue = isRelProj || isIceComet || pr.speed > 32;
@@ -15060,13 +15122,14 @@
               if (pr.isSurveyEntry) {
                 const dCamPr = Math.hypot(pr.x - this.camPos[0], pr.y - this.camPos[1], pr.z - this.camPos[2]);
                 const subpixelHead = (pr.diam < 400 || pr.visR / Math.max(1e-6, dCamPr) < 0.004);
-                const bolideHalo = subpixelHead ? Math.min(0.0022, Math.max(0.000024, dCamPr * 0.015)) : 0.0;
-                trailSz = Math.min(0.018, Math.max(bolideHalo, pr.visR * (1.85 + altDepth * 1.45)));
+                const bolideHalo = subpixelHead ? Math.min(0.0024, Math.max(0.000028, dCamPr * 0.016)) : 0.0;
+                trailSz = Math.min(0.019, Math.max(bolideHalo, pr.visR * (1.95 + altDepth * 1.45)));
               } else {
-                trailSz = Math.max(0.015, Math.min(0.14, pr.visR * (1.18 + altDepth * 0.55)));
+                trailSz = Math.max(0.015, Math.min(0.14, pr.visR * (1.22 + altDepth * 0.55)));
               }
-              // 1) Interpolated incandescent plasma ionization streak along prevPos -> pos
-              const nSeg = isRelProj ? 3 : 2;
+              const segLen = Math.hypot(pr.x - prevX, pr.y - prevY, pr.z - prevZ);
+              const nSeg = Math.max(2, Math.min(isRelProj ? 6 : 5, Math.ceil(segLen / Math.max(1e-6, trailSz * 0.44))));
+              // 1) Interpolated incandescent plasma wake ribbon (buoy = -2.0 -> zero gravity, locks straight along trajectory!)
               for (let sg = 0; sg < nSeg; sg++) {
                 const fSeg = (sg + 0.5) / nSeg;
                 const sxP = prevX + (pr.x - prevX) * fSeg;
@@ -15074,44 +15137,46 @@
                 const szP = prevZ + (pr.z - prevZ) * fSeg;
                 this.spawnParticle(
                   sxP, syP, szP,
-                  -pr.vx * 0.05, -pr.vy * 0.05, -pr.vz * 0.05,
-                  isHotBlue ? 0.74 : 1.0,
-                  isHotBlue ? 0.92 : (0.64 + altDepth * 0.30),
-                  isHotBlue ? 1.0  : (0.24 + altDepth * 0.44),
-                  0.92,
-                  trailSz * (0.85 + 0.25 * Math.random()), 2.0,
-                  pr.isSurveyEntry ? (0.48 + Math.random() * 0.42) : (0.28 + Math.random() * 0.26), 6200, 0.01
+                  -pr.vx * 0.02, -pr.vy * 0.02, -pr.vz * 0.02,
+                  isHotBlue ? 0.76 : 1.0,
+                  isHotBlue ? 0.93 : (0.66 + altDepth * 0.28),
+                  isHotBlue ? 1.0  : (0.26 + altDepth * 0.44),
+                  0.82,
+                  trailSz * (0.90 + 0.22 * Math.random()), 2.0,
+                  pr.isSurveyEntry ? (0.42 + Math.random() * 0.34) : (0.26 + Math.random() * 0.22), 6200, -2.0
                 );
+                // 2) Seamless continuous suspended stratospheric smoke/steam contrail ribbon (buoy = -1.0 -> ZERO gravity sag!)
+                if (this.showTrails && hasAtmoEntry && altDepth > 0.03 && (sg % 2 === 0 || nSeg <= 3)) {
+                  const jR = trailSz * 0.14;
+                  this.spawnParticle(
+                    sxP + (Math.random() - 0.5) * jR, syP + (Math.random() - 0.5) * jR, szP + (Math.random() - 0.5) * jR,
+                    -pr.vx * 0.015, -pr.vy * 0.015, -pr.vz * 0.015,
+                    isIceComet ? 0.88 : 0.78, isIceComet ? 0.95 : 0.74, isIceComet ? 1.0 : 0.71,
+                    pr.isSurveyEntry ? 0.34 : 0.28,
+                    trailSz * (1.35 + 0.25 * Math.random()), 1.0,
+                    pr.isSurveyEntry ? (11.5 + Math.random() * 6.5) : (8.5 + Math.random() * 5.0),
+                    isIceComet ? 320 : 540, -1.0
+                  );
+                }
               }
-              // 2) Sheared glowing ablation sparks peeling sideways & backward off the nose
-              if (sub === 0 && (pr.bowPlasma || 0) > 0.18) {
+              // 3) Fine sheared ablation sparks peeling sideways off the blazing bow shock (buoy = -2.0 -> drag-arrested sparks!)
+              if (sub === 0 && (pr.bowPlasma || 0) > 0.22) {
                 const vL = Math.hypot(pr.vx, pr.vy, pr.vz) || 1;
                 const vxU = pr.vx / vL, vyU = pr.vy / vL, vzU = pr.vz / vL;
                 let p1x = Math.abs(vyU) < 0.9 ? -vzU : 0, p1y = Math.abs(vyU) < 0.9 ? 0 : -vzU, p1z = Math.abs(vyU) < 0.9 ? vxU : vyU;
                 const p1L = Math.hypot(p1x, p1y, p1z) || 1;
                 p1x /= p1L; p1y /= p1L; p1z /= p1L;
                 const p2x = vyU * p1z - vzU * p1y, p2y = vzU * p1x - vxU * p1z, p2z = vxU * p1y - vyU * p1x;
-                for (let sp = 0; sp < 2; sp++) {
-                  const thS = Math.random() * Math.PI * 2;
-                  const rxS = p1x * Math.cos(thS) + p2x * Math.sin(thS);
-                  const ryS = p1y * Math.cos(thS) + p2y * Math.sin(thS);
-                  const rzS = p1z * Math.cos(thS) + p2z * Math.sin(thS);
-                  const shLat = vL * (0.08 + Math.random() * 0.12);
-                  this.spawnParticle(
-                    pr.x + rxS * trailSz * 0.35, pr.y + ryS * trailSz * 0.35, pr.z + rzS * trailSz * 0.35,
-                    -pr.vx * 0.22 + rxS * shLat, -pr.vy * 0.22 + ryS * shLat, -pr.vz * 0.22 + rzS * shLat,
-                    isIceComet ? 0.78 : 1.0, isIceComet ? 0.94 : (0.58 + Math.random() * 0.32), isIceComet ? 1.0 : 0.18, 0.90,
-                    trailSz * (0.28 + Math.random() * 0.22), 2.0, 0.35 + Math.random() * 0.48, 4800, 0.0
-                  );
-                }
-              }
-              // 3) Persistent billowing silicate-smoke / icy-steam ablation contrail (works in BOTH Overview & Survey!)
-              if (sub === 0 && this.showTrails && hasAtmoEntry && altDepth > 0.04) {
+                const thS = Math.random() * Math.PI * 2;
+                const rxS = p1x * Math.cos(thS) + p2x * Math.sin(thS);
+                const ryS = p1y * Math.cos(thS) + p2y * Math.sin(thS);
+                const rzS = p1z * Math.cos(thS) + p2z * Math.sin(thS);
+                const shLat = vL * (0.05 + Math.random() * 0.08);
                 this.spawnParticle(
-                  pr.x, pr.y, pr.z,
-                  -pr.vx * 0.02 + (Math.random() - 0.5) * trailSz * 0.3, -pr.vy * 0.02 + (Math.random() - 0.5) * trailSz * 0.3, -pr.vz * 0.02 + (Math.random() - 0.5) * trailSz * 0.3,
-                  isIceComet ? 0.86 : 0.82, isIceComet ? 0.94 : 0.78, isIceComet ? 1.0 : 0.74, pr.isSurveyEntry ? 0.30 : 0.26,
-                  trailSz * 1.12, 1.0, pr.isSurveyEntry ? (3.5 + Math.random() * 3.5) : (2.6 + Math.random() * 2.4), isIceComet ? 320 : 680, 0.006
+                  pr.x + rxS * trailSz * 0.28, pr.y + ryS * trailSz * 0.28, pr.z + rzS * trailSz * 0.28,
+                  -pr.vx * 0.14 + rxS * shLat, -pr.vy * 0.14 + ryS * shLat, -pr.vz * 0.14 + rzS * shLat,
+                  isIceComet ? 0.78 : 1.0, isIceComet ? 0.94 : (0.62 + Math.random() * 0.28), isIceComet ? 1.0 : 0.20, 0.85,
+                  trailSz * (0.24 + Math.random() * 0.18), 2.0, 0.28 + Math.random() * 0.34, 4800, -2.0
                 );
               }
             }
@@ -15222,6 +15287,8 @@
       const dragH    = Math.exp(-dtImp * 0.82);
       const dragBH   = Math.exp(-dtImp * 0.36);
       const dragBVH  = Math.exp(-dtImp * 1.4);
+      const dragWakeS = Math.exp(-dtImp * 3.2);
+      const dragWakeP = Math.exp(-dtImp * 4.6);
       let orbCnt = 0, escCnt = 0;
       for (let i = this.pCount - 1; i >= 0; i--) {
         this.pLife[i] -= dtImp;
@@ -15234,7 +15301,28 @@
 
         if (this.mode === 'horizon') {
           const surfYH = 0.24 - 0.055 * x * x;
+          if (this.pBuoy[i] <= -0.5) {
+          // ZERO-GRAVITY STRATOSPHERIC METEOR CONTRAIL & PLASMA WAKE (buoy = -1.0 smoke, -2.0 plasma -> hangs straight in sky, NEVER sags!)
+          const wDrag = this.pBuoy[i] <= -1.5 ? dragWakeP : dragWakeS;
+          vx *= wDrag; vy *= wDrag; vz *= wDrag;
           if (kind === 1.0) {
+            // Ultra-subtle high-altitude zonal wind ribboning + slow smooth turbulent diffusion!
+            const eqLW = Math.hypot(x, z);
+            if (eqLW > 0.02) {
+              const wShear = Math.min(0.0022, this.pSize[i] * 0.16) * (0.7 + 0.6 * Math.sin(this.pSeed[i] * 2.7)) * dtImp;
+              vx += (-z / eqLW) * wShear;
+              vz += ( x / eqLW) * wShear;
+            }
+            this.pSize[i] += dtImp * Math.min(0.006, this.pSize[i] * 0.14);
+          }
+          x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
+          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtImp * 0.38;
+          this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
+          this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
+          continue;
+        }
+
+        if (kind === 1.0) {
             const hRelH = Math.max(0, y - surfYH);
             const buoyH = this.pBuoy[i];
             if (hasPyroAtmoP && buoyH < 0) {
@@ -15292,6 +15380,27 @@
             y = surfY + 0.005; vy *= -0.25; vx *= 0.5; this.pLife[i] -= dtImp * 2.5;
           }
           if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtImp * 0.26;
+          this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
+          this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
+          continue;
+        }
+
+        if (this.pBuoy[i] <= -0.5) {
+          // ZERO-GRAVITY STRATOSPHERIC METEOR CONTRAIL & PLASMA WAKE (buoy = -1.0 smoke, -2.0 plasma -> hangs straight in sky, NEVER sags!)
+          const wDrag = this.pBuoy[i] <= -1.5 ? dragWakeP : dragWakeS;
+          vx *= wDrag; vy *= wDrag; vz *= wDrag;
+          if (kind === 1.0) {
+            // Ultra-subtle high-altitude zonal wind ribboning + slow smooth turbulent diffusion!
+            const eqLW = Math.hypot(x, z);
+            if (eqLW > 0.02) {
+              const wShear = Math.min(0.0022, this.pSize[i] * 0.16) * (0.7 + 0.6 * Math.sin(this.pSeed[i] * 2.7)) * dtImp;
+              vx += (-z / eqLW) * wShear;
+              vz += ( x / eqLW) * wShear;
+            }
+            this.pSize[i] += dtImp * Math.min(0.006, this.pSize[i] * 0.14);
+          }
+          x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
+          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtImp * 0.38;
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -16387,12 +16496,12 @@
           const nad = this._nad;
           const effAlt = Math.max(shipAgl, this.getMinSurveyAgl());
           const seaAlt = Math.max(0, shipR - 1.0);
-          // Decoupled horizon: strictly altitude-driven so flying over a mega-crater NEVER collapses Ring-0 LOD by +4 octaves!
+          // Generous 1.95x curved-horizon span so the 8-ring CDLOD patch ALWAYS extends past the planetary limb (ZERO floating square corners at 20-80 mi!)
           let totalSpan = Math.max(
             Math.sqrt(Math.max(1e-9, 2.0 * effAlt + effAlt * effAlt)) * 3.0,
-            Math.sqrt(Math.max(1e-9, 2.0 * seaAlt + seaAlt * seaAlt)) * 1.08
+            Math.sqrt(Math.max(1e-9, 2.0 * seaAlt + seaAlt * seaAlt)) * 1.95
           );
-          totalSpan = Math.max(0.0024, Math.min(1.55, totalSpan));
+          totalSpan = Math.max(0.0024, Math.min(1.68, totalSpan));
           surveyTotalSpan = totalSpan;
 
           // Keep pCenter/pRight/pFwd/anchorRel at exact nad for FOREST_VS & CLOUD_DECK_VS (100% untouched!)
@@ -16462,8 +16571,9 @@
             const desiredBaseUV = (totalSpan / 128.0) * L0raw;
             let k = this._surveyLodK;
             const curSpanUV = Math.pow(2, k);
-            if (!Number.isFinite(curSpanUV) || desiredBaseUV > curSpanUV * 1.35 || desiredBaseUV < curSpanUV * 0.45) {
-              k = Math.round(Math.log2(Math.max(1e-7, desiredBaseUV)));
+            // Ceil upward & step early at 0.92x so the outer ring NEVER shrinks inside the horizon!
+            if (!Number.isFinite(curSpanUV) || desiredBaseUV > curSpanUV * 0.92 || desiredBaseUV < curSpanUV * 0.38) {
+              k = Math.ceil(Math.log2(Math.max(1e-7, desiredBaseUV)));
               this._surveyLodK = k;
             }
             sBaseSpan = Math.pow(2, k);
@@ -17864,7 +17974,7 @@
 
       ctx.save();
 
-      // 00. Subtle Optical IMAX Cockpit Vignette (cached CanvasGradient keyed by size + edge opacity!)
+      // 00. Subtle Optical IMAX Cockpit Vignette + Whisper-Subtle Cockpit Windshield Micro-Dirt & Fine Scratches!
       if (!this.showThermal && whiteout < 0.35) {
         const gStress = Math.max(0, ((this.shipGLoad || 1) - 1.2) / 5.0);
         const mStress = Math.min(0.5, (this.shipMach || 0) / 10.0);
@@ -17881,6 +17991,67 @@
         }
         ctx.fillStyle = this._vigGrad;
         ctx.fillRect(0, 0, w, h);
+
+        // Cached one-time procedural canopy glass imperfection layer (whisper-faint micro-scratches & dust specks catching sunlight/flashes!)
+        if (!this._windshieldCanvas && typeof document !== 'undefined') {
+          const wc = document.createElement('canvas');
+          wc.width = 512; wc.height = 288;
+          const wctx = wc.getContext('2d');
+          let ws = 133742;
+          const wrand = () => { ws = (ws * 1664525 + 1013904223) >>> 0; return ws / 4294967296; };
+          // Subtle glass edge film smudges
+          for (let sm = 0; sm < 14; sm++) {
+            const ang = wrand() * Math.PI * 2;
+            const rad = 0.58 + wrand() * 0.44;
+            const sx = 256 + Math.cos(ang) * 256 * rad;
+            const sy = 144 + Math.sin(ang) * 144 * rad;
+            const sr = 28 + wrand() * 58;
+            const sg = wctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+            sg.addColorStop(0, `rgba(215, 228, 240, ${(0.045 + wrand() * 0.045).toFixed(3)})`);
+            sg.addColorStop(1, 'rgba(215, 228, 240, 0)');
+            wctx.fillStyle = sg;
+            wctx.beginPath(); wctx.arc(sx, sy, sr, 0, Math.PI * 2); wctx.fill();
+          }
+          // Fine optical hairline micro-scratches (kept softly away from center boresight!)
+          wctx.lineCap = 'round';
+          for (let sc = 0; sc < 42; sc++) {
+            const ang = wrand() * Math.PI * 2;
+            const rad = 0.34 + Math.pow(wrand(), 0.72) * 0.68;
+            const x0 = 256 + Math.cos(ang) * 246 * rad;
+            const y0 = 144 + Math.sin(ang) * 138 * rad;
+            const len = 10 + wrand() * 34;
+            const dirA = wrand() * Math.PI * 2;
+            const bend = (wrand() - 0.5) * 9;
+            const x1 = x0 + Math.cos(dirA) * len;
+            const y1 = y0 + Math.sin(dirA) * len;
+            const cx1 = (x0 + x1) * 0.5 - Math.sin(dirA) * bend;
+            const cy1 = (y0 + y1) * 0.5 + Math.cos(dirA) * bend;
+            wctx.strokeStyle = `rgba(232, 242, 255, ${(0.12 + wrand() * 0.16).toFixed(3)})`;
+            wctx.lineWidth = 0.45 + wrand() * 0.45;
+            wctx.beginPath(); wctx.moveTo(x0, y0); wctx.quadraticCurveTo(cx1, cy1, x1, y1); wctx.stroke();
+          }
+          // Tiny micro-dust flecks & faint pitted specks on canopy acrylic
+          for (let dp = 0; dp < 120; dp++) {
+            const ang = wrand() * Math.PI * 2;
+            const rad = 0.24 + Math.pow(wrand(), 0.65) * 0.78;
+            const dx = 256 + Math.cos(ang) * 252 * rad;
+            const dy = 144 + Math.sin(ang) * 140 * rad;
+            const dr = 0.45 + Math.pow(wrand(), 2.2) * 1.45;
+            wctx.fillStyle = `rgba(225, 236, 248, ${(0.14 + wrand() * 0.24).toFixed(3)})`;
+            wctx.beginPath(); wctx.arc(dx, dy, dr, 0, Math.PI * 2); wctx.fill();
+          }
+          this._windshieldCanvas = wc;
+        }
+        if (this._windshieldCanvas) {
+          const sunFwdDot = Math.max(0, this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2]);
+          const dayLit = Math.max(0, Math.min(1, (this._lastNad[0] * this.sunDir[0] + this._lastNad[1] * this.sunDir[1] + this._lastNad[2] * this.sunDir[2] + 0.25) / 0.65));
+          const glassGlint = 0.052 + Math.pow(sunFwdDot, 2.4) * 0.095 + dayLit * 0.025 + Math.min(0.10, blastFlashHud * 0.12 + heat * 0.08);
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = Math.min(0.18, glassGlint);
+          ctx.drawImage(this._windshieldCanvas, 0, 0, w, h);
+          ctx.restore();
+        }
       }
 
       // 0A. Sutton-Graves Reentry Plasma Sheath (Violet-Magenta N2+/O2+ Ionization Rim + Incandescent Amber Glow!)
@@ -18600,13 +18771,6 @@
           ctx.fillStyle = 'rgba(255, 205, 138, 0.96)';
           ctx.fillText('STRIKE LOCKED  ·  CONFIRM [F] OR CANCEL [×]', cx, stY);
           setTextShadow(false);
-        } else if (this.surveyStrikeState === 'countdown') {
-          setTextShadow(true);
-          const cd = Math.max(1, Math.ceil(this.strikeCountdown));
-          ctx.font = mono(32);
-          ctx.fillStyle = 'rgba(255, 228, 182, 0.98)';
-          ctx.fillText(String(cd).padStart(2, '0'), cx, stY + 4 * dpr);
-          setTextShadow(false);
         } else if (this.surveyStrikeState === 'inbound') {
           setTextShadow(true);
           ctx.font = sans(9.5);
@@ -19082,44 +19246,26 @@
     ctx.clearRect(0, 0, cssW, cssH);
 
     const lay = getImpactGeomLayout(cssW, cssH);
-    const { cx, cy, arcR, radA, hx, hy, sx, sy } = lay;
-    const bNow = sim.body || SOLAR_BODIES.earth;
-    const atmoC = bNow.atmoDay || [0.35, 0.70, 1.0];
-    const rA = Math.round(Math.min(255, atmoC[0] * 255));
-    const gA = Math.round(Math.min(255, atmoC[1] * 255));
-    const bA = Math.round(Math.min(255, atmoC[2] * 255));
+    const { cx, cy, arcR, hx, hy, sx, sy } = lay;
+    const zone = getApproachZone(sim.cfg.angle);
+    const isGlancing = sim.cfg.angle <= 18;
+    const accent = isGlancing ? 'rgba(255, 154, 118, 0.92)' : 'rgba(216, 236, 255, 0.88)';
 
-    // 1. Quadrant Angle Wedges (Glancing 5-18 deg | Oblique 19-59 deg | Direct 60-90 deg)
-    const drawWedge = (a0Deg, a1Deg, fill) => {
-      const a0 = Math.PI + (a0Deg * Math.PI) / 180;
-      const a1 = Math.PI + (a1Deg * Math.PI) / 180;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, arcR, a0, a1);
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-    };
-    drawWedge(0, 18,  'rgba(255, 118, 86, 0.20)');
-    drawWedge(18, 60, 'rgba(255, 198, 124, 0.08)');
-    drawWedge(60, 90, 'rgba(148, 220, 255, 0.08)');
-
-    // Outer protractor arc + reference normal/horizon hairlines
-    ctx.strokeStyle = 'rgba(205, 232, 255, 0.20)';
+    // 1. Minimalist quarter-circle guide arc + single subtle angle sweep arc
+    ctx.strokeStyle = 'rgba(210, 232, 252, 0.13)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy, arcR, Math.PI, Math.PI * 1.5);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(205, 232, 255, 0.14)';
-    ctx.setLineDash([2, 3]);
+    const angleRad = Math.PI + (sim.cfg.angle * Math.PI) / 180;
+    ctx.strokeStyle = isGlancing ? 'rgba(255, 154, 118, 0.36)' : 'rgba(186, 222, 252, 0.28)';
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - arcR - 4);
-    ctx.moveTo(cx, cy); ctx.lineTo(cx - arcR - 6, cy);
+    ctx.arc(cx, cy, 20, Math.PI, angleRad);
     ctx.stroke();
-    ctx.setLineDash([]);
 
-    // 2. Curved Planet Horizon Arc + Atmosphere Glow
+    // 2. Whisper-clean curved planet horizon arc
     const pRad = 260;
     ctx.save();
     ctx.beginPath();
@@ -19127,129 +19273,98 @@
     ctx.lineTo(cssW, cssH);
     ctx.lineTo(0, cssH);
     ctx.closePath();
-    const gndGrad = ctx.createLinearGradient(0, cy - 2, 0, cssH);
-    gndGrad.addColorStop(0, `rgba(${rA}, ${gA}, ${bA}, 0.26)`);
-    gndGrad.addColorStop(1, 'rgba(10, 16, 26, 0.92)');
+    const gndGrad = ctx.createLinearGradient(0, cy - 1, 0, cssH);
+    gndGrad.addColorStop(0, 'rgba(180, 214, 244, 0.11)');
+    gndGrad.addColorStop(1, 'rgba(8, 13, 22, 0.72)');
     ctx.fillStyle = gndGrad;
     ctx.fill();
-    ctx.strokeStyle = `rgba(${rA}, ${gA}, ${bA}, 0.65)`;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(205, 228, 248, 0.36)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy + pRad, pRad, Math.PI * 1.25, Math.PI * 1.75);
     ctx.stroke();
     ctx.restore();
 
-    // Impact footprint tick width responds live to craterStretch / widthMod!
-    const orientArg = { pitchDeg: sim.cfg.shapePitch, tumble: !!sim.cfg.shapeTumble };
-    const physNow = computeImpactPhysics(sim.cfg.diam, sim.cfg.speed, sim.cfg.angle, sim.cfg.mat, sim.cfg.shape, orientArg, bNow);
-    const footHalf = Math.min(28, 7 + (physNow.craterStretch - 1.0) * 6.5 + (physNow.widthMod - 0.7) * 5.0);
-    ctx.strokeStyle = sim.cfg.angle <= 18 ? 'rgba(255, 134, 98, 0.92)' : 'rgba(255, 206, 136, 0.85)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(cx - footHalf * 0.6, cy);
-    ctx.lineTo(cx + footHalf * 1.35, cy);
-    ctx.stroke();
-
-    // 3. Dashed Incoming Trajectory Arrow + Draggable Approach Handle
-    const zone = getApproachZone(sim.cfg.angle);
-    ctx.strokeStyle = zone.color;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([3.5, 3.5]);
+    // 3. Clean minimalist incoming trajectory vector + single draggable node
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(hx, hy);
     ctx.lineTo(cx, cy);
     ctx.stroke();
-    ctx.setLineDash([]);
 
-    // Contact dot
-    ctx.fillStyle = zone.color;
+    ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.arc(cx, cy, 2.7, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draggable outer approach handle
-    ctx.fillStyle = 'rgba(8, 16, 28, 0.92)';
-    ctx.strokeStyle = zone.color;
-    ctx.lineWidth = 1.8;
+    ctx.fillStyle = 'rgba(10, 16, 26, 0.94)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(hx, hy, 4.6, 0, Math.PI * 2);
+    ctx.arc(hx, hy, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // 4. Live Rotatable Impactor Shape Silhouette + Draggable Cyan Attitude Ring
+    // 4. Minimalist Rotatable Impactor Silhouette + delicate hairline rotation ring (non-spheres only)
     const isSphere = sim.cfg.shape === 'sphere';
     const livePitchDeg = sim.cfg.shapeTumble
       ? ((performance.now() * 0.14) % 360) - 180
       : sim.cfg.shapePitch;
-    const velCanvasAng = Math.atan2(cy - hy, cx - hx); // points along incoming velocity (down-right)
+    const velCanvasAng = Math.atan2(cy - hy, cx - hx);
     const shapeAng = velCanvasAng + (livePitchDeg * Math.PI) / 180;
-    const ringR = 19;
+    const ringR = 17;
 
     if (!isSphere) {
-      ctx.strokeStyle = sim.cfg.shapeTumble ? 'rgba(145, 224, 255, 0.52)' : 'rgba(145, 224, 255, 0.34)';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = sim.cfg.shapeTumble ? 'rgba(182, 226, 255, 0.36)' : 'rgba(205, 230, 252, 0.18)';
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
       ctx.stroke();
-      // Draggable cyan attitude pip on attitude ring
       const pipX = sx + Math.cos(shapeAng) * ringR;
       const pipY = sy + Math.sin(shapeAng) * ringR;
-      ctx.fillStyle = '#9be4ff';
+      ctx.fillStyle = 'rgba(220, 240, 255, 0.90)';
       ctx.beginPath();
-      ctx.arc(pipX, pipY, 3.2, 0, Math.PI * 2);
+      ctx.arc(pipX, pipY, 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(shapeAng);
-    const matC = (IMPACTOR_MATS[sim.cfg.mat] || IMPACTOR_MATS.rock).color;
-    const fillCol = `rgb(${Math.round(matC[0] * 215 + 30)}, ${Math.round(matC[1] * 215 + 30)}, ${Math.round(matC[2] * 215 + 30)})`;
-    ctx.fillStyle = fillCol;
-    ctx.strokeStyle = 'rgba(235, 248, 255, 0.85)';
-    ctx.lineWidth = 1.15;
+    ctx.fillStyle = 'rgba(218, 234, 248, 0.24)';
+    ctx.strokeStyle = 'rgba(235, 246, 255, 0.88)';
+    ctx.lineWidth = 1.1;
     if (sim.cfg.shape === 'rod') {
-      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(-13.5, -2.9, 27, 5.8, 2.8); }
-      else { ctx.beginPath(); ctx.rect(-13.5, -2.9, 27, 5.8); }
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(-12.5, -2.5, 25, 5, 2.5); }
+      else { ctx.beginPath(); ctx.rect(-12.5, -2.5, 25, 5); }
       ctx.fill(); ctx.stroke();
     } else if (sim.cfg.shape === 'disc') {
-      // 0 deg = thin edge-on slicing along velocity (+X); 90 deg = broadside flat face!
       ctx.beginPath();
-      ctx.ellipse(0, 0, 12.5, 3.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 11.5, 2.8, 0, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
     } else if (sim.cfg.shape === 'cube') {
       ctx.beginPath();
-      ctx.rect(-7, -7, 14, 14);
+      ctx.rect(-6.5, -6.5, 13, 13);
       ctx.fill(); ctx.stroke();
     } else if (sim.cfg.shape === 'fragment') {
       ctx.beginPath();
-      ctx.moveTo(10, -1); ctx.lineTo(5, 7); ctx.lineTo(-4, 8); ctx.lineTo(-10, 2); ctx.lineTo(-7, -7); ctx.lineTo(3, -8);
+      ctx.moveTo(9, -1); ctx.lineTo(4.5, 6.5); ctx.lineTo(-3.5, 7); ctx.lineTo(-9, 1.5); ctx.lineTo(-6, -6.5); ctx.lineTo(3, -7);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
     }
     ctx.restore();
 
-    // 5. Corner Micro-HUD Badge (Zone + Effective Cross-Section + Hint)
-    ctx.font = '600 9px ui-monospace, "SF Mono", Menlo, monospace';
+    // 5. Whisper-minimal single-line angle & regime readout
+    ctx.font = '500 9px ui-monospace, "SF Mono", Menlo, monospace';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = zone.color;
-    ctx.fillText(zone.label.toUpperCase(), cssW - 8, 7);
-    ctx.fillStyle = 'rgba(210, 232, 248, 0.72)';
-    ctx.fillText(`${physNow.areaRatio.toFixed(2)}× area`, cssW - 8, 19);
-    if (sim.cfg.angle <= 18) {
-      ctx.fillStyle = 'rgba(255, 160, 124, 0.85)';
-      ctx.fillText(`${physNow.craterStretch.toFixed(1)}× trench`, cssW - 8, 31);
-    }
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(190, 218, 242, 0.50)';
-    ctx.font = '500 8.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
-    ctx.fillText(isSphere ? 'Drag arc to aim' : 'Drag arc or shape', 8, 7);
-
+    ctx.fillStyle = isGlancing ? 'rgba(255, 162, 128, 0.90)' : 'rgba(205, 226, 245, 0.72)';
+    ctx.fillText(`${Math.round(sim.cfg.angle)}° · ${zone.label.toUpperCase()}`, cssW - 8, 8);
     ctx.restore();
   }
 
