@@ -193,17 +193,21 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
   color: #ffffff;
 }
 
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(13, 20, 31, 0.78), rgba(8, 13, 22, 0.86));
-  border: 1px solid rgba(220, 240, 255, 0.15);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(235, 248, 255, 0.18);
-  font-size: 12px;
-  letter-spacing: -0.01em;
+.brand-logo {
+  display: block;
+  height: 14px;
+  width: auto;
+  margin-left: 4px;
+  opacity: 0.94;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
+}
+
+.pause-brand-logo {
+  height: 12px;
+  margin-left: 0;
+  opacity: 0.95;
 }
 
 .brand-dot {
@@ -212,10 +216,6 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #fff, #9ad4ff);
   box-shadow: 0 0 9px rgba(170, 220, 255, 0.85);
-}
-
-.brand-title {
-  font-weight: 600;
 }
 
 .glass-pill-group {
@@ -479,7 +479,7 @@ body.survey-mode .top-bar {
   justify-content: space-between;
 }
 
-body.survey-mode .brand-mark,
+body.survey-mode .top-bar .brand-logo,
 body.survey-mode .flow-nav-wrap,
 body.survey-mode .top-actions {
   display: none;
@@ -878,7 +878,6 @@ body.bright-world .glass-pane {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72);
 }
 
-body.bright-world .brand-mark,
 body.bright-world .glass-pill-group,
 body.bright-world .cinema-restore,
 body.bright-world .menu-pill-btn,
@@ -886,6 +885,10 @@ body.bright-world .panel-fab {
   background: linear-gradient(180deg, rgba(7, 11, 19, 0.82), rgba(4, 7, 14, 0.90));
   border-color: rgba(230, 245, 255, 0.22);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(242, 250, 255, 0.22);
+}
+
+body.bright-world .brand-logo {
+  filter: drop-shadow(0 1px 5px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 12px rgba(0, 0, 0, 0.65));
 }
 
 body.bright-world .probe-tooltip,
@@ -1654,9 +1657,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
     gap: 6px;
   }
 
-  .brand-mark {
-    padding: 5.5px 10px;
-    gap: 6px;
+  .brand-logo {
+    height: 12px;
   }
 
   .g-pill {
@@ -1688,12 +1690,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 
 @media (max-width: 860px) {
-  .brand-title {
-    display: none;
-  }
-
-  .brand-mark {
-    padding: 7px 9px;
+  .brand-logo {
+    height: 11px;
   }
 
   .top-actions .g-pill {
@@ -1950,8 +1948,8 @@ body.bright-world .touch-roll-cluster {
     flex-wrap: wrap;
   }
 
-  .brand-mark {
-    display: none;
+  .top-bar .brand-logo {
+    height: 11px;
   }
 
   .compact-card {

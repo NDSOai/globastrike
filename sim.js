@@ -8419,6 +8419,8 @@
     uniform float uThermal;
     uniform float uExposure;
     uniform float uIsSun;
+    uniform float uTime;
+    uniform int uBodyId;
     uniform vec3 uAtmoDay;
     out vec4 fragColor;
 
@@ -8505,18 +8507,55 @@
         sumM += dM * atten;
       }
 
-      // Vibrant sunlit daytime sky tinted per Solar System body (Earth azure, Mars peach-rust, Venus gold, Moon black vacuum!)
+      // Vibrant sunlit daytime sky with regional climate/latitude atmospheric variance + Mie solar aureole!
       vec3 skyTint = uAtmoDay / max(0.08, max(uAtmoDay.r, max(uAtmoDay.g, uAtmoDay.b)));
       vec3 earthTint = vec3(0.26, 0.66, 1.0);
       vec3 tintRatio = clamp(mix(vec3(1.0), skyTint / max(vec3(0.22), earthTint), 0.85), vec3(0.28), vec3(2.4));
-      vec3 sky = (sumR * betaR * tintRatio * phaseR + sumM * betaM * skyTint * phaseM) * 26.0 * uAtmoHealth;
+      float latCam = abs(uCamNad.y);
+      float climateVar = uBodyId == 3 ? fastFbm2(uCamNad * 2.4 + vec3(1.8, -0.9, 2.5)) : 0.5;
+      float aridSky = uBodyId == 3 ? (1.0 - smoothstep(0.12, 0.48, latCam)) * smoothstep(0.42, 0.72, climateVar) : 0.0;
+      float humidSky = uBodyId == 3 ? smoothstep(0.32, 0.68, 1.0 - climateVar) * (1.0 - smoothstep(0.48, 0.82, latCam)) : 0.0;
+      vec3 regionTint = vec3(1.0) + vec3(0.14, 0.05, -0.10) * aridSky + vec3(-0.06, 0.08, 0.10) * humidSky;
+      float mieVar = 1.0 + aridSky * 0.42 + humidSky * 0.24;
+      vec3 sky = (sumR * betaR * tintRatio * regionTint * phaseR + sumM * betaM * skyTint * regionTint * mieVar * phaseM) * 26.0 * uAtmoHealth;
 
-      // Subtle night-side airglow, crisp atmospheric-transmitted solar disk & deep space floor
+      // Subtle night-side airglow, crisp atmospheric-transmitted solar disk & Mie aureole halo
       float ndlCam = dot(uCamNad, L);
       float dayCam = uIsSun > 0.5 ? 1.0 : smoothstep(-0.16, 0.22, ndlCam);
       float termCam = uIsSun > 0.5 ? 0.0 : exp(-pow((ndlCam - 0.02) / 0.15, 2.0));
       float sunDisk = uIsSun > 0.5 ? 0.0 : smoothstep(0.99982, 0.99996, cosTheta) * 14.0 * exp(-optR * 0.6 - optM * 1.2) * dayCam * (1.0 - uCloudFog);
-      vec3 col = baseSpace + sky + vec3(1.0, 0.96, 0.88) * sunDisk;
+      float sunHalo = uIsSun > 0.5 ? 0.0 : pow(max(0.0, cosTheta), 36.0) * 0.42 * (1.0 + aridSky * 0.55) * dayCam * uAtmoHealth * (1.0 - uCloudFog);
+      vec3 col = baseSpace + sky + vec3(1.0, 0.96, 0.88) * sunDisk + mix(vec3(1.0, 0.92, 0.78), vec3(1.15, 0.62, 0.28), termCam) * sunHalo;
+
+      // High-Altitude Stratospheric Cirrus & Jet-Stream Wisps (projected on curved upper sky dome, zero extra draw calls!)
+      float elevDot = dot(rd, uCamNad);
+      float cirrusFade = (uBodyId == 3 || uBodyId == 5)
+        ? smoothstep(0.015, 0.22, elevDot) * (1.0 - smoothstep(14.0, 38.0, altKm)) * uAtmoHealth * (1.0 - uCloudFog * 0.85)
+        : 0.0;
+      if (cirrusFade > 0.01) {
+        float hCir = 11.5 / max(1.0, uBodyRadiusKm);
+        float tCir = max(0.0005, (hCir - max(0.0, altKm / max(1.0, uBodyRadiusKm))) / max(0.06, elevDot));
+        vec3 pCir = normalize(ro + rd * min(tCir, 0.24));
+        float rotCir = uTime * 0.014;
+        float cc = cos(rotCir), sc = sin(rotCir);
+        vec3 rCir = vec3(pCir.x * cc - pCir.z * sc, pCir.y, pCir.x * sc + pCir.z * cc);
+        float jetWarp = (fastFbm2(rCir * 5.2 + vec3(2.4, -1.3, 1.9)) - 0.5) * 0.65;
+        // Stretched sheared wind-stream filaments + regional weather coverage variance
+        vec3 cirCoord = vec3(rCir.x * 16.0 + jetWarp * 3.2, rCir.y * 5.5, rCir.z * 16.0 - jetWarp * 2.6);
+        float streak1 = fastFbm2(cirCoord + vec3(uTime * 0.008, 0.0, -uTime * 0.006));
+        float streak2 = fastNoise3(cirCoord * 2.6 + vec3(3.7, -2.1, 4.4));
+        float cirPatch = smoothstep(0.32, 0.70, fastFbm2(rCir * 2.8 + vec3(-1.5, 2.7, 0.8)));
+        float cirDens = smoothstep(0.42, 0.74, streak1 * 0.72 + streak2 * 0.34) * cirPatch * cirrusFade * (uBodyId == 5 ? 0.32 : 0.62);
+        if (cirDens > 0.005) {
+          float sunFwdC = pow(max(0.0, cosTheta), 6.0) * dayCam;
+          vec3 cirBase = uBodyId == 5 ? vec3(0.95, 0.78, 0.66) : vec3(0.96, 0.98, 1.02);
+          vec3 cirCol = mix(vec3(0.04, 0.07, 0.14), mix(cirBase, vec3(1.24, 0.62, 0.34), termCam * 0.82), dayCam);
+          cirCol += vec3(0.55, 0.44, 0.32) * sunFwdC;
+          // Soft horizon atmospheric attenuation so distant cirrus melts into the haze
+          float horFade = smoothstep(0.015, 0.16, elevDot);
+          col = mix(col, cirCol, clamp(cirDens * horFade, 0.0, 0.68));
+        }
+      }
 
       // Cloud-penetration whiteout mist tinted per planet (matches SURVEY_FS & FOREST_FS 1:1!)
       if (uCloudFog > 0.005) {
@@ -8647,9 +8686,11 @@
       float ca = cos(rot), sa = sin(rot);
       vec3 rDir = vec3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca);
 
-      // Matches orbital CLOUD_FS macro weather systems + Venus golden shear bands + sin-free fastFbm3/2 (2.5x faster!)
+      // Matches orbital CLOUD_FS macro weather systems + regional weather variance (fair-weather cumulus -> broken billows -> dense storm fronts!)
       float w1 = fastFbm3(rDir * 3.0 + vec3(0.0, 2.3, 1.1));
-      float wisps = fastFbm2(rDir * (34.0 + vLayer * 14.0) + vec3(vLayer * 4.2, uTime * 0.015, -vLayer * 3.1));
+      float wisps = fastFbm2(rDir * (28.0 + vLayer * 18.0) + vec3(vLayer * 4.2, uTime * 0.015, -vLayer * 3.1));
+      float finePuff = fastNoise3(rDir * (74.0 + vLayer * 22.0) + vec3(-2.7, uTime * 0.022, 1.9));
+      float weather = 0.5;
       float density;
       vec3 deckTint = uCloudTint;
       if (uBodyId == 2) {
@@ -8660,16 +8701,21 @@
         density = clamp((0.72 + 0.24 * bandV + (wisps - 0.5) * 0.22 - vLayer * 0.04), 0.0, 1.0) * holeMask;
         deckTint = mix(uCloudTint * vec3(0.84, 0.70, 0.44), uCloudTint * vec3(1.06, 1.02, 0.88), bandV);
       } else {
-        float macroC = fastFbm3(rDir * 3.7 + vec3(w1 * 0.7, rDir.y * 1.15, -w1 * 0.5));
-        float c = macroC * 0.64 + wisps * 0.42 - vLayer * 0.025;
-        density = clamp(smoothstep(0.44, 0.68, c) * holeMask + shockCollarD * 0.65, 0.0, 1.0);
+        weather = fastFbm2(rDir * 1.45 + vec3(3.2, -1.7, 2.1));
+        float macroC = fastFbm3(rDir * (3.7 + vLayer * 1.4) + vec3(w1 * 0.75, rDir.y * 1.15, -w1 * 0.55));
+        float cumulus = fastFbm2(rDir * (12.5 + vLayer * 6.5) + vec3(-1.4, w1 * 0.6, 2.2));
+        // Weather-driven coverage: scattered fair-weather cumulus towers -> layered stratocumulus -> thick storm decks!
+        float threshLo = mix(0.51, 0.34, smoothstep(0.24, 0.78, weather));
+        float threshHi = threshLo + mix(0.20, 0.26, vLayer);
+        float cField = macroC * (0.50 + 0.14 * weather) + cumulus * 0.34 + wisps * 0.22 + (finePuff - 0.5) * 0.09 - vLayer * 0.03;
+        density = clamp(smoothstep(threshLo, threshHi, cField) * holeMask + shockCollarD * 0.65, 0.0, 1.0);
       }
       if (density < 0.01) discard;
 
       // Soft distance fade right at the camera so piercing a cloud smoothly transitions into uCloudFog mist!
       float camDist = length(vRelPos);
       float nearFade = smoothstep(0.00018, 0.0014, camDist);
-      float alpha = clamp(density * (0.82 - vLayer * 0.14) * edgeFade * nearFade * uDeckAlpha, 0.0, 0.90);
+      float alpha = clamp(density * (0.86 - vLayer * 0.20) * edgeFade * nearFade * uDeckAlpha, 0.0, 0.92);
       if (alpha < 0.01) discard;
 
       if (uThermal > 0.5) {
@@ -8682,18 +8728,20 @@
       float ndl = dot(dir, L);
       float day = smoothstep(-0.18, 0.24, ndl);
       float term = exp(-pow((ndl - 0.02) / 0.15, 2.0));
-      float silverLining = pow(max(0.0, dot(-V, L)), 4.5) * (1.0 - density * 0.5) * day;
-      // 1-tap sunward volumetric self-shadowing (gives billowing 3D cumulus relief instead of flat sheets!)
+      float silverLining = pow(max(0.0, dot(-V, L)), 5.0) * (1.0 - density * 0.52) * day;
+      // Directional sunward volumetric self-shadowing (sculpted bright cloud tops & rich cool-slate storm bases!)
       vec3 rL = vec3(L.x * ca - L.z * sa, L.y, L.x * sa + L.z * ca);
-      float cSun = fastFbm2((rDir + rL * 0.024) * 3.7 + vec3(w1 * 0.7, rDir.y * 1.15, -w1 * 0.5));
-      float selfSh = clamp(1.0 - smoothstep(0.46, 0.74, cSun) * 0.36 * day, 0.64, 1.0);
+      float cSun = fastFbm2((rDir + rL * 0.022) * 3.7 + vec3(w1 * 0.7, rDir.y * 1.15, -w1 * 0.5));
+      float selfSh = clamp(1.0 - smoothstep(0.42, 0.74, cSun) * (0.34 + 0.20 * weather) * day, 0.46, 1.0);
+      float stormDark = smoothstep(0.54, 0.84, weather) * (1.0 - vLayer * 0.55);
 
-      // Body-tinted sunlit cloud tops & undersides (Earth crisp white, Venus golden H2SO4, Mars dusty peach!)
-      vec3 topCol = mix(vec3(0.06, 0.09, 0.16) * deckTint, vec3(1.12, 1.14, 1.18) * deckTint * selfSh, day);
-      vec3 botCol = mix(vec3(0.04, 0.06, 0.12) * deckTint, vec3(0.84, 0.90, 0.98) * deckTint * (0.85 + 0.15 * selfSh), day);
-      vec3 col = mix(botCol, topCol, clamp(uCamAbove * 0.72 + vLayer * 0.24 + (1.0 - density) * 0.28, 0.0, 1.0));
-      col = mix(col, vec3(1.05, 0.58, 0.28) * mix(vec3(1.0), deckTint, 0.45), term * 0.55);
-      col += vec3(0.50, 0.45, 0.36) * deckTint * silverLining;
+      // Body-tinted sunlit cloud tops & storm-varied undersides (Earth crisp cumulus / brooding slate bases, Venus gold, Mars peach!)
+      vec3 topCol = mix(vec3(0.06, 0.09, 0.16) * deckTint, vec3(1.16, 1.17, 1.20) * deckTint * selfSh, day);
+      vec3 baseTone = mix(vec3(0.76, 0.84, 0.94), vec3(0.46, 0.53, 0.64), stormDark);
+      vec3 botCol = mix(vec3(0.04, 0.06, 0.12) * deckTint, baseTone * deckTint * (0.78 + 0.22 * selfSh), day);
+      vec3 col = mix(botCol, topCol, clamp(uCamAbove * 0.72 + vLayer * 0.28 + (1.0 - density) * 0.34, 0.0, 1.0));
+      col = mix(col, vec3(1.14, 0.56, 0.26) * mix(vec3(1.0), deckTint, 0.45), term * 0.62);
+      col += vec3(0.62, 0.54, 0.42) * deckTint * silverLining;
       col += vec3(1.55, 0.72, 0.24) * blastFireD * (0.45 + 0.55 * (1.0 - vLayer * 0.5));
       col += vec3(0.85, 0.92, 1.0) * shockCollarD * 0.35 * day;
       // Soft body-tinted horizon cohesion matching SKY_FS & SURVEY_FS (no hardcoded Earth blue on Venus/Mars!)
@@ -9853,8 +9901,8 @@
   }
 
   const MAX_PARTICLES = IS_MOBILE ? 2400 : 5500;
-  const MIN_SURVEY_AGL = 4.78e-8; // ~1.00 ft above terrain / ocean / crater floor!
-  const GEAR_EYE_AGL = 1.65e-7;   // ~3.4 ft parked cockpit eye height on landing gear
+  const MIN_SURVEY_AGL = 7.1e-6;  // ~45.2 m (~148 ft) — cleanly above the treeline (zero ground/tree clipping!)
+  const GEAR_EYE_AGL = 7.1e-6;    // Legacy alias kept at treeline clearance (always airborne in Survey!)
   const NUM_STARS = 1800;
   const G_EARTH = 0.72; // v_orb = sqrt(0.72) = 0.849 (7.9 km/s), v_esc = sqrt(1.44) = 1.20 (11.2 km/s)
 
@@ -9930,7 +9978,7 @@
       this.spawnHoverDir = null;
       this.spawnHoverSiteId = null;
       this.spawnSelectedSiteId = null;
-      this.spawnAltMiles = 0; // Default to Surface (0 ft, Parked Takeoff!) for the full takeoff-to-space sequence!
+      this.spawnAltMiles = 0; // Default to Low Alt (~300 ft airborne over the treeline, no ground takeoff required!)
       this.impactSites = [];  // Up to 100 deduplicated (>= 10 mi apart) planet impact points offered in Survey landing picker
       this._impactSiteSeq = 0;
       this.paused = false;
@@ -9972,7 +10020,7 @@
       this.shipVelDir = [0, 0, -1]; // separate true flight-path velocity direction (AoA + FPM!)
       this.shipRight = [1, 0, 0];
       this.shipUp = [0, 1, 0];
-      this.shipState = 'landed'; // 'landed' | 'takeoff' | 'hover' | 'atmo' | 'space'
+      this.shipState = 'hover'; // 'hover' | 'atmo' | 'space' (always airborne above treeline!)
       this.shipSpeedMph = 0;
       this.shipTargetMph = 0;
       this._lastCruiseMph = 240;
@@ -10195,11 +10243,11 @@
     }
 
     getMinSurveyAgl() {
-      return Math.max(6.2e-8, MIN_SURVEY_AGL * 1.35 * (R_EARTH_KM / this.getBodyRadiusKm()));
+      return Math.min(0.012, Math.max(3.5e-6, MIN_SURVEY_AGL * (R_EARTH_KM / this.getBodyRadiusKm())));
     }
 
     getGearEyeAgl() {
-      return Math.max(1.2e-7, GEAR_EYE_AGL * (R_EARTH_KM / this.getBodyRadiusKm()));
+      return this.getMinSurveyAgl();
     }
 
     updateSunDir() {
@@ -10241,7 +10289,7 @@
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uIsSurvey', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uExposure', 'uBodyId', 'uThermal']);
       this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
-      this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun']);
+      this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun', 'uTime', 'uBodyId']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uShowShock', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpDelta', 'uImpCount']);
       this.uCrown  = u(this.progCrown,     ['uVP', 'uLogC', 'uLogF', 'uOrigin', 'uNormal', 'uDown', 'uObliq', 'uBaseR', 'uMaxH', 'uProg', 'uSeed', 'uSunDir', 'uCamPos', 'uIsSurvey', 'uKind', 'uCraterDepth', 'uHeatLvl', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uExposure', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uBodyId']);
       this.uWall   = u(this.progWall,      ['uVP', 'uLogC', 'uLogF', 'uTargetDir', 'uOriginRel', 'uTargetAxis', 'uStretch', 'uRad', 'uWallH', 'uBaseR', 'uIsHorizon', 'uIsSurvey', 'uTime', 'uArmed', 'uCamPos', 'uExposure']);
@@ -10447,8 +10495,8 @@
         const sunDot = cand[0] * this.sunDir[0] + cand[1] * this.sunDir[1] + cand[2] * this.sunDir[2];
         if (sunDot < 0.38) continue;
         const h0 = continentHeightCPU(cand[0], cand[1], cand[2]);
-        // Pick solid temperate coastal forest/meadow right above sea level so Surface spawn starts solidly parked on land!
-        if (h0 < 0.514 || h0 > 0.548) continue;
+        // Pick solid temperate coastal forest/meadow squarely on land so Low Alt spawn opens over trees & coastline!
+        if (h0 < 0.528 || h0 > 0.568) continue;
         let tA = norm3([-cand[2], 0.1, cand[0]]);
         const dA = tA[0] * cand[0] + tA[1] * cand[1] + tA[2] * cand[2];
         tA = norm3([tA[0] - cand[0] * dA, tA[1] - cand[1] * dA, tA[2] - cand[2] * dA]);
@@ -10466,7 +10514,7 @@
           const p2 = norm3([cand[0] + fx * 0.068, cand[1] + fy * 0.068, cand[2] + fz * 0.068]);
           const h1 = continentHeightCPU(p1[0], p1[1], p1[2]);
           const h2 = continentHeightCPU(p2[0], p2[1], p2[2]);
-          if (h1 > 0.512 && h2 > bestPeak) {
+          if (h1 > 0.520 && h2 > bestPeak) {
             bestPeak = h2;
             bestDir = cand;
             bestFwd = [fx, fy, fz];
@@ -10763,12 +10811,13 @@
 
       let altUnits;
       if (isSurfaceSpawn) {
-        altUnits = isLandHere ? this.getGearEyeAgl() : Math.max(2.5e-6, 0.0000025 * (R_EARTH_KM / rBodyKm)); // Parked on land gear OR hovering ~50 ft above water!
+        // Always spawn cleanly airborne comfortably above the treeline (~300 ft over land / ~240 ft over ocean — no ground takeoff!)
+        altUnits = Math.max(this.getMinSurveyAgl() * 2.1, (isLandHere ? 0.0000145 : 0.0000115) * (R_EARTH_KM / rBodyKm));
       } else if (!isSolid) {
         const minFloorUnits = b.kind === 'star' ? 0.068 : 0.0052;
         altUnits = Math.max(minFloorUnits, (miles * 1.60934) / rBodyKm);
       } else {
-        altUnits = Math.max(0.00025, (miles * 1.60934) / rBodyKm);
+        altUnits = Math.max(this.getMinSurveyAgl() * 2.2, (miles * 1.60934) / rBodyKm);
       }
 
       const r = surf.radius + altUnits;
@@ -10783,9 +10832,9 @@
         f[0] * this.shipUp[1] - f[1] * this.shipUp[0]
       ]);
 
-      let pitchInit = isSurfaceSpawn ? 0.025 : (!isSolid ? -0.05 : (miles > 200 ? -0.26 : (miles < 3 ? -0.04 : -0.11)));
+      let pitchInit = isSurfaceSpawn ? -0.025 : (!isSolid ? -0.05 : (miles > 200 ? -0.26 : (miles < 3 ? -0.04 : -0.11)));
       if (lookingAtCrater) {
-        pitchInit = isSurfaceSpawn ? -0.015 : Math.max(-0.42, Math.min(-0.05, -Math.atan2(altUnits, Math.max(1e-5, craterOffAng))));
+        pitchInit = isSurfaceSpawn ? -0.06 : Math.max(-0.42, Math.min(-0.05, -Math.atan2(altUnits, Math.max(1e-5, craterOffAng))));
       }
       this.shipFwd = norm3(rotateAroundAxis(f, this.shipRight, pitchInit));
       this.shipUp  = norm3(rotateAroundAxis(this.shipUp, this.shipRight, pitchInit));
@@ -10793,10 +10842,10 @@
 
       const vOrbSpawnMph = Math.sqrt(this.getBodyGravity() * rBodyKm * 1000) * 2.236936;
       if (isSurfaceSpawn) {
-        this.shipState = isLandHere ? 'landed' : 'hover';
-        this.shipTargetMph = 0;
-        this.shipSpeedMph = 0;
-        this.shipFov = 49;
+        this.shipState = b.hasAtmo ? 'atmo' : 'hover';
+        this.shipTargetMph = 85;
+        this.shipSpeedMph = 85;
+        this.shipFov = 51.0;
       } else if (!isSolid) {
         this.shipState = (b.kind === 'star' || miles * 1.60934 >= (b.karmanKm || 300)) ? 'space' : 'atmo';
         const cruiseMph = b.kind === 'star' ? 28000 : Math.max(1200, Math.min(8500, vOrbSpawnMph * 0.22));
@@ -13428,6 +13477,52 @@
           }
           this.spawnParticle(ox, oy, oz, vx, vy, vz, cr, cg, cb, alphaAdj, size, 1.0, lifeDur, pTempInit, buoyVal);
         }
+
+        // 2B. Tight Vertical Dust / Smoke Vent Column for Smaller Impacts (< 1.5 km) + Post-Impact Vent Chimney!
+        if (isSolidBody && !isAirburst && !isSkip && !isCut && proj.diam < 1500 && craterRad > 0) {
+          const ventCol = (isOcean || isGlacierI || proj.mat === 'ice')
+            ? [0.90, 0.95, 0.99]
+            : (b.id === 5 ? [0.76, 0.44, 0.27]
+              : (isDesertI ? [0.72, 0.56, 0.38]
+                : (isCityI ? [0.62, 0.61, 0.59] : [0.30, 0.27, 0.24])));
+          const nVent = Math.round((this.mode === 'survey' ? 28 : 22) * Math.max(0.65, survFx));
+          const ventVel = Math.max(0.00022, Math.min(0.032, craterRad * 26.0));
+          const ventBuoy = b.hasAtmo ? Math.max(0.00035, Math.min(0.045, craterRad * 9.5)) : 0.0;
+          const colHeightMax = Math.max(0.00004, Math.min(0.055, craterRad * 4.8));
+          for (let vk = 0; vk < nVent; vk++) {
+            const vf = vk / Math.max(1, nVent - 1);
+            const va = vf * 11.4 + Math.random() * 1.4;
+            const colR = craterRad * (0.12 + vf * 0.28) * Math.random();
+            const hSeed = vf * colHeightMax * 0.52;
+            const vx0 = baseX + (t1x * Math.cos(va) + t2x * Math.sin(va)) * colR + nx * hSeed;
+            const vy0 = baseY + (t1y * Math.cos(va) + t2y * Math.sin(va)) * colR + ny * hSeed;
+            const vz0 = baseZ + (t1z * Math.cos(va) + t2z * Math.sin(va)) * colR + nz * hSeed;
+            const upSpd = ventVel * (0.35 + vf * 0.95) * (0.8 + Math.random() * 0.4);
+            const outSpd = ventVel * (0.04 + vf * 0.14);
+            const pvx = (t1x * Math.cos(va) + t2x * Math.sin(va)) * outSpd + nx * upSpd;
+            const pvy = (t1y * Math.cos(va) + t2y * Math.sin(va)) * outSpd + ny * upSpd;
+            const pvz = (t1z * Math.cos(va) + t2z * Math.sin(va)) * outSpd + nz * upSpd;
+            const vSz = Math.max(0.000018, Math.min(0.048, craterRad * (0.28 + vf * 0.56) * (0.85 + Math.random() * 0.35)));
+            const vLife = (b.hasAtmo ? (14.0 + vf * 12.0) : (2.6 + vf * 2.2)) * (this.mode === 'survey' ? 0.65 : 1.0);
+            const shade = 0.84 + vf * 0.28;
+            this.spawnParticle(
+              vx0, vy0, vz0, pvx, pvy, pvz,
+              Math.min(1, ventCol[0] * shade), Math.min(1, ventCol[1] * shade), Math.min(1, ventCol[2] * shade),
+              0.56 * (1.0 - vf * 0.25), vSz, 1.0, vLife,
+              (isOcean || isGlacierI) ? 330 : (620 - vf * 200), ventBuoy * (0.8 + vf * 0.5)
+            );
+          }
+          // Attach continuous post-impact crater smoke/steam vent emitter for ~10-16 s!
+          if (impRec && b.hasAtmo && !isHoriz) {
+            impRec.ventTimer = 0;
+            impRec.ventDur = Math.max(9.5, Math.min(17.5, 9.5 + Math.log10(Math.max(0.1, proj.diam)) * 2.3));
+            impRec.ventAccum = 0;
+            impRec.ventBaseX = baseX; impRec.ventBaseY = baseY; impRec.ventBaseZ = baseZ;
+            impRec.ventT1 = [t1x, t1y, t1z]; impRec.ventT2 = [t2x, t2y, t2z];
+            impRec.ventCol = ventCol;
+            impRec.ventIsSteam = !!(isOcean || isGlacierI || proj.mat === 'ice');
+          }
+        }
       }
 
       // 3. Layer-Hardness Ballistic Ejecta: Brittle Crust shatters into angular rock shards; deep ocean suppresses rock boulders on <450 m splashes!
@@ -13857,19 +13952,15 @@
       }
 
       if (spaceHeld) {
-        if (this.shipState === 'landed' && isSolidWorld) {
-          this.initiateTakeOff();
-        } else if (this.shipState === 'takeoff' || (this.shipState === 'hover' && aglFt0 < 2000 && this.shipSpeedMph < 160)) {
-          if (this.shipTakeoffT <= 0 || this.shipTakeoffT >= 0.35) {
-            this.shipVtolVel = Math.min(0.000014 * vtolScale, this.shipVtolVel + 0.000016 * vtolScale * dt);
-            if (this.shipTargetMph < 220) this.shipTargetMph = Math.min(220, this.shipTargetMph + 115 * dt);
-          }
+        if (this.shipState === 'hover' && aglFt0 < 2000 && this.shipSpeedMph < 160) {
+          this.shipVtolVel = Math.min(0.000014 * vtolScale, this.shipVtolVel + 0.000016 * vtolScale * dt);
+          if (this.shipTargetMph < 220) this.shipTargetMph = Math.min(220, this.shipTargetMph + 115 * dt);
         } else {
           const altBoostFloor = atmo.trueAltKm > Math.max(80, karmanKm * 0.8) ? 18000 : (atmo.trueAltKm > 12 ? 3200 : 850);
           if (this.shipTargetMph < altBoostFloor) this.shipTargetMph = Math.min(altBoostFloor, this.shipTargetMph + altBoostFloor * dt * 0.9);
           boostMult = 1.65;
         }
-      } else if (this.shipTakeoffT <= 0) {
+      } else {
         this.shipTakeoffSpool *= Math.exp(-dt * 3.5);
         this.shipVtolVel *= Math.exp(-dt * (3.6 * Math.max(0.45, Math.pow(gRatio, 0.35))));
       }
@@ -13919,30 +14010,12 @@
         }
       }
 
-      // Flight State classification (Airless Moon/Mercury stay RCS hover/space; Non-solid worlds never 'landed'!)
-      if (!isSolidWorld && this.shipState === 'landed') {
-        this.shipState = isStarWorld ? 'space' : 'atmo';
-      }
-      if (this.shipState === 'takeoff' && aglFt0 > 140 && this.shipTakeoffT >= 1.10) {
-        this.shipState = !b.hasAtmo ? (this.shipSpeedMph < 85 ? 'hover' : 'space') : (this.shipSpeedMph < 65 ? 'hover' : 'atmo');
-      } else if (this.shipState !== 'landed' && this.shipState !== 'takeoff') {
-        if (this.disintegrated || isStarWorld) this.shipState = 'space';
-        else if (!b.hasAtmo) this.shipState = (aglFt0 < 1600 && this.shipSpeedMph < 85) ? 'hover' : 'space';
-        else if (atmo.trueAltKm >= Math.max(95, karmanKm)) this.shipState = 'space';
-        else if (isSolidWorld && this.shipSpeedMph < 60 && aglFt0 < 1600) this.shipState = 'hover';
-        else this.shipState = 'atmo';
-      }
-
-      // Parked on landing gear: pitching up or accelerating immediately lifts off freely (never traps pilot!)
-      if (this.shipState === 'landed') {
-        if (pitchIn > 0.12 || this.shipSpeedMph > 35 || Math.abs(rollIn) > 0) {
-          this.shipState = (!b.hasAtmo || atmo.trueAltKm >= Math.max(95, karmanKm)) ? 'space' : (this.shipSpeedMph < 45 ? 'hover' : 'atmo');
-          if (pitchIn > 0.12) this.shipVtolVel = Math.max(this.shipVtolVel, 0.0000018 * vtolScale);
-        } else {
-          rollIn = 0;
-          pitchIn = 0;
-        }
-      }
+      // Flight State classification (always cleanly airborne above treeline — no parked 'landed' or 'takeoff' state!)
+      if (this.disintegrated || isStarWorld) this.shipState = 'space';
+      else if (!b.hasAtmo) this.shipState = (aglFt0 < 1600 && this.shipSpeedMph < 85) ? 'hover' : 'space';
+      else if (atmo.trueAltKm >= Math.max(95, karmanKm)) this.shipState = 'space';
+      else if (isSolidWorld && this.shipSpeedMph < 60 && aglFt0 < 1600) this.shipState = 'hover';
+      else this.shipState = 'atmo';
 
       // Soft-saturated atmospheric blend (0 on Moon/Mercury -> crisp 6-DOF vacuum RCS; dense & weighted on 92-bar Venus!)
       const atmoBlend = (this.shipState === 'space' || !hasAir) ? 0 : Math.min(1, 1.0 - Math.exp(-atmo.rho * 1.8));
@@ -14132,17 +14205,16 @@
       this.shipBufPitch = totalBuf > 0.0001 ? (Math.random() - 0.5) * totalBuf : 0;
       this.shipBufRoll  = totalBuf > 0.0001 ? (Math.random() - 0.5) * totalBuf * 1.4 : 0;
 
-      // Advance 64-bit position along true velocity direction + VTOL vertical thrust + non-solid buoyancy!
+      // Advance 64-bit position along true velocity direction + VTOL vertical thrust + clip-proof treeline floor!
+      const minAglBody = this.getMinSurveyAgl();
       const unitsPerSec = (this.shipSpeedMph * 0.00044704) / rBodyKm;
       const totalDist = unitsPerSec * dt;
-      const maxStepU = (!this.disintegrated && safeClearance < 0.0025)
-        ? Math.max(0.000018, safeClearance * 0.45)
+      const maxStepU = (!this.disintegrated && agl0 < 0.018)
+        ? Math.max(minAglBody * 0.45, Math.min(0.0006, safeClearance * 0.35))
         : 0.002;
-      const subSteps = !this.disintegrated && totalDist > maxStepU ? Math.min(16, Math.ceil(totalDist / maxStepU)) : 1;
+      const subSteps = !this.disintegrated && totalDist > maxStepU ? Math.min(24, Math.ceil(totalDist / maxStepU)) : 1;
       const subDist = totalDist / subSteps;
       const subDt = dt / subSteps;
-      const minAglBody = this.getMinSurveyAgl();
-      const gearAglBody = this.getGearEyeAgl();
       const activeCellAng = this._surveyCubeOn ? (this._surveyBaseCellAng || 0) : 0;
 
       for (let s = 0; s < subSteps; s++) {
@@ -14162,14 +14234,11 @@
         this.shipPos[1] += this.shipVelDir[1] * subDist;
         this.shipPos[2] += this.shipVelDir[2] * subDist;
 
-        // VTOL hover/takeoff vertical climb or Hold-X auto-touchdown descent when slow over solid land!
+        // VTOL hover vertical trim (never dives below treeline floor!)
         let vertVel = this.shipVtolVel + floorBuoyVel;
         if (this.shipState === 'hover' && !spaceHeld && this.shipSpeedMph < 20) {
           if (k['ArrowUp'] || this.touchStickY > 0.25) vertVel += 0.0000035 * vtolScale;
           else if (k['ArrowDown'] || this.touchStickY < -0.25) vertVel -= 0.0000028 * vtolScale;
-          else if (xHeld && aglFt0 < 700 && isSolidWorld && (!isEarthWorld || surf0.baseH > surf0.seaLevel)) {
-            vertVel -= Math.min(0.0000035 * vtolScale, Math.max(0.0000007 * vtolScale, agl0 * 1.4));
-          }
         }
         if (Math.abs(vertVel) > 1e-10) {
           const rV = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
@@ -14201,98 +14270,84 @@
             }
           } else {
             const surf = this.getTerrainAndCraterAt(dirX, dirY, dirZ);
-            const isLand = !isEarthWorld || surf.baseH > surf.seaLevel;
             let effSurfR = surf.radius;
-            if (activeCellAng > 0 && (r - surf.radius) < 0.000025) {
-              // Match rendered CDLOD Ring-0 height envelope so camera never clips through a valley or crater mesh chord!
+            if (activeCellAng > 0 && (r - surf.radius) < minAglBody * 6.0) {
               const surfMesh = this.getTerrainAndCraterAt(dirX, dirY, dirZ, activeCellAng);
               if (surfMesh.radius > effSurfR) effSurfR = surfMesh.radius;
             }
-            if ((r - effSurfR) < 0.000008 && this.shipState !== 'landed') {
-              // Tight 2.5 m cockpit safety envelope prevents near-plane clipping into steep cliffs & crater walls!
-              const probeAng = Math.max(4.0e-7, 2.5 / (rBodyKm * 1000.0));
+            if ((r - effSurfR) < minAglBody * 5.0) {
+              // Impenetrable 8-point safety envelope (4 radial shoulders + 2 forward velocity lookahead probes) -> ZERO ground, hill, tree, or crater-wall clipping!
+              const probeAng = Math.max(minAglBody * 0.90, 48.0 / (rBodyKm * 1000.0));
               const fProbe = this.shipFwd;
               const rProbe = this.shipRight;
-              const sF = this.getTerrainAndCraterAt(dirX + fProbe[0] * probeAng, dirY + fProbe[1] * probeAng, dirZ + fProbe[2] * probeAng, activeCellAng).radius;
-              const sL = this.getTerrainAndCraterAt(dirX - rProbe[0] * probeAng, dirY - rProbe[1] * probeAng, dirZ - rProbe[2] * probeAng, activeCellAng).radius;
-              const sR = this.getTerrainAndCraterAt(dirX + rProbe[0] * probeAng, dirY + rProbe[1] * probeAng, dirZ + rProbe[2] * probeAng, activeCellAng).radius;
-              effSurfR = Math.max(effSurfR, sF, sL, sR);
-            }
-            const floorAgl = this.shipState === 'landed'
-              ? gearAglBody * (1 - this.shipGearCompress * 0.22)
-              : minAglBody;
-            const minR = effSurfR + floorAgl;
-
-            if (this.shipState === 'landed') {
-              if (!isLand) {
-                this.shipState = 'hover';
-              } else {
-                this.shipPos[0] = dirX * minR;
-                this.shipPos[1] = dirY * minR;
-                this.shipPos[2] = dirZ * minR;
+              const sF = this.getTerrainAndCraterAt(dirX + fProbe[0] * probeAng, dirY + fProbe[1] * probeAng, dirZ + fProbe[2] * probeAng).radius;
+              const sB = this.getTerrainAndCraterAt(dirX - fProbe[0] * probeAng, dirY - fProbe[1] * probeAng, dirZ - fProbe[2] * probeAng).radius;
+              const sL = this.getTerrainAndCraterAt(dirX - rProbe[0] * probeAng, dirY - rProbe[1] * probeAng, dirZ - rProbe[2] * probeAng).radius;
+              const sR = this.getTerrainAndCraterAt(dirX + rProbe[0] * probeAng, dirY + rProbe[1] * probeAng, dirZ + rProbe[2] * probeAng).radius;
+              effSurfR = Math.max(effSurfR, sF, sB, sL, sR);
+              if (unitsPerSec > 1e-6) {
+                const vLook1 = Math.min(Math.max(probeAng * 1.4, unitsPerSec * 0.35), 650.0 / (rBodyKm * 1000.0));
+                const vLook2 = Math.min(Math.max(probeAng * 2.2, unitsPerSec * 0.70), 950.0 / (rBodyKm * 1000.0));
+                const vd = this.shipVelDir;
+                const sV1 = this.getTerrainAndCraterAt(dirX + vd[0] * vLook1, dirY + vd[1] * vLook1, dirZ + vd[2] * vLook1).radius;
+                const sV2 = this.getTerrainAndCraterAt(dirX + vd[0] * vLook2, dirY + vd[1] * vLook2, dirZ + vd[2] * vLook2).radius;
+                effSurfR = Math.max(effSurfR, sV1, sV2);
               }
-            } else if (this.shipState === 'takeoff' && this.shipTakeoffT < 0.35) {
-              const padR = surf.radius + gearAglBody * (1 - this.shipGearCompress * 0.22);
-              this.shipPos[0] = dirX * padR;
-              this.shipPos[1] = dirY * padR;
-              this.shipPos[2] = dirZ * padR;
-            } else {
-              const velDotUp = this.shipVelDir[0] * dirX + this.shipVelDir[1] * dirY + this.shipVelDir[2] * dirZ;
-              const sinkFps = Math.max(0, -velDotUp * this.shipSpeedMph * 1.46667 - Math.min(0, vertVel) * rBodyKm * 3280.84);
-              const rollDegAbs = Math.abs(rollRadNow * 180 / Math.PI);
-              // Only snap to parked landing gear when genuinely stopping/braking slow & nearly level (never trap fast low flyers!)
-              const canSafeLand = this.shipState !== 'takeoff' && isLand && sinkFps < 18 && rollDegAbs < 18 &&
-                (this.shipSpeedMph < 18 || (xHeld && this.shipSpeedMph < 35));
+            }
+            const minR = effSurfR + minAglBody;
 
-              if (canSafeLand && r <= effSurfR + gearAglBody) {
-                this.shipState = 'landed';
-                this.shipGearVel = Math.min(5.0, 1.4 + sinkFps * 0.14);
-                this.shipGearCompress = Math.min(0.55, 0.10 + sinkFps * 0.014);
-                this.shipBounceShake = Math.min(0.22, 0.06 + sinkFps * 0.006);
-                this.sound.playTouchdown(Math.min(0.85, 0.24 + sinkFps * 0.022));
-                this.shipVtolVel = 0;
-                this.shipTargetMph = Math.min(this.shipTargetMph, this.shipSpeedMph * 0.35);
-                const landR = effSurfR + gearAglBody * (1 - this.shipGearCompress * 0.22);
-                this.shipPos[0] = dirX * landR;
-                this.shipPos[1] = dirY * landR;
-                this.shipPos[2] = dirZ * landR;
-              } else if (r < minR) {
-                // Pure Clip-Free Tangent-Slide Terrain Floor (fly down to ~1 ft freely; ZERO camera spin, ZERO bounce, ZERO forced attitude hijack!)
-                this.shipPos[0] = dirX * minR;
-                this.shipPos[1] = dirY * minR;
-                this.shipPos[2] = dirZ * minR;
+            if (r < minR) {
+              // Impenetrable Treeline Terrain Floor: clamps strictly above trees & slopes, slides tangentially, ZERO clipping!
+              this.shipPos[0] = dirX * minR;
+              this.shipPos[1] = dirY * minR;
+              this.shipPos[2] = dirZ * minR;
+              if (this.shipVtolVel < 0) this.shipVtolVel = 0;
 
-                const epsS = Math.max(1.2e-6, 5.0 / (rBodyKm * 1000.0));
-                const refX = Math.abs(dirY) < 0.9 ? 0 : 1, refY = Math.abs(dirY) < 0.9 ? 1 : 0;
-                let t1x = refY * dirZ, t1y = -refX * dirZ, t1z = refX * dirY - refY * dirX;
-                const t1l = Math.hypot(t1x, t1y, t1z) || 1;
-                t1x /= t1l; t1y /= t1l; t1z /= t1l;
-                const t2x = dirY * t1z - dirZ * t1y, t2y = dirZ * t1x - dirX * t1z, t2z = dirX * t1y - dirY * t1x;
-                const sA = this.getTerrainAndCraterAt(dirX + t1x * epsS, dirY + t1y * epsS, dirZ + t1z * epsS, activeCellAng).radius;
-                const sB = this.getTerrainAndCraterAt(dirX + t2x * epsS, dirY + t2y * epsS, dirZ + t2z * epsS, activeCellAng).radius;
-                const g1 = Math.max(-0.65, Math.min(0.65, (sA - surf.radius) / epsS));
-                const g2 = Math.max(-0.65, Math.min(0.65, (sB - surf.radius) / epsS));
-                const surfNorm = norm3([dirX - t1x * g1 - t2x * g2, dirY - t1y * g1 - t2y * g2, dirZ - t1z * g1 - t2z * g2]);
+              const epsS = Math.max(1.2e-6, 12.0 / (rBodyKm * 1000.0));
+              const refX = Math.abs(dirY) < 0.9 ? 0 : 1, refY = Math.abs(dirY) < 0.9 ? 1 : 0;
+              let t1x = refY * dirZ, t1y = -refX * dirZ, t1z = refX * dirY - refY * dirX;
+              const t1l = Math.hypot(t1x, t1y, t1z) || 1;
+              t1x /= t1l; t1y /= t1l; t1z /= t1l;
+              const t2x = dirY * t1z - dirZ * t1y, t2y = dirZ * t1x - dirX * t1z, t2z = dirX * t1y - dirY * t1x;
+              const sA = this.getTerrainAndCraterAt(dirX + t1x * epsS, dirY + t1y * epsS, dirZ + t1z * epsS).radius;
+              const sB = this.getTerrainAndCraterAt(dirX + t2x * epsS, dirY + t2y * epsS, dirZ + t2z * epsS).radius;
+              const g1 = Math.max(-0.65, Math.min(0.65, (sA - surf.radius) / epsS));
+              const g2 = Math.max(-0.65, Math.min(0.65, (sB - surf.radius) / epsS));
+              const surfNorm = norm3([dirX - t1x * g1 - t2x * g2, dirY - t1y * g1 - t2y * g2, dirZ - t1z * g1 - t2z * g2]);
 
-                const vDotN = this.shipVelDir[0] * surfNorm[0] + this.shipVelDir[1] * surfNorm[1] + this.shipVelDir[2] * surfNorm[2];
-                if (vDotN < 0) {
-                  this.shipVelDir = norm3([
-                    this.shipVelDir[0] - surfNorm[0] * vDotN,
-                    this.shipVelDir[1] - surfNorm[1] * vDotN,
-                    this.shipVelDir[2] - surfNorm[2] * vDotN
-                  ]);
-                  const impFrac = Math.min(1, -vDotN);
-                  // Gentle energy bleed ONLY on steep head-on slams (0 on shallow low-altitude skimming!)
-                  if (impFrac > 0.25) {
-                    const scrub = Math.min(0.14, (impFrac - 0.25) * (impFrac - 0.25) * 0.22);
-                    this.shipSpeedMph *= (1.0 - scrub);
-                    this.shipBounceShake = Math.max(this.shipBounceShake, Math.min(0.28, (impFrac - 0.25) * 0.35));
-                    if (this.simTime - (this._lastRepulsorSfxT || -9) > 0.45 && this.shipSpeedMph > 60) {
-                      this._lastRepulsorSfxT = this.simTime;
-                      this.sound.playTouchdown(Math.min(0.75, 0.25 + impFrac * 0.45));
-                    }
+              // Remove any inward velocity component against BOTH local slope normal AND planet radial up!
+              const vDotN = this.shipVelDir[0] * surfNorm[0] + this.shipVelDir[1] * surfNorm[1] + this.shipVelDir[2] * surfNorm[2];
+              if (vDotN < 0) {
+                this.shipVelDir = norm3([
+                  this.shipVelDir[0] - surfNorm[0] * vDotN,
+                  this.shipVelDir[1] - surfNorm[1] * vDotN,
+                  this.shipVelDir[2] - surfNorm[2] * vDotN
+                ]);
+                const impFrac = Math.min(1, -vDotN);
+                if (impFrac > 0.25) {
+                  const scrub = Math.min(0.14, (impFrac - 0.25) * (impFrac - 0.25) * 0.22);
+                  this.shipSpeedMph *= (1.0 - scrub);
+                  this.shipBounceShake = Math.max(this.shipBounceShake, Math.min(0.24, (impFrac - 0.25) * 0.30));
+                  if (this.simTime - (this._lastRepulsorSfxT || -9) > 0.45 && this.shipSpeedMph > 60) {
+                    this._lastRepulsorSfxT = this.simTime;
+                    this.sound.playTouchdown(Math.min(0.75, 0.25 + impFrac * 0.45));
                   }
                 }
+              }
+              const vDotU2 = this.shipVelDir[0] * dirX + this.shipVelDir[1] * dirY + this.shipVelDir[2] * dirZ;
+              if (vDotU2 < 0) {
+                this.shipVelDir = norm3([
+                  this.shipVelDir[0] - dirX * vDotU2,
+                  this.shipVelDir[1] - dirY * vDotU2,
+                  this.shipVelDir[2] - dirZ * vDotU2
+                ]);
+              }
+              // Gentle nose-up relief ONLY if nose is plunging straight into the floor while clamped at treeline!
+              const fwdDotU = this.shipFwd[0] * dirX + this.shipFwd[1] * dirY + this.shipFwd[2] * dirZ;
+              if (fwdDotU < -0.22 && this.shipSpeedMph > 15) {
+                const liftAng = Math.min(0.06, (-0.22 - fwdDotU) * 0.35);
+                this.shipFwd = norm3(rotateAroundAxis(this.shipFwd, this.shipRight, liftAng));
+                this.shipUp  = norm3(rotateAroundAxis(this.shipUp, this.shipRight, liftAng));
               }
             }
           }
@@ -14555,6 +14610,36 @@
         for (let i = 0; i < this.impacts.length; i++) {
           const im = this.impacts[i];
           im.age += dtImp;
+          // Continuous rising dust/smoke/steam vent column from smaller solid/ocean impact craters!
+          if (im.ventDur > 0 && im.ventTimer < im.ventDur && this.body && this.body.hasAtmo) {
+            im.ventTimer += dtImp;
+            const vFade = Math.max(0, 1.0 - im.ventTimer / im.ventDur);
+            im.ventAccum = (im.ventAccum || 0) + dtImp * (4.2 + 3.2 * vFade);
+            while (im.ventAccum >= 1.0) {
+              im.ventAccum -= 1.0;
+              const va = Math.random() * Math.PI * 2;
+              const t1 = im.ventT1 || [1, 0, 0], t2 = im.ventT2 || [0, 0, 1];
+              const radOff = im.craterRad * (0.06 + Math.random() * 0.20);
+              const px = im.ventBaseX + (t1[0] * Math.cos(va) + t2[0] * Math.sin(va)) * radOff;
+              const py = im.ventBaseY + (t1[1] * Math.cos(va) + t2[1] * Math.sin(va)) * radOff;
+              const pz = im.ventBaseZ + (t1[2] * Math.cos(va) + t2[2] * Math.sin(va)) * radOff;
+              const vUp = Math.max(0.00018, Math.min(0.022, im.craterRad * 16.0)) * (0.55 + 0.65 * vFade);
+              const drift = vUp * 0.16;
+              const vc = im.ventCol || [0.32, 0.29, 0.26];
+              const sz = Math.max(0.000018, Math.min(0.042, im.craterRad * (0.26 + Math.random() * 0.34)));
+              const buoy = Math.max(0.00028, Math.min(0.036, im.craterRad * 7.5)) * (0.65 + 0.5 * vFade);
+              this.spawnParticle(
+                px, py, pz,
+                im.nx * vUp + t1[0] * drift + (t2[0] * (Math.random() - 0.5)) * drift,
+                im.ny * vUp + t1[1] * drift + (t2[1] * (Math.random() - 0.5)) * drift,
+                im.nz * vUp + t1[2] * drift + (t2[2] * (Math.random() - 0.5)) * drift,
+                vc[0], vc[1], vc[2],
+                0.42 * vFade, sz, 1.0,
+                (7.5 + Math.random() * 6.5) * (isSrv ? 0.65 : 1.0),
+                im.ventIsSteam ? 320 : (460 + 260 * vFade), buoy
+              );
+            }
+          }
           if (im.shockSpeed > 0) {
             const capRad = im.maxShockRad > 0 ? Math.min(Math.PI * 1.18, im.maxShockRad) : (Math.PI * 1.18);
             im.shockRad = Math.min(capRad, im.shockRad + im.shockSpeed * dtImp);
@@ -16815,6 +16900,8 @@
         gl.uniform3fv(this.uSky.uAtmoDay, bodyAtmoDay);
         gl.uniform1f(this.uSky.uExposure, this.camExposure);
         gl.uniform1f(this.uSky.uIsSun, this.bodyKey === 'sun' ? 1.0 : 0.0);
+        gl.uniform1f(this.uSky.uTime, this.simTime);
+        gl.uniform1i(this.uSky.uBodyId, bId);
         gl.bindVertexArray(this.skyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.depthFunc(gl.LESS);
@@ -17142,8 +17229,8 @@
         }
         gl.uniform1i(this.uDeck.uImpCount, this.impacts.length);
         gl.bindVertexArray(this.deckVao);
-        // Outside cloud deck altitude band (< 1.8 km or > 14.5 km), draw only the nearer single layer (50% less cloud fill-rate!)
-        if (trueAltKm < 1.8 || trueAltKm > 14.5) {
+        // Draw both tropospheric cumulus & upper altocumulus layers on desktop for rich sky parallax (1 layer when high in space > 18 km or mobile)
+        if (IS_MOBILE ? (trueAltKm < 1.8 || trueAltKm > 14.5) : (trueAltKm > 18.0)) {
           const halfDeck = this.deckIdxCount >> 1;
           const byteOff = shipR > deckBaseR + deckGap * 0.5 ? halfDeck * 2 : 0;
           gl.drawElements(gl.TRIANGLES, halfDeck, gl.UNSIGNED_SHORT, byteOff);
@@ -19448,7 +19535,7 @@
     if (!surfaceAltBtn || !def) return;
     if (def.kind === 'star') surfaceAltBtn.textContent = 'Corona';
     else if (def.kind === 'gas' || def.kind === 'ice') surfaceAltBtn.textContent = 'Cloud Tops';
-    else surfaceAltBtn.textContent = 'Surface';
+    else surfaceAltBtn.textContent = 'Low Alt';
   }
 
   const metricPrimaryCard    = document.getElementById('metricPrimaryCard');
@@ -19605,7 +19692,7 @@
     const bDef = sim.body || SOLAR_BODIES.earth;
     if (sim.spawnBeaconDir) {
       const biome = sim.getShipBiome(sim.spawnBeaconDir);
-      const lowAltLabel = bDef.kind === 'star' ? 'Corona' : ((bDef.kind === 'gas' || bDef.kind === 'ice') ? 'Cloud Tops' : 'Surface (0 ft)');
+      const lowAltLabel = bDef.kind === 'star' ? 'Corona' : ((bDef.kind === 'gas' || bDef.kind === 'ice') ? 'Cloud Tops' : 'Low Alt (~300 ft)');
       const altStr = sim.spawnAltMiles <= 0.01 ? lowAltLabel : (sim.spawnAltMiles >= 500 ? 'Orbit' : `${sim.spawnAltMiles} mi`);
       const selIdx = sim.spawnSelectedSiteId != null
         ? sim.impactSites.findIndex(s => s.id === sim.spawnSelectedSiteId)
@@ -19773,9 +19860,6 @@
   const btnLevelEl        = document.getElementById('btnLevelShip');
 
   function getSpeedBtnState() {
-    if (sim.shipState === 'landed') {
-      return (sim.shipSpeedMph <= 2 && sim.shipTargetMph <= 1) ? 'landed-idle' : 'landed-taxi';
-    }
     if (sim.shipTargetMph <= 1 && sim.shipSpeedMph <= 2) return 'air-hover';
     if (sim.shipTargetMph <= 60 && sim.shipSpeedMph <= 65) return 'air-slow';
     return 'air-fast';
@@ -19783,28 +19867,25 @@
 
   function syncSpeedButtonsUI(st = getSpeedBtnState()) {
     if (btnThrottleDown) {
-      const isStop = st === 'landed-taxi' || st === 'air-slow' || st === 'air-hover';
+      const isStop = st === 'air-slow' || st === 'air-hover';
       const isParked = st === 'air-hover';
-      const isDisabled = st === 'landed-idle' || st === 'air-hover';
+      const isDisabled = st === 'air-hover';
       if (throttleDownLabel) throttleDownLabel.textContent = isStop ? 'Stop' : '\u2212';
       btnThrottleDown.classList.toggle('is-stop', isStop);
       btnThrottleDown.classList.toggle('is-parked', isParked);
       btnThrottleDown.disabled = isDisabled;
-      btnThrottleDown.title = st === 'landed-idle' ? 'Parked (0 mph)'
-        : st === 'landed-taxi' ? 'Brake to Stop (X)'
-        : st === 'air-hover' ? 'Hovering (0 mph)'
+      btnThrottleDown.title = st === 'air-hover' ? 'Hovering (0 mph)'
         : st === 'air-slow' ? 'Stop / Hover Brake (X)'
         : 'Decrease Speed (S)';
       btnThrottleDown.setAttribute('aria-label', isStop ? 'Stop or Hover Brake' : 'Decrease Speed');
     }
     if (btnThrottleUp) {
-      const isTakeoff = st === 'landed-idle' || st === 'landed-taxi';
-      if (throttleUpLabel) throttleUpLabel.textContent = isTakeoff ? 'Takeoff' : '+';
-      iconTakeoffArrow?.classList.toggle('hidden', !isTakeoff);
-      btnThrottleUp.classList.toggle('is-takeoff', isTakeoff);
+      if (throttleUpLabel) throttleUpLabel.textContent = '+';
+      iconTakeoffArrow?.classList.add('hidden');
+      btnThrottleUp.classList.remove('is-takeoff');
       btnThrottleUp.disabled = false;
-      btnThrottleUp.title = isTakeoff ? 'Takeoff from Surface (Space)' : 'Increase Speed (W)';
-      btnThrottleUp.setAttribute('aria-label', isTakeoff ? 'Takeoff' : 'Increase Speed');
+      btnThrottleUp.title = 'Increase Speed (W)';
+      btnThrottleUp.setAttribute('aria-label', 'Increase Speed');
     }
   }
 

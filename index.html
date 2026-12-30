@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=29" />
+  <link rel="stylesheet" href="style.css?v=31" />
 </head>
 <body>
   <div id="app">
@@ -37,10 +37,7 @@
             <line x1="4.5" y1="17" x2="19.5" y2="17" />
           </svg>
         </button>
-        <div class="brand-mark">
-          <span class="brand-dot"></span>
-          <span class="brand-title">GlobaStrike</span>
-        </div>
+        <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo" draggable="false" />
       </div>
 
       <div class="flow-nav-wrap">
@@ -396,7 +393,7 @@
         </div>
         <span class="dock-divider"></span>
         <div class="spawn-alt-group" role="group" aria-label="Spawn Altitude">
-          <button class="speed-btn is-active" data-spawn-mi="0">Surface</button>
+          <button class="speed-btn is-active" data-spawn-mi="0">Low Alt</button>
           <button class="speed-btn" data-spawn-mi="800">Orbit</button>
         </div>
         <span class="dock-divider"></span>
@@ -578,8 +575,7 @@
         <div class="pane-content">
           <div class="pause-header">
             <div class="pause-brand-wrap">
-              <span class="brand-dot"></span>
-              <span class="pause-brand">GLOBASTRIKE</span>
+              <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo pause-brand-logo" draggable="false" />
               <span class="pause-badge">MENU</span>
             </div>
             <button id="btnPauseClose" class="g-icon-btn" title="Close Menu" aria-label="Close Menu">
@@ -774,6 +770,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=85"></script>
+  <script src="sim.js?v=87"></script>
 </body>
 </html>
