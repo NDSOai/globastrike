@@ -229,6 +229,12 @@
       this.noiseBuf = null;
       this.crackleBuf = null;
       this.hissBuf = null;
+      this.thunderBuf = null;
+      this.fractureBuf = null;
+      this.bubbleBuf = null;
+      this.nozzleBuf = null;
+      this.windBuf = null;
+      this.nWaveBuf = null;
       this.synthReady = false;
       this.prevGear = 0;
       this.prevSpeed = 0;
@@ -375,76 +381,290 @@
         const fadeLen = Math.max(64, Math.floor(sr * 0.064)); // 64 ms equal-power loop crossfade!
         const halfPi = Math.PI * 0.5;
 
-        // 1. Pre-baked deep brown-pink airframe/distant-boom noise buffer (2.8s seamless equal-power loop)
-        const nLen = Math.floor(sr * 2.8);
-        const nBuf = ctx.createBuffer(1, nLen, sr);
-        const nd = nBuf.getChannelData(0);
-        const nTail = new Float32Array(fadeLen);
-        let b0 = 0, b1 = 0, b2 = 0, b3 = 0;
-        // Pre-roll 0.15s so b0..b3 start at steady-state RMS instead of 0
-        const preRoll = Math.floor(sr * 0.15);
-        for (let i = 0; i < preRoll; i++) {
-          const w = Math.random() * 2 - 1;
-          b0 = 0.997 * b0 + w * 0.025;
-          b1 = 0.985 * b1 + w * 0.030;
-          b2 = 0.945 * b2 + w * 0.042;
-          b3 = 0.860 * b3 + w * 0.055;
-        }
-        for (let i = 0; i < nLen + fadeLen; i++) {
-          const w = Math.random() * 2 - 1;
-          b0 = 0.997 * b0 + w * 0.025;
-          b1 = 0.985 * b1 + w * 0.030;
-          b2 = 0.945 * b2 + w * 0.042;
-          b3 = 0.860 * b3 + w * 0.055;
-          const s = Math.max(-1, Math.min(1, (b0 + b1 + b2 + b3) * 1.45));
-          if (i < nLen) nd[i] = s;
-          else nTail[i - nLen] = s;
-        }
-        for (let i = 0; i < fadeLen; i++) {
-          const ang = (i / fadeLen) * halfPi;
-          nd[i] = nd[i] * Math.sin(ang) + nTail[i] * Math.cos(ang);
-        }
-        this.noiseBuf = nBuf;
+        // =========================================================================
+        // PRE-BAKED PHYSICALLY-MODELED STEREO AUDIO TEXTURE BUFFERS (~15ms once,
+        // ZERO external assets, ZERO runtime noise-filter CPU overhead, ZERO static tell!)
+        // =========================================================================
+        const normStereo = (buf, targetRms = 0.24, maxPeak = 0.92) => {
+          let sumSq = 0, peak = 1e-6, total = 0;
+          for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+            const d = buf.getChannelData(ch);
+            total += d.length;
+            for (let i = 0; i < d.length; i++) {
+              const v = d[i];
+              sumSq += v * v;
+              const a = Math.abs(v);
+              if (a > peak) peak = a;
+            }
+          }
+          const rms = Math.sqrt(sumSq / Math.max(1, total));
+          const gain = Math.min(maxPeak / peak, targetRms / Math.max(1e-5, rms));
+          for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+            const d = buf.getChannelData(ch);
+            for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * gain * 1.15) * 0.92;
+          }
+        };
 
-        // 2. Pre-baked sparse metallic/ceramic heat-shield expansion crackle buffer (2.6s seamless equal-power loop)
-        const cLen = Math.floor(sr * 2.6);
-        const cBuf = ctx.createBuffer(1, cLen, sr);
-        const cd = cBuf.getChannelData(0);
-        const cTail = new Float32Array(fadeLen);
-        let decay = 0, lp = 0;
-        for (let i = 0; i < cLen + fadeLen; i++) {
-          if (Math.random() < 0.00055) decay = (Math.random() < 0.5 ? 1 : -1) * (0.42 + Math.random() * 0.58);
-          const raw = decay + (Math.random() * 2 - 1) * 0.012;
-          lp += (raw - lp) * 0.42; // crisp damped ceramic/titanium tick
-          if (i < cLen) cd[i] = lp;
-          else cTail[i - cLen] = lp;
-          decay *= 0.86;
+        // 1. THUNDER & SEISMIC BEDROCK BUFFER (4.0s stereo circular loop: 56 clustered rolling pressure waves + canyon early reflections!)
+        const tLen = Math.floor(sr * 4.0);
+        const thunderBuf = ctx.createBuffer(2, tLen, sr);
+        const tL = thunderBuf.getChannelData(0), tR = thunderBuf.getChannelData(1);
+        const nClaps = 56;
+        const echoTaps = [[0.0, 1.0, 0.0], [0.036, 0.56, 0.0022], [0.086, 0.36, -0.0034], [0.154, 0.22, 0.0041], [0.238, 0.13, -0.0028]];
+        for (let k = 0; k < nClaps; k++) {
+          const startS = Math.floor(((k + Math.random() * 0.85) / nClaps) * tLen);
+          const f0 = 26 + Math.pow(Math.random(), 1.65) * 105; // 26..131 Hz seismic/thunder body modes
+          const f1 = f0 * (1.42 + Math.random() * 0.55);      // inharmonic bedrock/air cavity overtone
+          const durS = Math.floor(sr * (0.14 + Math.random() * 0.34));
+          const amp = (0.35 + Math.pow(Math.random(), 1.4) * 0.85);
+          const pan = (Math.random() - 0.5) * 1.3;
+          const gL0 = Math.cos((pan * 0.5 + 0.5) * halfPi);
+          const gR0 = Math.sin((pan * 0.5 + 0.5) * halfPi);
+          const ph0 = Math.random() * 6.283185;
+          const ph1 = Math.random() * 6.283185;
+          const invSr = 1 / sr;
+          for (let ti = 0; ti < echoTaps.length; ti++) {
+            const tapDelay = Math.floor(echoTaps[ti][0] * sr);
+            const tapAmp = amp * echoTaps[ti][1];
+            const haasR = Math.floor(echoTaps[ti][2] * sr);
+            const dampMul = 1.0 + ti * 0.22;
+            for (let i = 0; i < durS; i++) {
+              const t = i * invSr;
+              const u = i / durS;
+              // Asymmetric pressure wave: crisp 8ms rise, natural exponential decay + slight downward pitch sag
+              const env = (1 - Math.exp(-t * 110)) * Math.exp(-u * (3.2 * dampMul));
+              const pitchSag = 1.0 - 0.22 * u;
+              const w = Math.sin(ph0 + 6.283185 * f0 * pitchSag * t) * 0.72
+                      + Math.sin(ph1 + 6.283185 * f1 * pitchSag * t) * 0.28 * Math.exp(-u * 2.4);
+              const val = w * env * tapAmp;
+              const iL = (startS + tapDelay + i) % tLen;
+              const iR = (startS + tapDelay + haasR + i + tLen) % tLen;
+              tL[iL] += val * gL0;
+              tR[iR] += val * gR0;
+            }
+          }
         }
-        for (let i = 0; i < fadeLen; i++) {
-          const ang = (i / fadeLen) * halfPi;
-          cd[i] = cd[i] * Math.sin(ang) + cTail[i] * Math.cos(ang);
-        }
-        this.crackleBuf = cBuf;
-
-        // 2B. Pre-baked 3.1s true-stereo silky pink-white aerodynamic/RCS hiss buffer (zero periodic buzz!)
-        const hLen = Math.floor(sr * 3.1);
-        const hBuf = ctx.createBuffer(2, hLen, sr);
+        // Subtle low-passed non-stationary sub-turbulence glue between claps (never flat static!)
         for (let ch = 0; ch < 2; ch++) {
-          const hd = hBuf.getChannelData(ch);
-          const hTail = new Float32Array(fadeLen);
-          let hp = 0;
-          for (let i = 0; i < hLen + fadeLen; i++) {
+          const td = thunderBuf.getChannelData(ch);
+          let lpA = 0, lpB = 0;
+          const phSw = ch * 2.1;
+          for (let i = 0; i < tLen; i++) {
             const w = Math.random() * 2 - 1;
-            hp = hp * 0.58 + w * 0.42;
-            if (i < hLen) hd[i] = hp;
-            else hTail[i - hLen] = hp;
+            lpA = lpA * 0.965 + w * 0.035;
+            lpB = lpB * 0.940 + lpA * 0.060;
+            const swell = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin((i / tLen) * 6.283185 * 3 + phSw), 1.6);
+            td[i] += lpB * 1.35 * swell;
+          }
+        }
+        normStereo(thunderBuf, 0.28, 0.92);
+        this.thunderBuf = thunderBuf;
+        this.noiseBuf = thunderBuf;
+
+        // 2. MODAL BASALT / TITANIUM FRACTURE CASCADE BUFFER (3.2s stereo circular loop: 165 3-mode inharmonic rock/hull snaps!)
+        const fLen = Math.floor(sr * 3.2);
+        const fractureBuf = ctx.createBuffer(2, fLen, sr);
+        const fL = fractureBuf.getChannelData(0), fR = fractureBuf.getChannelData(1);
+        const nClusters = 36;
+        for (let c = 0; c < nClusters; c++) {
+          const cStart = Math.floor(Math.random() * fLen);
+          const cPan = (Math.random() - 0.5) * 1.4;
+          const nSnaps = 3 + Math.floor(Math.random() * 4);
+          for (let s = 0; s < nSnaps; s++) {
+            const sOff = cStart + Math.floor(Math.pow(Math.random(), 1.5) * sr * 0.095);
+            const f0 = 190 + Math.pow(Math.random(), 1.45) * 2150;
+            const m2 = f0 * (1.54 + Math.random() * 0.14);
+            const m3 = f0 * (2.62 + Math.random() * 0.26);
+            const decayT = 0.008 + Math.random() * 0.044;
+            const nSamp = Math.min(Math.floor(sr * decayT * 4.5), 4096);
+            const amp = 0.28 + Math.random() * 0.72;
+            const pan = Math.max(-0.9, Math.min(0.9, cPan + (Math.random() - 0.5) * 0.35));
+            const gL = Math.cos((pan * 0.5 + 0.5) * halfPi);
+            const gR = Math.sin((pan * 0.5 + 0.5) * halfPi);
+            const invSr = 1 / sr;
+            const k1 = 1 / decayT, k2 = 1 / (decayT * 0.62), k3 = 1 / (decayT * 0.36);
+            for (let i = 0; i < nSamp; i++) {
+              const t = i * invSr;
+              const atkE = i < 18 ? (i / 18) : 1.0;
+              // Crisp physical stone/metal strike: 3 inharmonic decaying modes + tiny 2ms contact impulse
+              const imp = i < 24 ? ((Math.random() * 2 - 1) * (1 - i / 24) * 0.42) : 0;
+              const modal = Math.sin(6.283185 * f0 * t) * Math.exp(-t * k1) * 0.58
+                          + Math.sin(6.283185 * m2 * t + 0.7) * Math.exp(-t * k2) * 0.28
+                          + Math.sin(6.283185 * m3 * t + 1.9) * Math.exp(-t * k3) * 0.14;
+              const val = (modal + imp) * atkE * amp;
+              const idx = (sOff + i) % fLen;
+              fL[idx] += val * gL;
+              fR[idx] += val * gR;
+            }
+          }
+        }
+        normStereo(fractureBuf, 0.24, 0.92);
+        this.fractureBuf = fractureBuf;
+        this.crackleBuf = fractureBuf;
+
+        // 3. MINNAERT OCEAN WATER BUBBLE & HYDRO-SURF BUFFER (3.4s stereo circular loop: 900 upward-chirping water bubbles + wave swells!)
+        const bLen = Math.floor(sr * 3.4);
+        const bubbleBuf = ctx.createBuffer(2, bLen, sr);
+        const bL = bubbleBuf.getChannelData(0), bR = bubbleBuf.getChannelData(1);
+        const nBubbles = 900;
+        for (let k = 0; k < nBubbles; k++) {
+          const bStart = Math.floor(Math.random() * bLen);
+          const fStart = 230 + Math.pow(Math.random(), 1.55) * 1850; // physical Minnaert bubble radii
+          const chirpMul = 1.35 + Math.random() * 0.55;              // authentic upward pitch glide as bubble rises/pinches!
+          const bDur = 0.006 + Math.random() * 0.026;
+          const nS = Math.floor(sr * bDur);
+          const amp = (0.20 + Math.random() * 0.80) * (fStart < 600 ? 1.25 : 0.78);
+          const pan = (Math.random() - 0.5) * 1.65;
+          const gL = Math.cos((pan * 0.5 + 0.5) * halfPi);
+          const gR = Math.sin((pan * 0.5 + 0.5) * halfPi);
+          const invSr = 1 / sr;
+          let ph = Math.random() * 6.283185;
+          for (let i = 0; i < nS; i++) {
+            const u = i / nS;
+            const fCur = fStart * (1.0 + (chirpMul - 1.0) * u * u);
+            ph += 6.283185 * fCur * invSr;
+            const env = Math.sin(u * Math.PI) * Math.exp(-u * 2.8);
+            const val = Math.sin(ph) * env * amp;
+            const idx = (bStart + i) % bLen;
+            bL[idx] += val * gL;
+            bR[idx] += val * gR;
+          }
+        }
+        // Layer 22 rolling low-frequency hydro-surf troughs so ocean crashes have massive water weight!
+        for (let w = 0; w < 22; w++) {
+          const wStart = Math.floor(Math.random() * bLen);
+          const wDur = Math.floor(sr * (0.25 + Math.random() * 0.45));
+          const fW = 75 + Math.random() * 145;
+          const pan = (Math.random() - 0.5) * 1.2;
+          const gL = Math.cos((pan * 0.5 + 0.5) * halfPi);
+          const gR = Math.sin((pan * 0.5 + 0.5) * halfPi);
+          let lpW = 0;
+          for (let i = 0; i < wDur; i++) {
+            const u = i / wDur;
+            const env = Math.sin(u * Math.PI);
+            lpW = lpW * 0.88 + (Math.random() * 2 - 1) * 0.12;
+            const val = (lpW * 1.4 + Math.sin(6.283185 * fW * (i / sr)) * 0.18) * env * 0.42;
+            const idx = (wStart + i) % bLen;
+            bL[idx] += val * gL;
+            bR[idx] += val * gR;
+          }
+        }
+        normStereo(bubbleBuf, 0.25, 0.90);
+        this.bubbleBuf = bubbleBuf;
+
+        // 4. METALLIC NOZZLE COMB-RESONATED THRUSTER BUFFER (3.1s stereo seamless loop: 3-tap hollow pipe comb + 38 Hz gas flutter!)
+        const zLen = Math.floor(sr * 3.1);
+        const nozzleBuf = ctx.createBuffer(2, zLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const zd = nozzleBuf.getChannelData(ch);
+          const zTail = new Float32Array(fadeLen);
+          const d1 = Math.max(12, Math.floor(sr * (ch === 0 ? 0.00142 : 0.00158)));
+          const d2 = Math.max(24, Math.floor(sr * (ch === 0 ? 0.00274 : 0.00256)));
+          const d3 = Math.max(36, Math.floor(sr * (ch === 0 ? 0.00438 : 0.00462)));
+          const ringLen = d3 + 4;
+          const ring = new Float32Array(ringLen);
+          let rIdx = 0, hp = 0, lp = 0;
+          const flutHz = ch === 0 ? 37.5 : 41.2;
+          const phF = ch * 1.7;
+          for (let i = 0; i < zLen + fadeLen; i++) {
+            const w = Math.random() * 2 - 1;
+            // Band-shaped pressurized turbulent core + subtle choked-nozzle flutter (37-41 Hz)
+            lp = lp * 0.52 + w * 0.48;
+            hp = lp - (hp * 0.14);
+            const flut = 0.78 + 0.22 * Math.sin(6.283185 * flutHz * (i / sr) + phF + 0.35 * Math.sin(6.283185 * 5.3 * (i / sr)));
+            const c1 = ring[(rIdx - d1 + ringLen) % ringLen];
+            const c2 = ring[(rIdx - d2 + ringLen) % ringLen];
+            const c3 = ring[(rIdx - d3 + ringLen) % ringLen];
+            // Hollow metal pipe comb-resonator (gives pressurized gas a physical tubular body instead of flat white hiss!)
+            const y = lp * 0.58 * flut + (c1 * 0.34 - c2 * 0.24 + c3 * 0.18);
+            ring[rIdx] = Math.max(-1.5, Math.min(1.5, y * 0.86));
+            rIdx = (rIdx + 1) % ringLen;
+            if (i < zLen) zd[i] = y;
+            else zTail[i - zLen] = y;
           }
           for (let i = 0; i < fadeLen; i++) {
             const ang = (i / fadeLen) * halfPi;
-            hd[i] = hd[i] * Math.sin(ang) + hTail[i] * Math.cos(ang);
+            zd[i] = zd[i] * Math.sin(ang) + zTail[i] * Math.cos(ang);
           }
         }
-        this.hissBuf = hBuf;
+        normStereo(nozzleBuf, 0.26, 0.90);
+        this.nozzleBuf = nozzleBuf;
+        this.hissBuf = nozzleBuf;
+
+        // 5. RESONANT AIRFRAME WIND & VORTEX BUFFER (3.6s stereo seamless loop: Karman eddies + 3 coupled fuselage cavity modes!)
+        const wLen = Math.floor(sr * 3.6);
+        const windBuf = ctx.createBuffer(2, wLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const wd = windBuf.getChannelData(ch);
+          const wTail = new Float32Array(fadeLen);
+          // 3 coupled damped fuselage-cavity resonant modes (biquad state-variable oscillators excited by air eddies!)
+          const fModes = ch === 0 ? [152, 428, 1085] : [164, 456, 1140];
+          const rModes = [0.986, 0.978, 0.968];
+          const gModes = [0.46, 0.32, 0.20];
+          const a1 = fModes.map((f, m) => -2 * rModes[m] * Math.cos(6.283185 * f / sr));
+          const a2 = rModes.map(r => r * r);
+          const s1 = [0, 0, 0], s2 = [0, 0, 0];
+          let edd1 = 0, edd2 = 0, shear = 0;
+          const phG = ch * 2.4;
+          for (let i = 0; i < wLen + fadeLen; i++) {
+            const x = Math.random() * 2 - 1;
+            edd1 = edd1 * 0.992 + x * 0.008;
+            edd2 = edd2 * 0.920 + x * 0.080;
+            shear = shear * 0.62 + x * 0.38;
+            const tSec = i / sr;
+            const gust = 0.58 + 0.42 * Math.sin(6.283185 * (2 / 3.6) * tSec + phG) * Math.cos(6.283185 * (1 / 3.6) * tSec + 0.8);
+            const excite = (edd2 * 0.72 + shear * 0.28) * (0.55 + 0.65 * gust);
+            let res = 0;
+            for (let m = 0; m < 3; m++) {
+              const y = excite * 0.055 - a1[m] * s1[m] - a2[m] * s2[m];
+              s2[m] = s1[m]; s1[m] = y;
+              res += y * gModes[m];
+            }
+            // Combine resonant titanium airframe body + silky laminar boundary shear + low pressure lumps
+            const out = res + edd1 * 4.8 * gust + shear * 0.16 * (0.65 + 0.35 * gust);
+            if (i < wLen) wd[i] = out;
+            else wTail[i - wLen] = out;
+          }
+          for (let i = 0; i < fadeLen; i++) {
+            const ang = (i / fadeLen) * halfPi;
+            wd[i] = wd[i] * Math.sin(ang) + wTail[i] * Math.cos(ang);
+          }
+        }
+        normStereo(windBuf, 0.25, 0.90);
+        this.windBuf = windBuf;
+
+        // 6. FRIEDLANDER / SUPERSONIC N-WAVE SHOCKFRONT PULSE BUFFER (0.30s mono: real compression->rarefaction N-wave + 3 sky echoes!)
+        const nwLen = Math.floor(sr * 0.30);
+        const nWaveBuf = ctx.createBuffer(1, nwLen, sr);
+        const nwd = nWaveBuf.getChannelData(0);
+        const nwTaps = [[0.0, 1.0, 0.024], [0.020, 0.42, 0.028], [0.052, 0.24, 0.036], [0.098, 0.13, 0.045]];
+        for (let ti = 0; ti < nwTaps.length; ti++) {
+          const t0 = Math.floor(nwTaps[ti][0] * sr);
+          const amp = nwTaps[ti][1];
+          const durW = nwTaps[ti][2];
+          const nS = Math.floor(sr * durW * 2.4);
+          for (let i = 0; i < nS && (t0 + i) < nwLen; i++) {
+            const t = i / sr;
+            const u = t / durW;
+            // True Friedlander blast pressure curve: razor 1.5ms rise -> positive overpressure -> negative rarefaction -> damped tail
+            const atkR = t < 0.0015 ? (t / 0.0015) : 1.0;
+            const fried = (1.0 - u) * Math.exp(-u * 1.45) * atkR;
+            // Tiny trailing tail-shock bump around u = 1.15 for authentic double-edge N-wave snap
+            const tailBump = -0.35 * Math.exp(-Math.pow((u - 1.15) / 0.16, 2));
+            nwd[t0 + i] += (fried + tailBump) * amp;
+          }
+        }
+        // Soft-saturate + gentle fadeout tail for crisp speaker punch without digital clipping
+        for (let i = 0; i < nwLen; i++) {
+          const tailF = i > nwLen - 400 ? ((nwLen - i) / 400) : 1.0;
+          nwd[i] = Math.tanh(nwd[i] * 1.35) * 0.92 * tailF;
+        }
+        this.nWaveBuf = nWaveBuf;
+
+        // Local aliases for continuous flight-bus wiring below
+        const nBuf = thunderBuf;
+        const cBuf = fractureBuf;
+        const hBuf = nozzleBuf;
 
         // 3. Pre-baked 0.18s Dark Cockpit Cabin Impulse Response (tight hull glue, lower CPU!)
         const irLen = Math.floor(sr * 0.18);
@@ -781,9 +1001,9 @@
         windBus.connect(flightDuck);
         windBus.connect(windRevSend).connect(cabinReverb);
 
-        // Wind Layer 1: Low Airframe Buffet / Transonic & Dense-World Body (85-320 Hz + dual gust & canopy flutter LFOs!)
+        // Wind Layer 1: Low Airframe Buffet / Transonic & Dense-World Body (uses resonant windBuf -> solid fuselage pressure!)
         const windBuffetSrc = ctx.createBufferSource();
-        windBuffetSrc.buffer = nBuf;
+        windBuffetSrc.buffer = windBuf;
         windBuffetSrc.loop = true;
         const windBuffetBP = ctx.createBiquadFilter();
         windBuffetBP.type = 'bandpass';
@@ -795,10 +1015,11 @@
         windBuffetGain.gain.value = 0.0001;
         windBuffetSrc.connect(windBuffetBP).connect(windBuffetMod).connect(windBuffetGain).connect(windBus);
 
-        // Wind Layer 2: Wide-Stereo Canopy Slipstream Shear (3.1s stereo hBuf -> HP 420-780 Hz -> LP 650-6400 Hz!)
+        // Wind Layer 2: Wide-Stereo Resonant Canopy Slipstream Shear (3.6s stereo windBuf -> fuselage cavity formants, ZERO static hiss!)
         const windShearSrc = ctx.createBufferSource();
-        windShearSrc.buffer = hBuf;
+        windShearSrc.buffer = windBuf;
         windShearSrc.loop = true;
+        windShearSrc.playbackRate.value = 1.04;
         const windShearHP = ctx.createBiquadFilter();
         windShearHP.type = 'highpass';
         windShearHP.frequency.value = 480;
@@ -813,8 +1034,9 @@
 
         // Wind Layer 3: Resonant Slipstream Edge / Haunting Mars Canyon Whistle / Reentry Plasma Roar
         const windWhistleSrc = ctx.createBufferSource();
-        windWhistleSrc.buffer = hBuf;
+        windWhistleSrc.buffer = windBuf;
         windWhistleSrc.loop = true;
+        windWhistleSrc.playbackRate.value = 0.96;
         const windWhistleBP = ctx.createBiquadFilter();
         windWhistleBP.type = 'bandpass';
         windWhistleBP.frequency.value = 1550;
@@ -2330,6 +2552,25 @@
         pg.connect(this.nodes.cabinReverb);
         punch.start(now); punch.stop(now + 0.26);
         this._autoDisconnect(punch, pFlt, pg);
+
+        // Authentic Friedlander N-Wave supersonic shock snap + airframe pressure slap!
+        if (this.nWaveBuf) {
+          const nwSrc = ctx.createBufferSource();
+          nwSrc.buffer = this.nWaveBuf;
+          nwSrc.playbackRate.value = 0.92 + Math.random() * 0.16;
+          const nwLp = ctx.createBiquadFilter();
+          nwLp.type = 'lowpass';
+          nwLp.frequency.setValueAtTime(1450, now);
+          nwLp.frequency.exponentialRampToValueAtTime(220, now + 0.24);
+          const nwg = ctx.createGain();
+          nwg.gain.setValueAtTime(0.001, now);
+          nwg.gain.linearRampToValueAtTime(0.22, now + 0.003);
+          nwg.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+          nwSrc.connect(nwLp).connect(nwg).connect(this.nodes.master);
+          nwg.connect(this.nodes.cabinReverb);
+          nwSrc.start(now); nwSrc.stop(now + 0.30);
+          this._autoDisconnect(nwSrc, nwLp, nwg);
+        }
       } catch (_) {}
     }
 
@@ -2429,7 +2670,7 @@
           return;
         }
 
-        // Default 'click': organic-glass micro-pop + tiny warm wooden-ceramic transient
+        // Default 'click': pure modal organic-glass micro-pop + damped 9ms wooden-ceramic overtone (ZERO white noise!)
         const o = ctx.createOscillator();
         o.type = 'sine';
         o.frequency.setValueAtTime(485 * jitter, now);
@@ -2442,21 +2683,17 @@
         o.start(now); o.stop(now + 0.028);
         this._autoDisconnect(o, g);
 
-        if (this.hissBuf) {
-          const ns = ctx.createBufferSource();
-          ns.buffer = this.hissBuf;
-          const bp = ctx.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.frequency.value = 1750 * jitter;
-          bp.Q.value = 2.4;
-          const ng = ctx.createGain();
-          ng.gain.setValueAtTime(0.0004, now);
-          ng.gain.linearRampToValueAtTime(0.016, now + 0.0015);
-          ng.gain.exponentialRampToValueAtTime(0.0004, now + 0.011);
-          ns.connect(bp).connect(ng).connect(dest);
-          ns.start(now); ns.stop(now + 0.015);
-          this._autoDisconnect(ns, bp, ng);
-        }
+        const m1 = ctx.createOscillator();
+        m1.type = 'sine';
+        m1.frequency.setValueAtTime(1480 * jitter, now);
+        m1.frequency.exponentialRampToValueAtTime(980 * jitter, now + 0.009);
+        const mg1 = ctx.createGain();
+        mg1.gain.setValueAtTime(0.0004, now);
+        mg1.gain.linearRampToValueAtTime(0.014, now + 0.0012);
+        mg1.gain.exponentialRampToValueAtTime(0.0004, now + 0.011);
+        m1.connect(mg1).connect(dest);
+        m1.start(now); m1.stop(now + 0.014);
+        this._autoDisconnect(m1, mg1);
       } catch (_) {}
     }
 
@@ -2546,28 +2783,29 @@
             this._autoDisconnect(spSrc, spBp, spG);
           }
 
-          // 1C. Shockfront Crack (single crack on terrestrial/ocean, authentic DOUBLE N-Wave slap 0ms + 72ms on Airburst!)
-          if (this.hissBuf && !isVacuum) {
-            const fireCrack = (tOff, gainMul, freqMul) => {
+          // 1C. Physical Friedlander N-Wave Shockfront Crack (single crack on ground/ocean, authentic DOUBLE N-Wave slap 0ms + 72ms on Airburst!)
+          if (this.nWaveBuf && !isVacuum) {
+            const fireCrack = (tOff, gainMul, rateMul) => {
               const tC = now + tOff;
               const cSrc = ctx.createBufferSource();
-              cSrc.buffer = this.hissBuf;
-              const cBp = ctx.createBiquadFilter();
-              cBp.type = 'bandpass';
-              cBp.frequency.setValueAtTime((360 + toneNorm * 680) * freqMul, tC);
-              cBp.frequency.exponentialRampToValueAtTime(125, tC + 0.24 + eNorm * 0.20);
-              cBp.Q.value = isAirburst ? 1.45 : 1.05;
+              cSrc.buffer = this.nWaveBuf;
+              cSrc.playbackRate.value = Math.max(0.45, Math.min(1.65, (1.18 - eNorm * 0.45) * rateMul * (0.94 + Math.random() * 0.12)));
+              const cLp = ctx.createBiquadFilter();
+              cLp.type = 'lowpass';
+              cLp.frequency.setValueAtTime((480 + toneNorm * 1350) * rateMul, tC);
+              cLp.frequency.exponentialRampToValueAtTime(140, tC + 0.24 + eNorm * 0.18);
+              cLp.Q.value = isAirburst ? 1.25 : 0.85;
               const cG = ctx.createGain();
               cG.gain.setValueAtTime(0.0005, tC);
-              cG.gain.linearRampToValueAtTime((0.075 + eNorm * 0.095) * punchScale * gainMul * masterScale, tC + 0.005);
-              cG.gain.exponentialRampToValueAtTime(0.0005, tC + 0.28 + eNorm * 0.24);
-              cSrc.connect(cBp).connect(cG).connect(impactOut);
+              cG.gain.linearRampToValueAtTime((0.14 + eNorm * 0.14) * punchScale * gainMul * masterScale, tC + 0.003);
+              cG.gain.exponentialRampToValueAtTime(0.0005, tC + 0.28 + eNorm * 0.22);
+              cSrc.connect(cLp).connect(cG).connect(impactOut);
               cG.connect(this.nodes.cabinReverb);
-              cSrc.start(tC, Math.random() * 2.4); cSrc.stop(tC + 0.32 + eNorm * 0.26);
-              this._autoDisconnect(cSrc, cBp, cG);
+              cSrc.start(tC); cSrc.stop(tC + 0.34 + eNorm * 0.24);
+              this._autoDisconnect(cSrc, cLp, cG);
             };
-            fireCrack(0, isAirburst ? 1.25 : 0.90, isAirburst ? 1.35 : 1.0);
-            if (isAirburst) fireCrack(0.072, 0.88, 1.12); // authentic supersonic N-wave double shock!
+            fireCrack(0, isAirburst ? 1.25 : 0.95, isAirburst ? 1.28 : 1.0);
+            if (isAirburst) fireCrack(0.072, 0.88, 1.06); // authentic supersonic N-wave double shock!
           }
         }
 
@@ -2773,27 +3011,28 @@
           cavOsc.start(tCav); cavOsc.stop(tCav + 0.52);
           this._autoDisconnect(cavOsc, cavG);
 
-          // Wide-stereo steam / spray boil-off roar (properly scaled by masterScale!)
-          if (this.hissBuf) {
-            const wDur = 1.2 + Math.min(2.2, eNorm * 2.0);
+          // Wide-stereo Minnaert bubble froth & surging ocean splash roar (real chirping water bubbles, ZERO TV static!)
+          if (this.bubbleBuf) {
+            const wDur = 1.4 + Math.min(2.6, eNorm * 2.2);
             const wSrc = ctx.createBufferSource();
-            wSrc.buffer = this.hissBuf;
+            wSrc.buffer = this.bubbleBuf;
             wSrc.loop = true;
+            wSrc.playbackRate.value = Math.max(0.68, 1.08 - eNorm * 0.32); // massive ocean splashes sound heavier & deeper!
             const wHp = ctx.createBiquadFilter();
             wHp.type = 'highpass';
-            wHp.frequency.value = 280;
+            wHp.frequency.value = 120;
             const wFlt = ctx.createBiquadFilter();
             wFlt.type = 'lowpass';
-            wFlt.frequency.setValueAtTime(860 + toneNorm * 1100, now + 0.04);
-            wFlt.frequency.exponentialRampToValueAtTime(220, now + 0.04 + wDur);
-            wFlt.Q.value = 0.85;
+            wFlt.frequency.setValueAtTime(1450 + toneNorm * 1850, now + 0.03);
+            wFlt.frequency.exponentialRampToValueAtTime(340, now + 0.03 + wDur);
+            wFlt.Q.value = 0.78;
             const wg = ctx.createGain();
-            wg.gain.setValueAtTime(0.0005, now + 0.04);
-            wg.gain.linearRampToValueAtTime(Math.min(0.16, (0.065 + eNorm * 0.085) * masterScale), now + 0.14);
-            wg.gain.exponentialRampToValueAtTime(0.0005, now + 0.04 + wDur + 0.10);
+            wg.gain.setValueAtTime(0.0005, now + 0.03);
+            wg.gain.linearRampToValueAtTime(Math.min(0.24, (0.11 + eNorm * 0.12) * masterScale), now + 0.11);
+            wg.gain.exponentialRampToValueAtTime(0.0005, now + 0.03 + wDur + 0.12);
             wSrc.connect(wHp).connect(wFlt).connect(wg).connect(impactOut);
             wg.connect(this.nodes.cabinReverb);
-            wSrc.start(now + 0.04, Math.random() * 2.2); wSrc.stop(now + 0.04 + wDur + 0.14);
+            wSrc.start(now + 0.03, Math.random() * 2.4); wSrc.stop(now + 0.03 + wDur + 0.16);
             this._autoDisconnect(wSrc, wHp, wFlt, wg);
           }
         }
@@ -2911,29 +3150,29 @@
       } catch (_) {}
     }
 
-    // Soft stereo atmospheric pressure-front sweep on projectile approach (muted in vacuum!)
+    // Soft stereo atmospheric pressure-front sweep on projectile approach (uses resonant airframe windBuf, muted in vacuum!)
     playWhoosh(opts = null) {
-      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running' || !this.noiseBuf) return;
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running' || !this.windBuf) return;
       if (opts && opts.isVacuum) return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
         if (now - this._lastWhooshT < 0.08) return;
         this._lastWhooshT = now;
         const src = ctx.createBufferSource();
-        src.buffer = this.noiseBuf;
+        src.buffer = this.windBuf;
         const flt = ctx.createBiquadFilter();
         flt.type = 'bandpass';
         flt.frequency.setValueAtTime(110, now);
-        flt.frequency.exponentialRampToValueAtTime(240, now + 0.32);
-        flt.frequency.exponentialRampToValueAtTime(68, now + 0.78);
-        flt.Q.value = 0.85;
+        flt.frequency.exponentialRampToValueAtTime(260, now + 0.32);
+        flt.frequency.exponentialRampToValueAtTime(72, now + 0.78);
+        flt.Q.value = 1.15;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0004, now);
-        g.gain.linearRampToValueAtTime(0.045, now + 0.26);
+        g.gain.linearRampToValueAtTime(0.052, now + 0.26);
         g.gain.exponentialRampToValueAtTime(0.0004, now + 0.82);
         src.connect(flt).connect(g).connect(this.nodes.impactBus);
         g.connect(this.nodes.cabinReverb);
-        src.start(now, Math.random() * 1.8); src.stop(now + 0.86);
+        src.start(now, Math.random() * 2.2); src.stop(now + 0.86);
         this._autoDisconnect(src, flt, g);
       } catch (_) {}
     }
