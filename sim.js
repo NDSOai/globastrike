@@ -5200,7 +5200,7 @@
 
       // Ground-hugging 3D Topographic Strike Target Reticle (visible in BOTH standard AND Thermal FLIR modes!)
       if (uTargetActive > 0.5) {
-        float tRad = max(0.004, uTargetMarker.w);
+        float tRad = max(0.0002, uTargetMarker.w);
         float tDist = uIsHorizon > 0.5
           ? length(vPos.xz - uTargetMarker.xz)
           : (2.0 * asin(clamp(length(dir - uTargetMarker.xyz) * 0.5, 0.0, 1.0)));
@@ -6913,7 +6913,7 @@
       float crackAmtS = 0.0;
       float plateSepS = 0.0;
       float localDmgS = clamp(max(uBreakage, uCrustDamage * 0.72), 0.0, 1.0);
-      float orbitalPlateGate = smoothstep(0.020, 0.095, uShipAlt);
+      float orbitalPlateGate = smoothstep(0.28, 0.56, uShipAlt);
       if (((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) && localDmgS > 0.03) {
         PlateHit phS = tectonicPlateFull(dir);
         float stressMaskS = clamp(mix(stressProx, 1.0, smoothstep(0.28, 0.78, localDmgS)), 0.0, 1.0);
@@ -7003,6 +7003,7 @@
     uniform vec4 uVelBlur;      // xyz = unit ground-tangent velocity dir, w = blur strength [0..1] (>= 200 mph)
     uniform vec4 uTargetMarker; // xyz = unit target dir, w = angular footprint radius
     uniform vec3 uTargetDelta;  // exact 64-bit (targetDir - uPatchCenter) -> ZERO acos() float32 cancellation!
+    uniform vec4 uTargetAxis;   // xyz = downrange elongation axis, w = elliptical stretch (>= 1.0)
     uniform float uTargetActive;
     uniform vec3 uCenterHi; // 48-bit Dekker high part of pCenter
     uniform vec3 uCenterLo; // 48-bit Dekker low part of pCenter
@@ -8229,12 +8230,25 @@
       if (uTargetActive > 0.5) {
         float tRad = max(4e-7, uTargetMarker.w);
         vec3 dT = vDirDelta - uTargetDelta; // exact zero-cancellation 3D offset from locked target!
-        float tAng = length(dT);
-        float normR = tAng / tRad;
+        float chordT = length(dT);
+        float tAng = 2.0 * asin(clamp(chordT * 0.5, 0.0, 1.0));
+        // Exact elliptical footprint match with WALL_VS & triggerImpact when rod/disc/glancing stretch > 1.04!
+        float effTAng = tAng;
+        float tStretch = max(1.0, uTargetAxis.w);
+        if (tStretch > 1.04 && chordT > 1e-7) {
+          vec3 relS = dT - uTargetMarker.xyz * dot(dT, uTargetMarker.xyz);
+          float rSLen = length(relS);
+          if (rSLen > 1e-8) {
+            float alongS = dot(relS / rSLen, uTargetAxis.xyz);
+            float perpS = sqrt(max(0.0, 1.0 - alongS * alongS));
+            effTAng = tAng * sqrt((alongS * alongS) / (tStretch * tStretch) + perpS * perpS * (tStretch * 0.72));
+          }
+        }
+        float normR = effTAng / tRad;
         // Evaluate screen-space derivatives OUTSIDE the radial branch so 2x2 pixel quads never draw a dotted seam at 1.42 R!
         float fwR = max(0.0025, fwidth(normR) * 1.35);
         float fwAng = max(1e-7, fwidth(tAng) * 1.35);
-        if (tAng < tRad * 1.42) {
+        if (normR < 1.42) {
           float outerRing = 1.0 - smoothstep(0.0, fwR * 1.5 + 0.007, abs(normR - 1.0));
           float innerRing = 1.0 - smoothstep(0.0, fwR * 1.4 + 0.005, abs(normR - 0.30));
           // Cap centerDot angular radius so 10-100 km impactors never flood a 10-mile ground sheet in solid glowing orange!
@@ -9859,7 +9873,7 @@
           float seaLvlW = isEarthW ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
           terrDelta = wallEvalNetH(pDir, seaLvlW, isEarthW) - wallEvalNetH(N, seaLvlW, isEarthW);
         }
-        float sinkAmt = min(0.00018, uWallH * 0.032);
+        float sinkAmt = min(0.0014, uWallH * 0.048);
         float radR = (uBaseR + terrDelta - sinkAmt) + h * uWallH;
         if (uIsSurvey > 0.5) {
           // Exact zero-cancellation spherical displacement from 64-bit uOriginRel -> razor-sharp at 1 ft AGL!
@@ -11106,7 +11120,7 @@
       this.uRockField = u(this.progRockField, ['uVP', 'uLogC', 'uLogF', 'uFieldMode', 'uInnerR', 'uOuterR', 'uTilt', 'uTime', 'uIsUranus', 'uCamPos', 'uSnapOrigin', 'uSnapFrac', 'uCellStep', 'uSunDir', 'uThermal', 'uExposure']);
       this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uVelDir', 'uTime', 'uExposure', 'uStarVis']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uIsSurvey', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uExposure', 'uBodyId', 'uThermal']);
-      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
+      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetAxis', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
       this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun', 'uTime', 'uBodyId']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uShowShock', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpDelta', 'uImpCount']);
@@ -13297,10 +13311,14 @@
 
         const airburstR = phys.isAirburst ? (rT + (phys.airburstKm / rBodyKm)) : 0;
         const rAim = phys.isAirburst ? airburstR : rT;
+        // Aim leading-edge contact dead-center on (nx * rT) so oblique/giant impactors touch right inside the ring instead of stopping upstream!
+        const visRSurv = Math.max(5e-9, Math.min(1.25, (diam * 0.5) / (rBodyKm * 1000)));
+        const contactOffSurv = phys.isAirburst ? 0 : Math.min(rT * 0.92, visRSurv * 0.88);
+        const rProjAim = rAim + contactOffSurv;
         const vx = (-nx * sA + ux * cA) * locSpd;
         const vy = (-ny * sA + uy * cA) * locSpd;
         const vz = (-nz * sA + uz * cA) * locSpd;
-        const sx = nx * rAim - vx * desiredSimT, sy = ny * rAim - vy * desiredSimT, sz = nz * rAim - vz * desiredSimT;
+        const sx = nx * rProjAim - vx * desiredSimT, sy = ny * rProjAim - vy * desiredSimT, sz = nz * rProjAim - vz * desiredSimT;
         const pts = [];
         for (let k = 0; k <= 14; k++) {
           const tLin = k / 14;
@@ -16978,8 +16996,9 @@
       if (discMax >= 0) {
         const sqrtD = Math.sqrt(discMax);
         const tEnter = Math.max(0.0, -b - sqrtD);
-        const horizCap = agl < 0.01 ? Math.sqrt(Math.max(1e-7, 2.0 * agl + 0.012)) * 2.5 : 3.2;
-        const tExit  = Math.min(3.2, horizCap, -b + sqrtD);
+        const maxRayDist = Math.max(3.2, shipR + 1.6);
+        const horizCap = agl < 0.01 ? Math.sqrt(Math.max(1e-7, 2.0 * agl + 0.012)) * 2.5 : maxRayDist;
+        const tExit  = Math.min(maxRayDist, horizCap, -b + sqrtD);
         if (tExit > tEnter + 1e-9) {
           const evalClearance = (tVal) => {
             const px = ex + dx * tVal, py = ey + dy * tVal, pz = ez + dz * tVal;
@@ -17034,14 +17053,16 @@
         }
       }
 
-      // Fallback (if aiming above the horizon into open sky): strike on visible ground ahead along ray tangent!
+      // Fallback (if aiming past the curved horizon into black space): clamp smoothly onto the exact tangent horizon limb (ZERO backward snap!)
       const fDot = dx * nadX + dy * nadY + dz * nadZ;
       let fx = dx - nadX * fDot, fy = dy - nadY * fDot, fz = dz - nadZ * fDot;
       const fl = Math.hypot(fx, fy, fz);
       if (fl > 0.001) { fx /= fl; fy /= fl; fz /= fl; }
       else { fx = -nadZ; fy = 0; fz = nadX; const l2 = Math.hypot(fx, fy, fz) || 1; fx /= l2; fz /= l2; }
-      const aheadAng = Math.min(0.28, Math.max(0.00025, Math.sqrt(2 * agl) * 0.72));
-      const tx = nadX + fx * aheadAng, ty = nadY + fy * aheadAng, tz = nadZ + fz * aheadAng;
+      const trueHorizAng = Math.acos(Math.min(0.9999999, 1.0 / Math.max(1.0000002, shipR)));
+      const aheadAng = Math.min(Math.PI * 0.49, Math.max(0.00025, trueHorizAng * 0.985));
+      const cosA = Math.cos(aheadAng), sinA = Math.sin(aheadAng);
+      const tx = nadX * cosA + fx * sinA, ty = nadY * cosA + fy * sinA, tz = nadZ * cosA + fz * sinA;
       const tl = Math.hypot(tx, ty, tz) || 1;
       const ux = tx / tl, uy = ty / tl, uz = tz / tl;
       return { x: ux, y: uy, z: uz, r: this.getTerrainAndCraterAt(ux, uy, uz, this.getSurveyCellAngAt(ux, uy, uz)).radius };
@@ -17450,8 +17471,9 @@
             wallAxX = sil.axX;
             wallAxY = sil.axY;
             wallAxZ = sil.axZ;
-            // Always use freshly computed live sil.rT (never stale stTgt.r after craters/LOD shift!)
-            wallBaseR = sil.rT || stTgt.r || 1.0;
+            // Always use freshly computed live sil.rT (plus matching mid-orbit survey patch lift so curtain wall never sinks below surface!)
+            const midOrbLift = (shipAlt > 0.30 && shipAlt < 0.84) ? (smoothstepCPU(0.30, 0.46, shipAlt) * 0.00035) : 0.0;
+            wallBaseR = (sil.rT || stTgt.r || 1.0) + midOrbLift;
             const dCamTgtKm = Math.hypot(tgtX * wallBaseR - this.camPos[0], tgtY * wallBaseR - this.camPos[1], tgtZ * wallBaseR - this.camPos[2]) * rBodyKm;
             const minWallKm = Math.max(0.015, Math.min(4.8, tgtR * rBodyKm * 2.2));
             const wallKm = Math.max(minWallKm, Math.min(400.0, dCamTgtKm * 0.14));
@@ -17530,7 +17552,7 @@
         gl.uniform3fv(this.uEarth.uMoonColC, b.surfColC || [0.85, 0.88, 0.92]);
         gl.uniform4fv(this.uEarth.uMoonFeat, b.surfFeat || [0.75, 0.0, 0.0, 0.0]);
         gl.uniform4f(this.uEarth.uTargetMarker, tgtX, tgtY, tgtZ, tgtR);
-        gl.uniform1f(this.uEarth.uTargetActive, tgtActive);
+        gl.uniform1f(this.uEarth.uTargetActive, (isSurvey && shipAlt < 0.78) ? 0.0 : tgtActive);
         if (this.impacts.length > 0) {
           gl.uniform4fv(this.uEarth.uImpPos, this.impPosBuf);
           gl.uniform4fv(this.uEarth.uImpData, this.impDataBuf);
@@ -17742,6 +17764,7 @@
           gl.uniform1f(this.uSurvey.uShowShock, this.showShockwaves ? 1.0 : 0.0);
           gl.uniform4f(this.uSurvey.uTargetMarker, tgtX, tgtY, tgtZ, tgtR);
           gl.uniform3f(this.uSurvey.uTargetDelta, tgtX - sCenterX, tgtY - sCenterY, tgtZ - sCenterZ);
+          gl.uniform4f(this.uSurvey.uTargetAxis, wallAxX, wallAxY, wallAxZ, wallStretch);
           gl.uniform1f(this.uSurvey.uTargetActive, tgtActive);
           if (this.impacts.length > 0) {
             gl.uniform4fv(this.uSurvey.uImpPos, this.impPosBuf);
