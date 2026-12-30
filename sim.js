@@ -9055,7 +9055,7 @@
       if (SoundPresetStore) SoundPresetStore.applyToEngine(this.sound);
       // Zero-GC scratch telemetry payload for SoundEngine.updateFlightSynth
       this._soundTelemetry = {
-        speedMph: 0, rho: 0, qPa: 0, heat: 0, gLoad: 1,
+        speedMph: 0, rho: 0, qPa: 0, mach: 0, heat: 0, gLoad: 1,
         pitchRate: 0, yawRate: 0, rollRate: 0, bankRad: 0,
         takeoffSpool: 0, cloudFog: 0, state: 'landed',
         bodyKind: 'terrestrial', baseTempK: 288,
@@ -12048,7 +12048,7 @@
         });
         this.impactCount++;
         this.needsRender = true;
-        this.sound.playWhoosh();
+        this.sound.playWhoosh({ isVacuum: !this.body || !this.body.hasAtmo });
         return phys;
       }
 
@@ -12069,7 +12069,7 @@
         });
         this.impactCount++;
         this.needsRender = true;
-        this.sound.playWhoosh();
+        this.sound.playWhoosh({ isVacuum: !this.body || !this.body.hasAtmo });
         return phys;
       }
 
@@ -12140,7 +12140,7 @@
 
       this.impactCount++;
       this.needsRender = true;
-      this.sound.playWhoosh();
+      this.sound.playWhoosh({ isVacuum: !this.body || !this.body.hasAtmo });
       return phys;
     }
 
@@ -14235,6 +14235,7 @@
       st.speedMph = this.shipSpeedMph;
       st.rho = atmo.rho;
       st.qPa = atmo.qPa;
+      st.mach = atmo.mach || 0;
       st.heat = this.shipHeat;
       st.gLoad = this.shipGLoad;
       st.pitchRate = this.shipPitchRate;
