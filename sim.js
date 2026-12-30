@@ -971,6 +971,30 @@
       this._isSuspended = false;
       this._suspendTimer = null;
       this.nodes = null;
+      this.tune = {
+        wave: 'velvet',
+        baseHz: 48,
+        revSpan: 36,
+        subBass: 82,
+        cutoff: 240,
+        drive: 35,
+        fiveCyl: 40,
+        fifth: 40,
+        upper: 25,
+        rasp: 24,
+        chords: 45,
+        chugHz: 3.6,
+        chugAmt: 34,
+        lope: 44,
+        drift: 48,
+        idleHz: 44,
+        idleLvl: 36,
+        vol: 75
+      };
+      this._shaperCurve = null;
+      this._waves = null;
+      this._lastWaveKey = 'velvet';
+      this._lastDriveVal = 35;
     }
 
     _autoDisconnect(src, n1, n2, n3) {
@@ -1272,13 +1296,21 @@
         const gDeepSub = ctx.createGain(); gDeepSub.gain.value = 0.26;
         oscDeepSub.connect(gDeepSub).connect(subHP);
 
-        // Custom Velvety Sport-Exhaust Harmonic Wave (warm 1st/2nd/3rd/5th partials, ZERO harsh buzzing propeller/sawtooth upper harmonics!)
-        const warmEngineWave = ctx.createPeriodicWave
-          ? ctx.createPeriodicWave(
-              new Float32Array([0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
-              new Float32Array([0, 1.0, 0.56, 0.28, 0.14, 0.08, 0.035])
-            )
-          : null;
+        // Custom Harmonic Waves for Live Sound Lab Waveform Selector ('sine' | 'velvet' | 'warm' | 'saw')
+        const waves = {
+          velvet: ctx.createPeriodicWave
+            ? ctx.createPeriodicWave(
+                new Float32Array([0, 0, 0, 0, 0, 0, 0]),
+                new Float32Array([0, 1.0, 0.56, 0.28, 0.14, 0.08, 0.035])
+              ) : null,
+          warm: ctx.createPeriodicWave
+            ? ctx.createPeriodicWave(
+                new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                new Float32Array([0, 1.0, 0.68, 0.44, 0.28, 0.19, 0.12, 0.07, 0.04])
+              ) : null
+        };
+        this._waves = waves;
+        const warmEngineWave = waves.velvet;
 
         // Warm Analog Sub-Purr ("Igor's Theme" lush low warmth, smoothed triangle -> zero harsh buzz!)
         const oscIgorSaw = ctx.createOscillator();
@@ -1625,7 +1657,7 @@
           subLP, subBus, igorHP, chordLP,
           bodyEQ, growlEQ,
           engineMix, engineLP1, engineLP2, chugVca,
-          oscRoot, oscDetune, oscFiveCyl, oscFifth, oscSub, oscDeepSub, gFiveCyl,
+          oscRoot, gRoot, oscDetune, gDetune, oscFiveCyl, gFiveCyl, oscFifth, gFifth, oscSub, gSub, oscDeepSub, gDeepSub,
           oscIgorSaw, gIgorSaw, oscExoticHi, gExoticHi,
           oscChordA, oscChordB, gChordA, gChordB,
           gritFilter, gritVca, lfoGritGain,
@@ -1642,6 +1674,8 @@
           yawLP, yawVaneBP, yawVaneGain, yawBodyG, yawGain, yawPanner,
           pitchSubOsc, pitchSubGain, pitchAirFilt, pitchAirGain
         };
+        this._shaperCurve = curve;
+        this.applyTuneSettings();
         this.synthReady = true;
       } catch (_) {
         this.enabled = false;
@@ -1728,6 +1762,41 @@
         n.warpFilt.Q.setTargetAtTime(1.8 + s * 1.4, now, 0.065);
         n.warpGain.gain.setTargetAtTime(Math.min(0.11, lvl), now, 0.055);
       } catch (_) {}
+    }
+
+    applyTuneSettings() {
+      if (!this.nodes || !this.ctx) return;
+      const n = this.nodes;
+      const t = this.tune;
+      if (t.wave !== this._lastWaveKey) {
+        this._lastWaveKey = t.wave;
+        const applyW = (osc, fallbackType) => {
+          if (!osc) return;
+          if (t.wave === 'sine') osc.type = 'sine';
+          else if (t.wave === 'saw') osc.type = 'sawtooth';
+          else if (this._waves && this._waves[t.wave]) osc.setPeriodicWave(this._waves[t.wave]);
+          else osc.type = fallbackType;
+        };
+        applyW(n.oscRoot, 'triangle');
+        applyW(n.oscIgorSaw, 'triangle');
+        if (n.oscDetune) n.oscDetune.type = t.wave === 'sine' ? 'sine' : (t.wave === 'saw' ? 'sawtooth' : 'triangle');
+        if (n.oscFiveCyl) n.oscFiveCyl.type = t.wave === 'saw' ? 'sawtooth' : 'triangle';
+      }
+      if (t.drive !== this._lastDriveVal && n.shaper) {
+        this._lastDriveVal = t.drive;
+        const drv = 0.65 + (t.drive / 100) * 2.6;
+        const asym = (t.drive / 100) * 0.14;
+        const curve = this._shaperCurve || new Float32Array(513);
+        const mid = 256;
+        for (let i = 0; i < 513; i++) {
+          const x = (i - mid) / mid;
+          curve[i] = Math.tanh(x * drv + x * x * asym);
+        }
+        const c0 = curve[mid];
+        for (let i = 0; i < 513; i++) curve[i] -= c0;
+        n.shaper.curve = curve;
+        this._shaperCurve = curve;
+      }
     }
 
     // ---- Continuous Glued Starship Synthesizer Modulation + 5 Per-Maneuver Signatures ----
@@ -1824,78 +1893,99 @@
         // Progressive sporty intensity curve across speed regimes (keeps building as you rev up!)
         const speedIntensity = Math.min(1.0, Math.max(0, (logSpd - 2.0) / 14.0));
 
-        // Deep Velvety Sporty-Coupe / Audi TT RS / Aston Fundamental (48 Hz warm bass idle -> 132 Hz silky rev purr — ZERO propeller buzz!)
-        const gearBase = 48 + gear * 5.6;
+        // Live Engine Sound Lab Parameters + Smooth Neutral-Idle -> Active-Flight Morph!
+        const tn = this.tune;
+        const isNeutral = (gear <= 0 && spd < 2.2 && (st.takeoffSpool || 0) < 0.02);
+        const activeMix = isNeutral ? 0.0 : Math.min(1.0, (gear > 0 ? 1.0 : 0.0) * 0.85 + Math.min(1.0, spd / 28.0) + (st.takeoffSpool || 0));
+        const idleOnly = 1.0 - activeMix;
+
+        const gearBase = tn.baseHz + gear * (tn.baseHz * 0.115);
         const bankLoad = Math.abs(st.bankRad || 0) * Math.min(1, spd / 260) * inAtmo;
-        const strain = Math.min(1.15, Math.max(0, accelNorm * 0.65) + thUp * 0.38 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.28);
+        const strain = activeMix * Math.min(1.15, Math.max(0, accelNorm * 0.65) + thUp * 0.38 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.28);
         const decelDrop = 1.0 - (thDown > 0.15 && spd > 12 ? thDown * 0.085 : 0);
         const pitchBend = (1.0 + pitchUp * 0.025 - pitchDown * 0.012) * decelDrop;
-        const f0 = Math.max(44, (gearBase + rpm * 36 + strain * 9.5 + speedIntensity * 12) * (1 + this.shiftEnv) * pitchBend);
+        const activeF0 = Math.max(28, (gearBase + rpm * tn.revSpan + strain * 9.5 + speedIntensity * 12) * (1 + this.shiftEnv) * pitchBend);
+        const f0 = tn.idleHz * idleOnly + activeF0 * activeMix;
 
-        // Rich Deep-Bass Foundation + Silky Custom-Wave Sport-Coupe Purr (ZERO raw sawtooth/propeller harshness!)
+        // Clean Neutral Basic Hum (steady warm deep sub + soft fundamental, zero chug/rasp/snarl!) -> Full Sporty Purr in Gear!
+        const subScale = tn.subBass / 100.0;
+        n.subBus.gain.setTargetAtTime(0.95 * subScale * (idleOnly * 0.72 + activeMix), now, 0.065);
         n.oscSub.frequency.setTargetAtTime(f0, now, 0.044);
-        n.oscDeepSub.frequency.setTargetAtTime(Math.max(30, f0 * 0.50), now, 0.058);
-        n.oscIgorSaw.frequency.setTargetAtTime(Math.max(30, f0 * 0.50), now, 0.052);
-        n.gIgorSaw.gain.setTargetAtTime(0.10 + Math.min(0.06, thUp * 0.045 + strain * 0.03 + inSpace * 0.03), now, 0.075);
+        n.gSub.gain.setTargetAtTime(0.22 * (idleOnly * 0.55 + activeMix), now, 0.065);
+        n.oscDeepSub.frequency.setTargetAtTime(Math.max(26, f0 * 0.50), now, 0.058);
+        n.gDeepSub.gain.setTargetAtTime(0.26 * (idleOnly * 0.85 + activeMix), now, 0.065);
+
+        n.oscIgorSaw.frequency.setTargetAtTime(Math.max(26, f0 * 0.50), now, 0.052);
+        n.gIgorSaw.gain.setTargetAtTime(activeMix * (0.10 + Math.min(0.06, thUp * 0.045 + strain * 0.03 + inSpace * 0.03)), now, 0.075);
+
         n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.002 + thUp * 0.002), now, 0.042);
-        const exoticLvl = Math.min(0.085, Math.pow(rpm, 1.7) * (0.32 + 0.68 * thUp) * 0.095 * (0.35 + inAtmo * 0.65));
+        const upperScale = tn.upper / 100.0;
+        const exoticLvl = activeMix * upperScale * Math.min(0.24, Math.pow(rpm, 1.55) * (0.35 + 0.65 * thUp) * 0.28 * (0.35 + inAtmo * 0.65));
         n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.050);
 
         n.oscRoot.frequency.setTargetAtTime(f0, now, 0.040);
+        n.gRoot.gain.setTargetAtTime(0.26 * (idleOnly * 0.52 + activeMix), now, 0.065);
         n.oscDetune.frequency.setTargetAtTime(f0 * (1.0024 + strain * 0.0014 + pitchUp * 0.0016), now, 0.046);
+        n.gDetune.gain.setTargetAtTime(activeMix * 0.16, now, 0.065);
         n.oscFiveCyl.frequency.setTargetAtTime(f0 * (1.25 + turnMag * 0.0018), now, 0.046);
-        n.gFiveCyl.gain.setTargetAtTime(0.125 * (0.50 + inAtmo * 0.50), now, 0.085);
+        n.gFiveCyl.gain.setTargetAtTime(activeMix * (tn.fiveCyl / 100.0) * 0.30 * (0.50 + inAtmo * 0.50), now, 0.085);
         n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.002 + pitchUp * 0.0018), now, 0.046);
+        n.gFifth.gain.setTargetAtTime(activeMix * (tn.fifth / 100.0) * 0.30, now, 0.075);
 
-        // Glassy post-shaper starship hull chords (whisper-subtle in atmo -> clean lush harmonic bed in vacuum!)
+        // Glassy post-shaper starship hull chords (quiet in Neutral, tunable via Space Chords slider!)
+        const chordScale = tn.chords / 100.0;
         n.oscChordA.frequency.setTargetAtTime(f0 * (1.50 + inSpace * 0.50 + pitchDown * 0.02), now, 0.10);
         n.oscChordB.frequency.setTargetAtTime(f0 * (2.00 + inSpace * 0.25 + pitchDown * 0.015), now, 0.11);
-        n.gChordA.gain.setTargetAtTime(0.020 + inSpace * 0.085 + bankLoad * 0.02 + pitchDown * 0.02, now, 0.09);
-        n.gChordB.gain.setTargetAtTime(0.014 + inSpace * 0.055 + turnMag * 0.015 + pitchDown * 0.015, now, 0.09);
+        n.gChordA.gain.setTargetAtTime(chordScale * (idleOnly * 0.015 + activeMix * (0.04 + inSpace * 0.17 + bankLoad * 0.04)), now, 0.09);
+        n.gChordB.gain.setTargetAtTime(chordScale * (idleOnly * 0.008 + activeMix * (0.028 + inSpace * 0.11 + turnMag * 0.03)), now, 0.09);
 
         // Deep Chest Bass & Warm Velvety Midrange Sculpting
         n.bodyEQ.gain.setTargetAtTime(2.4 + pitchUp * 0.7 - pitchDown * 0.5 + inSpace * 0.6, now, 0.065);
-        n.growlEQ.gain.setTargetAtTime(1.4 + thUp * 1.2 - thDown * 0.6, now, 0.055);
+        n.growlEQ.gain.setTargetAtTime(activeMix * (1.4 + thUp * 1.2 - thDown * 0.6), now, 0.055);
 
-        // Velvety Low-Pass Purr Sweep (155..820 Hz -> warm luxury coupe exhaust, never harsh buzzing mid-highs!)
+        // Velvety Low-Pass Purr Sweep (dark basic hum ~125 Hz in Neutral -> live tunable Filter Warmth in Gear!)
+        const cutScale = tn.cutoff / 240.0;
         const throttleCutBias = thUp * 155 - thDown * 75;
         const denseDark = isDenseWorld ? 0.88 : 1.0;
-        const spaceCut = 170 + speedIntensity * 95 + thUp * 55 - thDown * 25;
-        const atmoCut  = 175 + rpm * 245 + strain * 165 + speedIntensity * 135 + turnMag * 55 + throttleCutBias;
-        const cut1 = (inSpace * spaceCut + inAtmo * atmoCut) * denseDark;
-        const safeCut = Math.max(145, Math.min(860, cut1));
-        n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.048);
-        n.engineLP1.Q.setTargetAtTime(0.68 + thUp * 0.22 + turnMag * 0.14 + bankLoad * 0.10, now, 0.065);
-        n.engineLP2.frequency.setTargetAtTime(safeCut * 1.65, now, 0.055);
+        const spaceCut = (170 + speedIntensity * 95 + thUp * 55 - thDown * 25) * cutScale;
+        const atmoCut  = (175 + rpm * 245 + strain * 165 + speedIntensity * 135 + turnMag * 55 + throttleCutBias) * cutScale;
+        const activeCut = (inSpace * spaceCut + inAtmo * atmoCut) * denseDark;
+        const cut1 = 128 * idleOnly + activeCut * activeMix;
+        const safeCut = Math.max(85, Math.min(2400, cut1));
+        n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.055);
+        n.engineLP1.Q.setTargetAtTime(0.65 + activeMix * (thUp * 0.22 + turnMag * 0.14 + bankLoad * 0.10), now, 0.065);
+        n.engineLP2.frequency.setTargetAtTime(safeCut * 1.65, now, 0.060);
 
-        // Subtle, Deep, Imperfect Rhythmic Exhaust Chug (3.6..8.4 Hz velvety cam lope — ZERO fast propeller chopping!)
-        const chugHz = 3.6 + rpm * 3.4 + gear * 0.42;
+        // Rhythmic-but-Imperfect Exhaust Chug (completely silent in Neutral -> wakes up cleanly in Gear!)
+        const chugHz = tn.chugHz + rpm * (tn.chugHz * 0.95) + gear * 0.42;
         n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.055);
-        const lowSpdChug = 0.48 + (1.0 - Math.min(1.0, spd / 1600)) * 0.52;
-        const chugDepth = (1.0 - inSpace * 0.52) * lowSpdChug;
-        const chugDepthClamped = Math.min(1.0, chugDepth);
-        const chugFiltMod = Math.min(safeCut * 0.17, 34 * chugDepthClamped * (0.65 + rpm * 0.35));
+        const lowSpdChug = 0.52 + (1.0 - Math.min(1.0, spd / 1800)) * 0.48;
+        const chugScale = tn.chugAmt / 100.0;
+        const chugDepthClamped = activeMix * chugScale * (1.0 - inSpace * 0.45) * lowSpdChug;
+        const chugFiltMod = Math.min(safeCut * 0.32, 110 * chugDepthClamped * (0.65 + rpm * 0.35));
         n.lfoFilterGain.gain.setTargetAtTime(chugFiltMod, now, 0.055);
-        n.lfoAmpGain.gain.setTargetAtTime(0.048 * chugDepthClamped, now, 0.055);
-        n.lfoPitchGain.gain.setTargetAtTime(0.8 * chugDepthClamped, now, 0.060);
-        // Organic non-repeating timing imperfection (~18% gentle cadence sway so it breathes like a real performance cam!)
-        n.driftChugGain.gain.setTargetAtTime(chugHz * 0.18, now, 0.080);
-        n.driftFiltGain.gain.setTargetAtTime(Math.min(safeCut * 0.09, 16.0), now, 0.080);
+        n.lfoAmpGain.gain.setTargetAtTime(0.14 * chugDepthClamped, now, 0.055);
+        n.lfoPitchGain.gain.setTargetAtTime(1.5 * chugDepthClamped, now, 0.060);
+        // Organic non-repeating timing imperfection (tunable via Timing Drift slider!)
+        const driftScale = tn.drift / 100.0;
+        n.driftChugGain.gain.setTargetAtTime(activeMix * chugHz * 0.36 * driftScale, now, 0.080);
+        n.driftFiltGain.gain.setTargetAtTime(activeMix * Math.min(safeCut * 0.14, 30.0 * driftScale), now, 0.080);
         n.chugVca.gain.setTargetAtTime(Math.max(0.32, (0.88 + speedIntensity * 0.06) * (1 - this.shiftCut)), now, 0.024);
 
-        // Uneven Performance Cam Lope (incommensurate 1.57+ Hz breathing adds subtle irregular off-beat depth!)
-        const lopeAmt = (1.0 - inSpace * 0.60) * (1.0 - Math.min(0.65, speedIntensity * 0.85));
+        // Uneven Performance Cam Lope (completely off in Neutral -> tunable via Cam Lope slider!)
+        const lopeScale = tn.lope / 100.0;
+        const lopeAmt = activeMix * lopeScale * (1.0 - inSpace * 0.55) * (1.0 - Math.min(0.65, speedIntensity * 0.85));
         n.lopeLfo.frequency.setTargetAtTime(1.57 + rpm * 1.15 + gear * 0.18, now, 0.080);
-        const lopeFiltMod = Math.min(safeCut * 0.10, 20 * lopeAmt);
-        n.lopeFilterGain.gain.setTargetAtTime(lopeFiltMod, now, 0.080);
-        n.lopeAmpGain.gain.setTargetAtTime(0.036 * lopeAmt, now, 0.080);
+        n.lopeFilterGain.gain.setTargetAtTime(Math.min(safeCut * 0.16, 42 * lopeAmt), now, 0.080);
+        n.lopeAmpGain.gain.setTargetAtTime(0.085 * lopeAmt, now, 0.080);
 
-        // Calibrated pre-shaper headroom + soft low-frequency exhaust rumble (trimmed so it NEVER sounds like propeller wind-chop!)
-        n.engineMix.gain.setTargetAtTime(0.50 + rpm * 0.09 + strain * 0.08 + thUp * 0.06 + speedIntensity * 0.05, now, 0.055);
+        // Calibrated pre-shaper headroom + tunable low exhaust rasp/puff (zero rasp in Neutral!)
+        const raspScale = tn.rasp / 100.0;
+        n.engineMix.gain.setTargetAtTime((idleOnly * 0.36) + activeMix * (0.50 + rpm * 0.09 + strain * 0.08 + thUp * 0.06 + speedIntensity * 0.05), now, 0.055);
         n.gritFilter.frequency.setTargetAtTime(145 + rpm * 155 + strain * 115 + speedIntensity * 75, now, 0.055);
-        const gritBase = (0.058 + rpm * 0.038 + strain * 0.045 + speedIntensity * 0.02) * (0.34 + inAtmo * 0.66);
-        n.gritVca.gain.setTargetAtTime(gritBase, now, 0.055);
-        n.lfoGritGain.gain.setTargetAtTime(gritBase * 0.68 * chugDepthClamped, now, 0.055);
+        const gritBase = activeMix * raspScale * (0.22 + rpm * 0.14 + strain * 0.16) * (0.34 + inAtmo * 0.66);
+        n.gritVca.gain.setTargetAtTime(Math.max(0.0001, gritBase), now, 0.055);
+        n.lfoGritGain.gain.setTargetAtTime(Math.max(0.0001, gritBase * 0.72 * Math.min(1.0, chugDepthClamped * 2.2)), now, 0.055);
 
         // Centered Stereo Turn Imaging on Main Engine Bus (±0.14 keeps sub-bass anchored!)
         if (n.panner) {
@@ -2020,11 +2110,12 @@
         n.crackleFilter.frequency.setTargetAtTime((isStar ? 820 : 1050) + ambientHeat * 850, now, 0.09);
         n.crackleGain.gain.setTargetAtTime(heatLvl, now, 0.09);
 
-        // Balanced Master Flight Mix (10+ dB clean headroom so glueComp breathes at 0-2 dB GR and impacts hit hard!)
-        const busTarget = st.state === 'landed'
-          ? (0.48 + (st.takeoffSpool || 0) * 0.28)
-          : (0.66 + inAtmo * 0.08 + strain * 0.10 + speedIntensity * 0.08);
-        n.flightBus.gain.setTargetAtTime(busTarget, now, 0.08);
+        // Balanced Master Flight Mix (quiet basic Neutral idle hum -> full live volume in Gear, scaled by Engine Volume slider!)
+        const volScale = tn.vol / 75.0;
+        const idleGain = Math.max(0.0001, (tn.idleLvl / 100.0) * 0.85);
+        const activeGain = 0.66 + inAtmo * 0.08 + strain * 0.10 + speedIntensity * 0.08;
+        const busTarget = Math.min(1.25, (idleOnly * idleGain + activeMix * activeGain) * volScale);
+        n.flightBus.gain.setTargetAtTime(Math.max(0.0001, busTarget), now, 0.08);
       } catch (_) {}
     }
 
@@ -21336,6 +21427,170 @@
   });
   prefThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
   prefSound?.addEventListener('click', () => { toggleAudio(); syncPausePrefs(); });
+
+  // Live Interactive Engine Sound Lab Controller (flies & plays live while user dials in sliders!)
+  const soundLabPanel   = document.getElementById('soundLabPanel');
+  const soundLabStateEl = document.getElementById('soundLabState');
+  const btnOpenSoundLab = document.getElementById('btnOpenSoundLab');
+  const btnCloseSoundLab = document.getElementById('btnCloseSoundLab');
+  const btnResetSoundLab = document.getElementById('btnResetSoundLab');
+  const btnCopySoundRecipe = document.getElementById('btnCopySoundRecipe');
+
+  const SOUND_LAB_PRESETS = {
+    audi:     { wave: 'velvet', baseHz: 48, revSpan: 36, subBass: 82, cutoff: 240, drive: 35, fiveCyl: 40, fifth: 40, upper: 25, rasp: 24, chords: 45, chugHz: 3.6, chugAmt: 34, lope: 44, drift: 48, idleHz: 44, idleLvl: 36, vol: 75 },
+    v8:       { wave: 'warm',   baseHz: 40, revSpan: 30, subBass: 96, cutoff: 210, drive: 52, fiveCyl: 18, fifth: 55, upper: 16, rasp: 42, chords: 20, chugHz: 4.8, chugAmt: 56, lope: 68, drift: 62, idleHz: 38, idleLvl: 42, vol: 80 },
+    velvet:   { wave: 'sine',   baseHz: 44, revSpan: 28, subBass: 105, cutoff: 180, drive: 18, fiveCyl: 22, fifth: 34, upper: 10, rasp: 10, chords: 55, chugHz: 2.8, chugAmt: 22, lope: 35, drift: 40, idleHz: 40, idleLvl: 34, vol: 78 },
+    starship: { wave: 'velvet', baseHz: 54, revSpan: 44, subBass: 78, cutoff: 320, drive: 26, fiveCyl: 30, fifth: 58, upper: 36, rasp: 14, chords: 92, chugHz: 3.2, chugAmt: 20, lope: 28, drift: 35, idleHz: 48, idleLvl: 38, vol: 75 }
+  };
+
+  const SL_FIELDS = [
+    ['baseHz',  'slBaseHz',  'slValBaseHz',  v => `${Math.round(v)} Hz`],
+    ['revSpan', 'slRevSpan', 'slValRevSpan', v => `${Math.round(v)} Hz`],
+    ['subBass', 'slSubBass', 'slValSubBass', v => `${Math.round(v)}%`],
+    ['cutoff',  'slCutoff',  'slValCutoff',  v => `${Math.round(v)} Hz`],
+    ['drive',   'slDrive',   'slValDrive',   v => `${Math.round(v)}%`],
+    ['fiveCyl', 'slFiveCyl', 'slValFiveCyl', v => `${Math.round(v)}%`],
+    ['fifth',   'slFifth',   'slValFifth',   v => `${Math.round(v)}%`],
+    ['upper',   'slUpper',   'slValUpper',   v => `${Math.round(v)}%`],
+    ['rasp',    'slRasp',    'slValRasp',    v => `${Math.round(v)}%`],
+    ['chords',  'slChords',  'slValChords',  v => `${Math.round(v)}%`],
+    ['chugHz',  'slChugHz',  'slValChugHz',  v => `${Number(v).toFixed(1)} Hz`],
+    ['chugAmt', 'slChugAmt', 'slValChugAmt', v => `${Math.round(v)}%`],
+    ['lope',    'slLope',    'slValLope',    v => `${Math.round(v)}%`],
+    ['drift',   'slDrift',   'slValDrift',   v => `${Math.round(v)}%`],
+    ['idleHz',  'slIdleHz',  'slValIdleHz',  v => `${Math.round(v)} Hz`],
+    ['idleLvl', 'slIdleLvl', 'slValIdleLvl', v => `${Math.round(v)}%`],
+    ['vol',     'slVol',     'slValVol',     v => `${Math.round(v)}%`]
+  ];
+
+  function syncSoundLabUI() {
+    const t = sim.sound.tune;
+    for (let i = 0; i < SL_FIELDS.length; i++) {
+      const [key, inId, valId, fmt] = SL_FIELDS[i];
+      const inp = document.getElementById(inId);
+      const out = document.getElementById(valId);
+      if (inp) inp.value = String(t[key]);
+      if (out) out.textContent = fmt(t[key]);
+    }
+    soundLabPanel?.querySelectorAll('.sl-wave-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.slWave === t.wave);
+    });
+    if (soundLabStateEl) {
+      soundLabStateEl.textContent = sim.mode === 'survey'
+        ? (sim.shipGear > 0 ? `G${sim.shipGear} · ${formatShipSpeed(sim.shipSpeedMph)}` : 'Neutral Hum')
+        : 'Survey Mode';
+    }
+  }
+
+  for (let i = 0; i < SL_FIELDS.length; i++) {
+    const [key, inId, valId, fmt] = SL_FIELDS[i];
+    const inp = document.getElementById(inId);
+    const out = document.getElementById(valId);
+    inp?.addEventListener('input', () => {
+      const val = parseFloat(inp.value);
+      sim.sound.tune[key] = val;
+      if (out) out.textContent = fmt(val);
+      sim.sound.applyTuneSettings();
+      soundLabPanel?.querySelectorAll('.sl-chip').forEach(c => c.classList.remove('is-active'));
+    });
+  }
+
+  soundLabPanel?.querySelectorAll('.sl-wave-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sim.sound.tune.wave = btn.dataset.slWave || 'velvet';
+      sim.sound.applyTuneSettings();
+      syncSoundLabUI();
+    });
+  });
+
+  soundLabPanel?.querySelectorAll('.sl-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pre = SOUND_LAB_PRESETS[btn.dataset.slPreset];
+      if (!pre) return;
+      Object.assign(sim.sound.tune, pre);
+      sim.sound.applyTuneSettings();
+      syncSoundLabUI();
+      soundLabPanel.querySelectorAll('.sl-chip').forEach(c => c.classList.toggle('is-active', c === btn));
+    });
+  });
+
+  soundLabPanel?.querySelectorAll('.sl-test-btn[data-sl-gear]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!sim.sound.enabled) { toggleAudio(); }
+      if (sim.mode !== 'survey') {
+        const dropDir = sim.spawnBeaconDir || sim.findScenicCoastalSpawn().dir;
+        sim.setMode('survey', dropDir, 0);
+        setModePills('survey');
+      }
+      const g = parseInt(btn.dataset.slGear, 10) | 0;
+      if (g <= 0) {
+        sim.engageAirbrakeStop();
+      } else {
+        // When auditioning Gear 3+ inside a dense lower atmosphere, lift clear of low-alt MAX-Q drag so Gear 3 isn't clamped to Gear 2
+        if (g >= 3 && sim.body.hasAtmo && sim.shipTrueAltKm < 65) {
+          const rCur = Math.hypot(sim.shipPos[0], sim.shipPos[1], sim.shipPos[2]) || 1;
+          const rWant = 1.0 + 75.0 / Math.max(100, sim.getBodyRadiusKm());
+          if (rCur < rWant) {
+            const sc = rWant / rCur;
+            sim.shipPos[0] *= sc; sim.shipPos[1] *= sc; sim.shipPos[2] *= sc;
+          }
+        }
+        sim.shipGear = g;
+        sim.shipGearStep = 3;
+        sim.shipTargetMph = GlobaStrike3D.GEAR_SPEEDS[g - 1][2];
+        sim.shipSpeedMph = Math.max(sim.shipSpeedMph, sim.shipTargetMph * 0.85);
+        sim.shipThrottlePulse = 0.72;
+      }
+      syncGearBeadsUI();
+      syncSpeedButtonsUI();
+      syncSoundLabUI();
+    });
+  });
+
+  document.getElementById('btnSlShift')?.addEventListener('click', () => {
+    if (!sim.sound.enabled) toggleAudio();
+    sim.sound.triggerGearShift(1, 0.9);
+  });
+
+  btnOpenSoundLab?.addEventListener('click', () => {
+    if (!sim.sound.enabled) toggleAudio();
+    closePauseMenu(true);
+    if (sim.mode !== 'survey' && !sim.disintegrated) {
+      const dropDir = sim.spawnBeaconDir || sim.findScenicCoastalSpawn().dir;
+      sim.setMode('survey', dropDir, 0);
+      setModePills('survey');
+    }
+    syncSoundLabUI();
+    soundLabPanel?.classList.remove('hidden');
+  });
+
+  btnCloseSoundLab?.addEventListener('click', () => {
+    soundLabPanel?.classList.add('hidden');
+  });
+
+  btnResetSoundLab?.addEventListener('click', () => {
+    Object.assign(sim.sound.tune, SOUND_LAB_PRESETS.audi);
+    sim.sound.applyTuneSettings();
+    syncSoundLabUI();
+    soundLabPanel?.querySelectorAll('.sl-chip').forEach(c => c.classList.toggle('is-active', c.dataset.slPreset === 'audi'));
+  });
+
+  btnCopySoundRecipe?.addEventListener('click', () => {
+    const json = JSON.stringify(sim.sound.tune);
+    const done = () => {
+      btnCopySoundRecipe.textContent = 'Copied!';
+      btnCopySoundRecipe.classList.add('is-copied');
+      setTimeout(() => {
+        btnCopySoundRecipe.textContent = 'Copy Recipe';
+        btnCopySoundRecipe.classList.remove('is-copied');
+      }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(json).then(done).catch(() => { window.prompt('Copy your engine recipe:', json); });
+    } else {
+      window.prompt('Copy your engine recipe:', json);
+    }
+  });
   prefCinema?.addEventListener('click', () => {
     const next = !document.body.classList.contains('hud-hidden');
     toggleCinemaMode(next);
@@ -22180,6 +22435,10 @@
         fltSpeedEl.textContent = spdText;
         lastSpeedText = spdText;
       }
+      if (soundLabPanel && !soundLabPanel.classList.contains('hidden') && soundLabStateEl) {
+        const slTxt = sim.shipGear > 0 ? `G${sim.shipGear} · ${spdText}` : 'Neutral Hum';
+        if (hudPrev.slt !== slTxt) { soundLabStateEl.textContent = slTxt; hudPrev.slt = slTxt; }
+      }
       const spdCol = sim.shipHeat > 0.55 ? '#ff8b4a' : (sim.shipHeat > 0.18 ? '#ffbe78' : '');
       if (hudPrev.scol !== spdCol) { fltSpeedEl.style.color = spdCol; hudPrev.scol = spdCol; }
       if (surveyDockEl) {
@@ -22252,6 +22511,10 @@
         syncSpeedButtonsUI(spdBtnSt);
       }
       syncGearBeadsUI();
+      if (soundLabPanel && !soundLabPanel.classList.contains('hidden') && soundLabStateEl) {
+        const slTxt = sim.shipGear > 0 ? `G${sim.shipGear} · ${spdText}` : 'Neutral Hum';
+        if (hudPrev.slt !== slTxt) { soundLabStateEl.textContent = slTxt; hudPrev.slt = slTxt; }
+      }
     }
 
     fpsFrames++;
