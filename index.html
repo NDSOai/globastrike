@@ -23,7 +23,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=39" />
+  <link rel="stylesheet" href="style.css?v=40" />
 </head>
 <body>
   <div id="app">
@@ -979,47 +979,38 @@
       </div>
     </div>
 
-    <!-- Launch Splash Screen (Credits, Copyright, Play & Guided Tutorials) -->
+    <!-- Minimal Stratospheric Launch Title Screen (Title first -> slow staggered fade-in over live high-altitude skyline) -->
     <div id="splashOverlay" class="splash-overlay" role="dialog" aria-modal="true" aria-labelledby="splashSubtitle">
-      <div class="glass-pane splash-card">
-        <div class="pane-surface"></div>
-        <div class="pane-content splash-inner">
+      <div class="splash-stage">
+        <div class="splash-hero">
           <div class="splash-brand">
             <img src="globastrike-logo.png" alt="GlobaStrike" class="splash-logo" draggable="false" />
-            <p class="splash-sub" id="splashSubtitle">3D Solar System Impact &amp; Flight Simulator</p>
+            <p class="splash-sub splash-reveal splash-r1" id="splashSubtitle">3D Solar System Impact &amp; Flight Simulator</p>
           </div>
 
           <div class="splash-cta-stack">
-            <button id="btnSplashPlay" class="g-btn splash-play-btn" type="button">
+            <button id="btnSplashPlay" class="g-btn splash-play-btn splash-reveal splash-r2" type="button">
               <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round">
                 <polygon points="6.5,4.2 15.8,10 6.5,15.8" fill="currentColor" />
               </svg>
               <span>Play</span>
             </button>
 
-            <div class="splash-tut-row">
+            <div class="splash-tut-row splash-reveal splash-r3">
               <button id="btnSplashTutStrike" class="g-btn splash-tut-btn" type="button">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-                  <circle cx="12" cy="12" r="7.5" />
-                  <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
-                  <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
-                </svg>
                 <span>Strike Tutorial</span>
               </button>
               <button id="btnSplashTutSurvey" class="g-btn splash-tut-btn" type="button">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 3l6.5 16.5-6.5-3.4-6.5 3.4L12 3z" />
-                </svg>
                 <span>Survey Tutorial</span>
               </button>
             </div>
           </div>
-
-          <div class="splash-credits">
-            <div class="splash-copy">&copy; 2026 GlobaStrike &middot; Neil Saldana O&rsquo;Brien (NDSOai)</div>
-            <button id="btnSplashLegal" class="splash-legal-btn" type="button">Credits, Privacy &amp; Legal</button>
-          </div>
         </div>
+
+        <footer class="splash-footer splash-reveal splash-r4">
+          <span class="splash-copy">&copy; 2026 GlobaStrike &middot; Neil Saldana O&rsquo;Brien</span>
+          <button id="btnSplashLegal" class="splash-legal-btn" type="button">Credits &amp; Legal</button>
+        </footer>
       </div>
     </div>
 
@@ -1043,7 +1034,7 @@
           <div class="legal-body">
             <section class="legal-sec">
               <h4>Copyright &amp; Credits</h4>
-              <p>&copy; 2026 GlobaStrike. Created by Neil Saldana O&rsquo;Brien (NDSOai). All original source code, shaders, procedural audio synthesizers, UI design, and the GlobaStrike name and logo are reserved. Astronomical body names, physical constants, and historical impact references (such as Chicxulub, Tunguska, and Chelyabinsk) are public-domain scientific facts.</p>
+              <p>&copy; 2026 GlobaStrike. Created by Neil Saldana O&rsquo;Brien. All original source code, shaders, procedural audio synthesizers, UI design, and the GlobaStrike name and logo are reserved. Astronomical body names, physical constants, and historical impact references (such as Chicxulub, Tunguska, and Chelyabinsk) are public-domain scientific facts.</p>
             </section>
             <section class="legal-sec">
               <h4>Simulation Disclaimer</h4>
@@ -1106,6 +1097,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=111"></script>
+  <script src="sim.js?v=112"></script>
 </body>
 </html>

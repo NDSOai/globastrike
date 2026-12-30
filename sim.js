@@ -11601,6 +11601,69 @@
       return band * dens * (this.atmoHealth / 100) * bodyCloudBase;
     }
 
+    // ---- Cinematic High-Altitude Stratospheric Skyline Backdrop (~24 miles up, curved glowing horizon + gentle drift) ----
+    initSplashSkyline() {
+      this._splashSavedSun = { az: this.sunAz, el: this.sunEl };
+      this.splashBackdrop = true;
+      this.mode = 'survey';
+      const sc = this.findScenicCoastalSpawn();
+      const baseDir = sc.dir;
+      const baseFwd = sc.fwd;
+      const altUnits = 38.6 / R_EARTH_KM; // ~24 miles (~38.6 km) up in Earth's stratosphere -> curved glowing skyline!
+      const r0 = 1.0 + altUnits;
+      this.shipPos[0] = baseDir[0] * r0;
+      this.shipPos[1] = baseDir[1] * r0;
+      this.shipPos[2] = baseDir[2] * r0;
+
+      const rRight = norm3([
+        baseFwd[1] * baseDir[2] - baseFwd[2] * baseDir[1],
+        baseFwd[2] * baseDir[0] - baseFwd[0] * baseDir[2],
+        baseFwd[0] * baseDir[1] - baseFwd[1] * baseDir[0]
+      ]);
+      const pitchRad = (-6.2 * Math.PI) / 180;
+      const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
+      this.shipFwd   = norm3([baseFwd[0] * cp + baseDir[0] * sp, baseFwd[1] * cp + baseDir[1] * sp, baseFwd[2] * cp + baseDir[2] * sp]);
+      this.shipUp    = norm3([baseDir[0] * cp - baseFwd[0] * sp, baseDir[1] * cp - baseFwd[1] * sp, baseDir[2] * cp - baseFwd[2] * sp]);
+      this.shipRight = rRight;
+      this.shipVelDir = [baseFwd[0], baseFwd[1], baseFwd[2]];
+      this.shipSpeedMph = 480;
+      this.shipTargetMph = 480;
+      this.shipGear = 0;
+      this.shipGearStep = 0;
+      this.shipFov = 54;
+      this.shipInnerAtmo = 0;
+      this.shipCloseRelief = 0;
+      this.shipCloudFog = 0;
+      this.shipHeat = 0;
+      this.shipPlasma = 0;
+      this.shipState = 'flight';
+
+      // Position Sun subtly near the right-forward limb so Rayleigh + Mie atmosphere glows along the curved skyline!
+      const sVec = norm3([
+        baseFwd[0] * 0.72 + rRight[0] * 0.56 + baseDir[0] * 0.34,
+        baseFwd[1] * 0.72 + rRight[1] * 0.56 + baseDir[1] * 0.34,
+        baseFwd[2] * 0.72 + rRight[2] * 0.56 + baseDir[2] * 0.34
+      ]);
+      this.sunDir[0] = sVec[0]; this.sunDir[1] = sVec[1]; this.sunDir[2] = sVec[2];
+      this.sunEl = Math.asin(Math.max(-1, Math.min(1, sVec[1])));
+      this.sunAz = Math.atan2(sVec[2], sVec[0]);
+      this.needsRender = true;
+    }
+
+    exitSplashSkyline() {
+      if (!this.splashBackdrop) return;
+      this.splashBackdrop = false;
+      if (this._splashSavedSun) {
+        this.sunAz = this._splashSavedSun.az;
+        this.sunEl = this._splashSavedSun.el;
+        this.updateSunDir();
+        this._splashSavedSun = null;
+      }
+      this.setMode('globe');
+      this.dist = this.targetDist * 1.12;
+      this.needsRender = true;
+    }
+
     // ---- Initialize Hybrid Aerospace Survey Craft (Supports Surface 0-ft Parked Takeoff through Orbit + Non-Solid Cloud/Corona Cruise!) ----
     initSurveyShip(highOrbit = false, dirOverride = null, altMilesOverride = null, targetSite = null) {
       const b = this.body || SOLAR_BODIES.earth;
@@ -14888,6 +14951,7 @@
     }
 
     isActiveWork() {
+      if (this.splashBackdrop) return true;
       if (this.warpState && this.warpState.active) return true;
       if (this.isCameraMoving()) return true;
       if (this.paused) return false;
@@ -15695,6 +15759,33 @@
       this.simTime += dt;
       this.needsRender = true;
       if (this._warpCooldown > 0) this._warpCooldown = Math.max(0, this._warpCooldown - realDt);
+
+      // ---- 1. Serene Stratospheric Skyline Drift during Splash Title Screen ----
+      if (this.splashBackdrop) {
+        const rCur = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1.006;
+        const nX = this.shipPos[0] / rCur, nY = this.shipPos[1] / rCur, nZ = this.shipPos[2] / rCur;
+        const vDot = this.shipVelDir[0] * nX + this.shipVelDir[1] * nY + this.shipVelDir[2] * nZ;
+        let tx = this.shipVelDir[0] - nX * vDot, ty = this.shipVelDir[1] - nY * vDot, tz = this.shipVelDir[2] - nZ * vDot;
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        tx /= tl; ty /= tl; tz /= tl;
+        const driftAng = dt * 0.0022;
+        const ca = Math.cos(driftAng), sa = Math.sin(driftAng);
+        const nx2 = nX * ca + tx * sa, ny2 = nY * ca + ty * sa, nz2 = nZ * ca + tz * sa;
+        const tx2 = tx * ca - nX * sa, ty2 = ty * ca - nY * sa, tz2 = tz * ca - nZ * sa;
+        this.shipPos[0] = nx2 * rCur; this.shipPos[1] = ny2 * rCur; this.shipPos[2] = nz2 * rCur;
+        this.shipVelDir[0] = tx2; this.shipVelDir[1] = ty2; this.shipVelDir[2] = tz2;
+        const rR = norm3([
+          ty2 * nz2 - tz2 * ny2,
+          tz2 * nx2 - tx2 * nz2,
+          tx2 * ny2 - ty2 * nx2
+        ]);
+        const pRad = (-6.2 * Math.PI) / 180;
+        const cp = Math.cos(pRad), sp = Math.sin(pRad);
+        this.shipFwd   = norm3([tx2 * cp + nx2 * sp, ty2 * cp + ny2 * sp, tz2 * cp + nz2 * sp]);
+        this.shipUp    = norm3([nx2 * cp - tx2 * sp, ny2 * cp - ty2 * sp, nz2 * cp - tz2 * sp]);
+        this.shipRight = rR;
+        return;
+      }
 
       // ---- 1. Free-Flight Physical Proximity Hand-Off (Moons <-> Planets <-> Belt <-> Sun — ALWAYS active, zero glitches/ping-pong!) ----
       if (this.mode === 'survey' && !this.disintegrated && !this.warpState.active && this._warpCooldown <= 0) {
@@ -18847,8 +18938,9 @@
         this.renderImpactFlashes(ctx, w, h, dpr);
       }
 
-      // 0B. Minimal Sci-Fi Cockpit Flight Reticle & Optical FX (In Cinema Mode, still draw vignette, reentry plasma, Mach ring & blast whiteout!)
+      // 0B. Minimal Sci-Fi Cockpit Flight Reticle & Optical FX (Suppressed cleanly during Stratospheric Title Screen!)
       if (this.mode === 'survey') {
+        if (this.splashBackdrop) return;
         this.renderSurveyHUD(ctx, w, h, dpr, hudHidden);
         return;
       }
@@ -22463,12 +22555,35 @@
   let splashVisible = !!(splashOverlay && !splashOverlay.classList.contains('hidden'));
   let legalVisible = false;
 
+  if (splashVisible) {
+    document.body.classList.add('splash-open');
+    sim.initSplashSkyline();
+    // Show title first, then gently & unhurriedly dissolve into the live skyline and fade in the rest once rendered!
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          if (splashVisible) splashOverlay?.classList.add('is-loaded');
+        }, 550);
+      });
+    });
+  }
+
   function dismissSplash(enableAudio = true) {
     if (!splashVisible) return;
     splashVisible = false;
-    splashOverlay?.classList.add('hidden');
+    sim.exitSplashSkyline();
+    setModePills(sim.mode);
+    document.body.classList.remove('splash-open');
+    if (splashOverlay) {
+      splashOverlay.classList.add('is-exiting');
+      setTimeout(() => {
+        splashOverlay.classList.add('hidden');
+        splashOverlay.classList.remove('is-exiting');
+      }, 700);
+    }
     if (enableAudio && !sim.sound.enabled) toggleAudio();
     sim.sound.playUiSound('confirm');
+    updateHUD();
     sim.needsRender = true;
   }
 
