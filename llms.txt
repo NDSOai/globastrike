@@ -1,0 +1,25 @@
+# GlobaStrike
+
+> GlobaStrike is a free, browser-based real-time 3D WebGL2 solar system impact physics and atmospheric flight simulator created by Neil Saldana O'Brien.
+
+Canonical URL: https://www.globastrike.com/
+
+## Overview
+GlobaStrike runs directly in modern desktop and mobile browsers with WebGL2 and zero downloads. Users can launch customizable planetary impactors at real solar system worlds, inspect internal planetary layers and seismic shockwaves, or fly a 6-DOF survey craft from ground level through atmospheres and interplanetary space.
+
+## Key Capabilities
+- **Overview Mode (Globe, Cutaway, Slice, Horizon):** Rotate and zoom around 3D worlds, slice open planetary interiors (crust, mantle, outer core, inner core), preview exact 3D crater silhouettes and entry trajectories, and confirm multi-strike bombardments.
+- **Survey Mode (6-DOF Flight & Ground-Level Strikes):** Fly freely from tree-line altitude through multi-layer clouds, Rayleigh/Mie atmospheres, planetary rings, and deep space to any planet, moon, or the Sun, or call in single strikes from surface or low-orbit vantage points.
+- **Solar System Coverage:** Includes the Sun, Mercury, Venus, Earth, Mars, Jupiter, Saturn (with 3D rocky/icy rings), Uranus (with rings), Neptune, the Asteroid Belt, and major planetary moons (including Earth's Moon, Europa, Ganymede, Io, Callisto, Titan, Enceladus, Triton, and more).
+- **Physical Impact Modeling:** Simulates custom diameter, velocity (from subsonic to relativistic), entry angle, impactor shape (sphere, fragment, rod, cube, disc), and material (ice, rock, iron, tungsten, exotic). Models atmospheric entry heating and airbursts, transient crater excavation, simple-to-complex central peaks and peak rings, crustal Voronoi fracturing and ballistic spallation, ocean displacement cavities and radial peel-back evaporation, Wilson condensation domes, dust/water splash coronas, P/S seismic waves, and thermal FLIR imaging.
+- **Procedural Audio & Units:** Real-time Web Audio engine synthesizer (throttle gears, atmospheric wind, RCS jets, deep rumbling impacts) and toggleable imperial (mi/mph/ft) or metric (km/km/h/m) units.
+
+## Frequently Asked Questions
+- **Is GlobaStrike free to play?** Yes. GlobaStrike is completely free to play in any WebGL2-capable desktop or mobile browser at https://www.globastrike.com/ with no installation or account required.
+- **What is the difference between Overview and Survey Mode?** Overview lets you inspect whole planets or interior cross-sections (Globe, Cutaway, Slice, Horizon) and confirm targeted strikes. Survey Mode puts you in the cockpit of a 6-DOF spacecraft to explore terrains, clouds, craters, rings, and worlds up close and call strikes from ground or orbital altitudes.
+- **Which planets and moons are included?** You can impact or fly to the Sun, all eight planets (Mercury through Neptune), Saturn's and Uranus's 3D rings, the Asteroid Belt, and major moons across the solar system.
+- **Does GlobaStrike work on phones and tablets?** Yes. It features responsive mobile touch controls (virtual flight stick, roll/level controls, and tap-to-confirm targeting) alongside desktop keyboard and mouse flight controls.
+
+## Links
+- Live Simulator: https://www.globastrike.com/
+- Sitemap: https://www.globastrike.com/sitemap.xml

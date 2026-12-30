@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /sound-studio.html
 
 Sitemap: https://www.globastrike.com/sitemap.xml
+# AI / Answer Engine Overview: https://www.globastrike.com/llms.txt

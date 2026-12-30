@@ -4,9 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>GlobaStrike — 3D Solar System Impact &amp; Flight Simulator</title>
-  <meta name="description" content="GlobaStrike is a real-time 3D WebGL2 solar system collision and flight simulator. Launch custom impactors across planets and moons, inspect interior seismic waves, and fly through atmospheres in Survey Mode." />
+  <meta name="description" content="GlobaStrike is a free real-time 3D WebGL2 solar system impact physics and 6-DOF flight simulator. Launch custom asteroids across planets and moons, inspect interior seismic waves, and fly through atmospheres in Survey Mode." />
+  <meta name="keywords" content="GlobaStrike, asteroid impact simulator, 3D planet impact simulator, solar system simulator, planetary collision physics, WebGL2 space flight simulator, crater simulator, seismic wave visualization" />
+  <meta name="author" content="Neil Saldana O'Brien" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link rel="canonical" href="https://www.globastrike.com/" />
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://www.globastrike.com/llms.txt" />
+  <link rel="manifest" href="site.webmanifest" />
   <meta property="og:type" content="website" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:site_name" content="GlobaStrike" />
   <meta property="og:title" content="GlobaStrike — 3D Solar System Impact &amp; Flight Simulator" />
   <meta property="og:description" content="Launch custom impactors across planets and moons, inspect interior seismic shockwaves, and fly through atmospheres in 3D Survey Mode." />
@@ -18,8 +24,9 @@
   <meta property="og:image:alt" content="High-orbit view of Earth's glowing blue atmospheric horizon in GlobaStrike" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="GlobaStrike — 3D Solar System Impact &amp; Flight Simulator" />
-  <meta name="twitter:description" content="Real-time 3D solar system impact physics and atmospheric flight simulator." />
+  <meta name="twitter:description" content="Free real-time 3D WebGL2 solar system impact physics and atmospheric flight simulator." />
   <meta name="twitter:image" content="https://www.globastrike.com/og-share.jpg" />
+  <meta name="twitter:image:alt" content="High-orbit view of Earth's glowing blue atmospheric horizon in GlobaStrike" />
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=1" />
   <link rel="icon" href="favicon.ico?v=1" sizes="any" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1" />
@@ -28,7 +35,92 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=45" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://www.globastrike.com/#website",
+        "name": "GlobaStrike",
+        "url": "https://www.globastrike.com/",
+        "description": "Real-time 3D WebGL2 solar system impact physics and atmospheric flight simulator."
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://www.globastrike.com/#app",
+        "name": "GlobaStrike",
+        "alternateName": "GlobaStrike 3D Solar System Impact & Flight Simulator",
+        "url": "https://www.globastrike.com/",
+        "description": "Interactive real-time 3D WebGL2 solar system collision and 6-DOF atmospheric flight simulator. Customize impactor diameter, material, shape, velocity, and entry angle across planets and moons, inspect interior P/S seismic shockwaves, or fly freely through atmospheres and craters in Survey Mode.",
+        "applicationCategory": "SimulationApplication",
+        "applicationSubCategory": "Physics & Space Flight Simulator",
+        "operatingSystem": "Any (Web Browser)",
+        "browserRequirements": "Requires WebGL2 and JavaScript",
+        "isAccessibleForFree": true,
+        "inLanguage": "en-US",
+        "image": "https://www.globastrike.com/og-share.jpg",
+        "screenshot": "https://www.globastrike.com/og-share.jpg",
+        "author": {
+          "@type": "Person",
+          "name": "Neil Saldana O'Brien"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Real-time 3D WebGL2 planetary impact physics and crater excavation",
+          "Playable Sun, all eight Solar System planets, major moons, asteroid belt, and 3D planetary rings",
+          "Globe, Cutaway, Slice, and Horizon interior cross-section views with seismic P and S waves",
+          "6-DOF Survey Mode atmospheric, orbital, and interplanetary flight with procedural Web Audio",
+          "Customizable impactor diameter, speed, material, shape, and oblique entry angle",
+          "Thermal FLIR view, ocean displacement cavities, crustal fracturing, and Wilson condensation domes"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://www.globastrike.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is GlobaStrike?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "GlobaStrike is a free, browser-based 3D WebGL2 solar system impact physics and atmospheric flight simulator. You can launch custom asteroids, comets, and relativistic impactors at planets and moons, inspect interior seismic waves, or fly a 6-DOF spacecraft from surface level into deep space."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which planets and moons can I impact or explore in GlobaStrike?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "GlobaStrike includes the Sun, Mercury, Venus, Earth, Mars, Jupiter, Saturn with 3D rings, Uranus with rings, Neptune, the Asteroid Belt, and major moons across the solar system including Earth's Moon, Io, Europa, Ganymede, Callisto, Titan, Enceladus, and Triton."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the difference between Overview and Survey Mode in GlobaStrike?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Overview Mode provides Globe, Cutaway, Slice, and Horizon views for inspecting planetary layers and confirming targeted strikes from space. Survey Mode places you inside a 6-DOF survey craft so you can fly over forests, mountains, oceans, craters, clouds, and rings and call strikes from surface or orbital altitudes."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does GlobaStrike require any downloads or work on mobile?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No downloads or accounts are required. GlobaStrike runs free directly in WebGL2-capable desktop and mobile browsers, with dedicated mobile touch flight controls and tap-to-confirm strike targeting."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <link rel="stylesheet" href="style.css?v=46" />
 </head>
 <body>
   <div id="app">
@@ -843,6 +935,7 @@
       <div class="splash-stage">
         <div class="splash-hero">
           <div class="splash-brand">
+            <h1 class="sr-only">GlobaStrike — 3D Solar System Impact &amp; Flight Simulator</h1>
             <img src="globastrike-logo.png" alt="GlobaStrike" class="splash-logo" draggable="false" />
             <p class="splash-sub splash-reveal splash-r1" id="splashSubtitle">3D Solar System Impact &amp; Flight Simulator</p>
           </div>
@@ -955,6 +1048,34 @@
       </div>
     </div>
   </div>
+
+  <!-- Accessible Semantic Summary for Screen Readers, Search Engines & AI Answer Engines -->
+  <main class="sr-only" aria-label="About GlobaStrike">
+    <section>
+      <h2>About GlobaStrike</h2>
+      <p>GlobaStrike is a free, browser-based 3D WebGL2 solar system impact physics and 6-DOF flight simulator. Customize impactor diameter, velocity, entry angle, shape, and material across the Sun, all eight planets, Saturn's and Uranus's 3D rings, the Asteroid Belt, and major planetary moons.</p>
+      <h2>Modes &amp; Features</h2>
+      <p>Use Overview Mode (Globe, Cutaway, Slice, and Horizon views) to inspect interior planetary layers, seismic P and S waves, and confirm targeted impacts. Enter Survey Mode to fly freely from tree-line altitude through clouds, atmospheres, craters, and interplanetary space, or switch to Thermal FLIR view.</p>
+      <h2>Frequently Asked Questions</h2>
+      <h3>What is GlobaStrike?</h3>
+      <p>GlobaStrike is a free real-time 3D WebGL2 solar system impact physics and atmospheric flight simulator that runs directly in desktop and mobile browsers with no downloads.</p>
+      <h3>Which planets and moons can I impact or explore?</h3>
+      <p>You can impact or explore the Sun, Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune, the Asteroid Belt, and major moons including Earth's Moon, Io, Europa, Ganymede, Callisto, Titan, Enceladus, and Triton.</p>
+      <h3>What is the difference between Overview and Survey Mode?</h3>
+      <p>Overview Mode lets you view whole planets or interior cross-sections and confirm targeted strikes from space. Survey Mode lets you pilot a 6-DOF spacecraft at ground level or orbit and call strikes up close.</p>
+      <h3>Does GlobaStrike work on mobile and desktop without downloads?</h3>
+      <p>Yes. GlobaStrike runs free in WebGL2-capable desktop and mobile browsers with dedicated touch flight controls and tap-to-confirm strike targeting.</p>
+    </section>
+  </main>
+
+  <noscript>
+    <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#05080f;color:#e8f1ff;font-family:system-ui,-apple-system,sans-serif;text-align:center;">
+      <div style="max-width:520px;">
+        <h2>GlobaStrike — 3D Solar System Impact &amp; Flight Simulator</h2>
+        <p>GlobaStrike requires JavaScript and WebGL2 to run the real-time 3D planetary impact and atmospheric flight simulator. Please enable JavaScript and reload.</p>
+      </div>
+    </div>
+  </noscript>
 
   <script src="sound-engine.js?v=2"></script>
   <script src="sim.js?v=124"></script>

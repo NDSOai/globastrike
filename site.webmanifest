@@ -1,0 +1,22 @@
+{
+  "name": "GlobaStrike — 3D Solar System Impact & Flight Simulator",
+  "short_name": "GlobaStrike",
+  "description": "Real-time 3D WebGL2 solar system impact physics and 6-DOF atmospheric flight simulator.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

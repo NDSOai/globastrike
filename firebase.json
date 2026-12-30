@@ -10,13 +10,26 @@
       "**/.*",
       "**/node_modules/**",
       "AUDIT_NOTES.md",
-      "CNAME"
+      "CNAME",
+      "sound-studio.html"
     ],
     "headers": [
       {
-        "source": "/@(index|sound-studio).html",
+        "source": "/index.html",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache" }
+        ]
+      },
+      {
+        "source": "/@(robots.txt|sitemap.xml|llms.txt|site.webmanifest)",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=3600" }
+        ]
+      },
+      {
+        "source": "/llms.txt",
+        "headers": [
+          { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
         ]
       },
       {
