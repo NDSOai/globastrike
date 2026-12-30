@@ -3980,6 +3980,8 @@
     uniform float uCrustDamage;
     uniform float uDisintegrate;
     uniform float uOceanHealth;
+    uniform vec4 uOceanPeel;     // xyz = peel epicenter dir (or horizon xyz), w = expanding peel front rad (0 = inactive)
+    uniform vec2 uOceanPeelSpan; // x = pre-impact ocean health ahead of front, y = post-impact ocean health behind front
     uniform float uAtmoHealth;
     uniform float uCloudFog;
     uniform vec3 uAtmoParams;    // (camTrueAltKm, rBodyKm, scaleHKm) -> Survey slant-path aerial perspective!
@@ -4672,7 +4674,30 @@
         : (geoDir * 2.15 + vec3(1.3, -0.7, 2.1));
       float lat = uIsHorizon > 0.5 ? 0.35 : abs(geoDir.y);
       float seaBase = uIsHorizon > 0.5 ? 0.485 : 0.505;
-      float seaLevel = seaBase - (1.0 - uOceanHealth) * 0.24;
+      float effOceanH = uOceanHealth;
+      float peelCurl = 0.0, peelSteam = 0.0, peelHeat = 0.0;
+      if (uBodyId == 3 && uOceanPeel.w > 0.0001) {
+        float peelAng = uIsHorizon > 0.5
+          ? length(vPos.xz - uOceanPeel.xz)
+          : (2.0 * asin(clamp(length(geoDir - uOceanPeel.xyz) * 0.5, 0.0, 1.0)));
+        vec3 pCoord = uIsHorizon > 0.5 ? vec3(vPos.xz * 2.1, 0.4) : (geoDir * 4.5);
+        float pW1 = fastFbm2(pCoord + vec3(1.7, -2.3, 0.9)) - 0.5;
+        float pW2 = fastNoise3(pCoord * 3.4 - vec3(uTime * 0.22, -uTime * 0.14, uTime * 0.18)) - 0.5;
+        float effPeelAng = peelAng + pW1 * 0.44 + pW2 * 0.18;
+        float peelW = clamp(0.11 + uOceanPeel.w * 0.055, 0.11, 0.30);
+        float peelBehind = 1.0 - smoothstep(uOceanPeel.w - peelW, uOceanPeel.w + peelW * 0.38, effPeelAng);
+        effOceanH = mix(uOceanPeelSpan.x, uOceanPeelSpan.y, peelBehind);
+        float peelDelta = max(0.0, uOceanPeelSpan.x - uOceanPeelSpan.y);
+        float peelFade = 1.0 - smoothstep(uIsHorizon > 0.5 ? 3.5 : 3.05, uIsHorizon > 0.5 ? 4.35 : 3.64, uOceanPeel.w);
+        if (peelDelta > 0.03 && peelFade > 0.001) {
+          float dFront = effPeelAng - uOceanPeel.w;
+          peelCurl  = exp(-pow((dFront - peelW * 0.18) / (peelW * 0.36), 2.0)) * peelDelta * peelFade;
+          float stN = 0.58 + 0.62 * fastNoise3(pCoord * 6.8 + vec3(0.0, uTime * 0.38, 0.0));
+          peelSteam = exp(-pow((dFront + peelW * 0.05) / (peelW * 0.64), 2.0)) * stN * peelDelta * peelFade;
+          peelHeat  = exp(-pow((dFront + peelW * 0.45) / (peelW * 0.44), 2.0)) * smoothstep(0.20, 0.85, peelDelta) * peelFade;
+        }
+      }
+      float seaLevel = seaBase - (1.0 - effOceanH) * 0.24;
       // Domain-warped fractal coastlines, bays, fjords & island archipelagos (band-gated -> ~80% early-out!)
       float landH = 0.55;
       if (isSolid && !isAirless) {
@@ -4686,7 +4711,7 @@
       }
       // Flooded Coastal Rift Valleys: early tectonic cracks (breakage 0.06..0.46) depress terrain into flooded blue/turquoise rift seas!
       float floodedRift = 0.0;
-      if (uBodyId == 3 && uOceanHealth > 0.25 && hasPlateDmg && vCrack > 0.015 && uBreakage < 0.52) {
+      if (uBodyId == 3 && effOceanH > 0.25 && hasPlateDmg && vCrack > 0.015 && uBreakage < 0.52) {
         float riftStage = smoothstep(0.05, 0.24, uBreakage) * (1.0 - smoothstep(0.32, 0.52, uBreakage));
         float riftDep = smoothstep(0.015, 0.35, vCrack) * riftStage;
         if (landH > seaLevel && landH - riftDep * 0.14 <= seaLevel) floodedRift = riftDep;
@@ -4952,7 +4977,7 @@
         }
         col = mix(col, uMoonColB * 1.28, ejectaRays * 0.65);
         if (uMoonFeat.w > 0.35) specStr = max(specStr, 0.14 * uMoonFeat.w);
-      } else if (lat > 0.84 + (detail - 0.5) * 0.09 && uOceanHealth > 0.45) {
+      } else if (lat > 0.84 + (detail - 0.5) * 0.09 && effOceanH > 0.45) {
         col = vec3(0.88, 0.93, 0.97);
         specStr = 0.10;
         tempK = 248.0;
@@ -4967,7 +4992,7 @@
         vec3 midCol  = vec3(0.038, 0.26, 0.54);
         vec3 shoal   = mix(vec3(0.062, 0.49, 0.65), vec3(0.11, 0.66, 0.72), clamp(shoalVar - 0.35, 0.0, 1.0));
         col = mix(deepCol, midCol, shelfDrop);
-        col = mix(col, shoal, clamp(pow(shoalM, 1.65) * shoalVar + floodedRift * 0.45, 0.0, 0.95));
+        col = mix(col, shoal, clamp(pow(shoalM, 1.65) * shoalVar + floodedRift * 0.45 + peelCurl * 0.65, 0.0, 0.95));
         float surfBand = smoothstep(0.0065, 0.0004, shoreD) * (1.0 - oceanCavity);
         if (surfBand > 0.01) {
           float sN = fastNoise3(geoDir * 68.0 + vec3(1.7, -2.9, 0.6));
@@ -4978,23 +5003,27 @@
           vec3 seabedCol = mix(vec3(0.055, 0.062, 0.068), vec3(0.14, 0.13, 0.12), detail) * (0.72 + 0.35 * fineH);
           col = mix(col, seabedCol, oceanCavity);
         }
-        if (oceanCaldera > 0.01 || oceanFoam > 0.01) {
-          col = mix(col, vec3(0.10, 0.62, 0.72), clamp(oceanCaldera * 0.82 * (1.0 - oceanCavity), 0.0, 0.82));
-          col = mix(col, vec3(0.92, 0.96, 1.0), clamp(oceanFoam * 0.85, 0.0, 0.90));
+        if (oceanCaldera > 0.01 || oceanFoam > 0.01 || peelCurl > 0.01 || peelSteam > 0.01) {
+          col = mix(col, vec3(0.10, 0.62, 0.72), clamp((oceanCaldera + peelCurl * 0.75) * 0.82 * (1.0 - oceanCavity), 0.0, 0.82));
+          col = mix(col, vec3(0.94, 0.97, 1.0), clamp(max(oceanFoam * 0.85, max(peelCurl * 0.92, peelSteam * 0.82)), 0.0, 0.94));
         }
-        specStr = mix(0.72 * (1.0 - clSh * 0.65), 0.22, oceanCavity) * (1.0 - clamp(oceanFoam * 0.78 + surfBand * 0.55, 0.0, 0.82));
-        tempK = 286.0 + oceanCaldera * 115.0 + oceanCavity * 160.0;
+        specStr = mix(0.72 * (1.0 - clSh * 0.65), 0.22, oceanCavity) * (1.0 - clamp(oceanFoam * 0.78 + surfBand * 0.55 + peelSteam * 0.75, 0.0, 0.86));
+        tempK = 286.0 + oceanCaldera * 115.0 + oceanCavity * 160.0 + peelSteam * 340.0;
       } else {
         float elev = clamp((landH - seaBase) / 0.26, 0.0, 1.0);
         float slope = clamp(1.0 - dot(surfN, smoothN), 0.0, 1.0);
         float coastD = landH - seaLevel;
         float cliffCoast = smoothstep(0.46, 0.74, ridgeM);
         float fwCoast = max(0.0005, fwidth(coastD) * 1.4);
-        float wetShore = (1.0 - smoothstep(0.0045 - fwCoast, 0.0070 + fwCoast, coastD)) * clamp(uOceanHealth * 1.8, 0.0, 1.0);
+        float wetShore = (1.0 - smoothstep(0.0045 - fwCoast, 0.0070 + fwCoast, coastD)) * clamp(effOceanH * 1.8, 0.0, 1.0);
         if (landH <= seaBase) {
-          col = mix(vec3(0.22, 0.18, 0.15), vec3(0.36, 0.28, 0.20), detail);
-          tempK = 480.0;
-          specStr = 0.04;
+          vec3 dryBed = mix(vec3(0.22, 0.18, 0.15), vec3(0.36, 0.28, 0.20), detail);
+          vec3 wetBed = dryBed * 0.45;
+          col = mix(dryBed, wetBed, clamp(peelSteam * 0.95 + peelHeat * 0.55, 0.0, 0.92));
+          if (peelSteam > 0.01) col = mix(col, vec3(0.88, 0.92, 0.96), clamp(peelSteam * 0.74, 0.0, 0.78));
+          if (peelHeat > 0.01) col += blackbody(1350.0 + peelHeat * 1200.0) * peelHeat * 0.48;
+          tempK = 480.0 + peelHeat * 950.0;
+          specStr = max(0.04, peelSteam * 0.36);
         } else {
           vec3 sand   = mix(vec3(0.66, 0.58, 0.42), vec3(0.56, 0.49, 0.36), fineH * 0.45);
           vec3 forest = mix(vec3(0.10, 0.31, 0.14), vec3(0.22, 0.42, 0.17), detail);
@@ -6985,6 +7014,8 @@
     uniform float uInnerAtmo;
     uniform float uPatchBlend;
     uniform float uOceanHealth;
+    uniform vec4 uOceanPeel;
+    uniform vec2 uOceanPeelSpan;
     uniform float uAtmoHealth;
     uniform float uCloudFog;
     uniform vec3 uAtmoParams;
@@ -7133,7 +7164,28 @@
       bool isGas = (uBodyId == 6 || uBodyId == 7);
       bool isIce = (uBodyId == 8 || uBodyId == 9);
       bool isAirless = (!isSun && !isGas && !isIce && uAtmoParams.z < 0.05);
-      float seaLevel = (uBodyId == 3) ? (0.505 - (1.0 - uOceanHealth) * 0.24) : 0.505;
+      float effOceanHS = uOceanHealth;
+      float peelCurlS = 0.0, peelSteamS = 0.0, peelHeatS = 0.0;
+      if (uBodyId == 3 && uOceanPeel.w > 0.0001) {
+        float peelAngS = 2.0 * asin(clamp(length(dir - uOceanPeel.xyz) * 0.5, 0.0, 1.0));
+        vec3 pCoordS = dir * 4.5;
+        float pW1S = fastFbm2(pCoordS + vec3(1.7, -2.3, 0.9)) - 0.5;
+        float pW2S = fastNoise3(pCoordS * 3.4 - vec3(uTime * 0.22, -uTime * 0.14, uTime * 0.18)) - 0.5;
+        float effPeelAngS = peelAngS + pW1S * 0.44 + pW2S * 0.18;
+        float peelWS = clamp(0.11 + uOceanPeel.w * 0.055, 0.11, 0.30);
+        float peelBehindS = 1.0 - smoothstep(uOceanPeel.w - peelWS, uOceanPeel.w + peelWS * 0.38, effPeelAngS);
+        effOceanHS = mix(uOceanPeelSpan.x, uOceanPeelSpan.y, peelBehindS);
+        float peelDeltaS = max(0.0, uOceanPeelSpan.x - uOceanPeelSpan.y);
+        float peelFadeS = 1.0 - smoothstep(3.05, 3.64, uOceanPeel.w);
+        if (peelDeltaS > 0.03 && peelFadeS > 0.001) {
+          float dFrontS = effPeelAngS - uOceanPeel.w;
+          peelCurlS  = exp(-pow((dFrontS - peelWS * 0.18) / (peelWS * 0.36), 2.0)) * peelDeltaS * peelFadeS;
+          float stNS = 0.58 + 0.62 * fastNoise3(pCoordS * 6.8 + vec3(0.0, uTime * 0.38, 0.0));
+          peelSteamS = exp(-pow((dFrontS + peelWS * 0.05) / (peelWS * 0.64), 2.0)) * stNS * peelDeltaS * peelFadeS;
+          peelHeatS  = exp(-pow((dFrontS + peelWS * 0.45) / (peelWS * 0.44), 2.0)) * smoothstep(0.20, 0.85, peelDeltaS) * peelFadeS;
+        }
+      }
+      float seaLevel = (uBodyId == 3) ? (0.505 - (1.0 - effOceanHS) * 0.24) : 0.505;
       bool likelyOcean = (uBodyId == 3) && (vBaseH <= seaLevel);
       if (uImpCount > 0) {
         for (int i = 0; i < ${MAX_IMPACTS}; i++) {
@@ -7563,11 +7615,11 @@
         float shoreBreak = (1.0 - smoothstep(0.0, 0.0068, depth)) * surfWave * (0.45 + 0.80 * wComb.a);
         float swashEdge  = (1.0 - smoothstep(0.0, 0.0014, depth)) * (0.62 + 0.38 * wComb.a);
         float lacyFoam = max(shoreBreak, swashEdge) * (1.0 - oceanCavity);
-        // Steaming turquoise thermal caldera + churning whitewater inward bore wall!
-        if (oceanCaldera > 0.01 || oceanFoam > 0.01) {
+        // Steaming turquoise thermal caldera + churning whitewater inward bore wall + radial peel-back boil front!
+        if (oceanCaldera > 0.01 || oceanFoam > 0.01 || peelCurlS > 0.01 || peelSteamS > 0.01) {
           vec3 calderaCol = mix(vec3(0.05, 0.48, 0.60), vec3(0.24, 0.78, 0.84), 0.45 + 0.55 * wComb.b);
-          col = mix(col, calderaCol, clamp(oceanCaldera * 0.84 * (1.0 - oceanCavity), 0.0, 0.84));
-          lacyFoam = max(lacyFoam, oceanFoam * (0.55 + 0.45 * wComb.a));
+          col = mix(col, calderaCol, clamp((oceanCaldera + peelCurlS * 0.75) * 0.84 * (1.0 - oceanCavity), 0.0, 0.84));
+          lacyFoam = max(lacyFoam, max(oceanFoam * (0.55 + 0.45 * wComb.a), max(peelCurlS * 0.92, peelSteamS * 0.84)));
         }
         col = mix(col, vec3(0.92, 0.96, 1.0), clamp(lacyFoam * (0.58 + 0.42 * microBlend), 0.0, 0.94));
         if (oceanCavFlash > 0.005) {
@@ -7578,7 +7630,7 @@
         }
         specStr = mix(0.86, 0.22, oceanCavity) * (1.0 - clamp(lacyFoam, 0.0, 1.0) * 0.82);
         specPow = mix(78.0, 26.0, oceanCavity);
-        tempK = 286.0 + oceanCaldera * 115.0 + oceanCavity * 160.0;
+        tempK = 286.0 + oceanCaldera * 115.0 + oceanCavity * 160.0 + peelSteamS * 340.0;
       } else if (uBodyId != 3) {
         // Fast Non-Earth Solar System Survey Path: authentic planetary surfaces + ZERO Earth grassPBR/biome overhead!
         float lat = abs(sDir.y);
@@ -7980,6 +8032,14 @@
           col = mix(col, bCol, effBowlE);
         }
 
+        // Newly stripped glistening seabed & superheated steam veil right behind retreating ocean peel front!
+        if (baseH <= 0.505 && (peelSteamS > 0.01 || peelHeatS > 0.01 || effOceanHS < 0.98)) {
+          vec3 dryBedS = mix(dirtPBR.rgb * vec3(0.36, 0.28, 0.21), rockPBR.rgb * vec3(0.28, 0.25, 0.23), 0.45 + rockPBR.a * 0.35);
+          float exposedBed = smoothstep(0.508, 0.496, baseH);
+          col = mix(col, mix(dryBedS, dryBedS * 0.48, clamp(peelSteamS * 0.9 + peelHeatS * 0.5, 0.0, 0.9)), exposedBed);
+          if (peelSteamS > 0.01) col = mix(col, vec3(0.88, 0.93, 0.97), clamp(peelSteamS * 0.74 * exposedBed, 0.0, 0.78));
+          if (peelHeatS > 0.01) emissiveAdd += blackbody(1350.0 + peelHeatS * 1200.0) * peelHeatS * 0.45 * exposedBed;
+        }
         col = mix(col, vec3(0.13, 0.11, 0.10), smoothstep(0.20, 0.75, uBreakage) * 0.85);
         // Glossy wet tide-line sand & dark wet rocky coastal basalt right along the surf line!
         if (wetShoreS > 0.01) {
@@ -11015,6 +11075,13 @@
       this.simTime = 0;
       this.crustIntact = 100;
       this.oceanLiquid = 100;
+      this.targetOceanLiquid = 100;
+      this.oceanPeelActive = false;
+      this.oceanPeelDir = [0, 1, 0];
+      this.oceanPeelFront = 0;
+      this.oceanPeelFrom = 1.0;
+      this.oceanPeelTo = 1.0;
+      this.oceanPeelSpeed = 0.85;
       this.atmoHealth = 100;
       this.coreIntegrity = 100;
       this.peakTemp = 5700;
@@ -11113,14 +11180,14 @@
       }
 
       const u = (p, names) => { const o = {}; for (const n of names) o[n] = gl.getUniformLocation(p, n); return o; };
-      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uBolideLight', 'uExposure']);
+      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uBolideLight', 'uExposure']);
       this.uCloud  = u(this.progCloud, ['uVP', 'uLogC', 'uLogF', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uCloudAlpha', 'uCloudTint', 'uBodyId', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
       this.uAtmo   = u(this.progAtmo,  ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun', 'uExposure']);
       this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uRingCenter', 'uRingScale', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
       this.uRockField = u(this.progRockField, ['uVP', 'uLogC', 'uLogF', 'uFieldMode', 'uInnerR', 'uOuterR', 'uTilt', 'uTime', 'uIsUranus', 'uCamPos', 'uSnapOrigin', 'uSnapFrac', 'uCellStep', 'uSunDir', 'uThermal', 'uExposure']);
       this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uVelDir', 'uTime', 'uExposure', 'uStarVis']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uIsSurvey', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uExposure', 'uBodyId', 'uThermal']);
-      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetAxis', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
+      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetAxis', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime']);
       this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun', 'uTime', 'uBodyId']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uShowShock', 'uCamAbove', 'uBodyId', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uImpPos', 'uImpData', 'uImpDelta', 'uImpCount']);
@@ -12361,6 +12428,7 @@
         })),
         crustIntact: this.crustIntact,
         oceanLiquid: this.oceanLiquid,
+        targetOceanLiquid: this.targetOceanLiquid,
         atmoHealth: this.atmoHealth,
         coreIntegrity: this.coreIntegrity,
         peakTemp: this.peakTemp,
@@ -12427,6 +12495,9 @@
         })) : [];
         this.crustIntact = saved.crustIntact;
         this.oceanLiquid = saved.oceanLiquid;
+        this.targetOceanLiquid = saved.targetOceanLiquid !== undefined ? saved.targetOceanLiquid : saved.oceanLiquid;
+        this.oceanPeelActive = false;
+        this.oceanPeelFront = 0;
         this.atmoHealth = saved.atmoHealth;
         this.coreIntegrity = saved.coreIntegrity;
         this.peakTemp = saved.peakTemp;
@@ -12442,6 +12513,9 @@
         this._impactSiteSeq = 0;
         this.crustIntact = 100;
         this.oceanLiquid = def.hasOcean ? 100 : 0;
+        this.targetOceanLiquid = this.oceanLiquid;
+        this.oceanPeelActive = false;
+        this.oceanPeelFront = 0;
         this.atmoHealth = def.hasAtmo ? Math.round(Math.min(100, def.atmoDens * 100)) : 0;
         this.coreIntegrity = 100;
         this.peakTemp = def.coreTempK || 5700;
@@ -13022,6 +13096,11 @@
       this.pCount = 0;
       this.crustIntact = 100;
       this.oceanLiquid = def.hasOcean ? 100 : 0;
+      this.targetOceanLiquid = this.oceanLiquid;
+      this.oceanPeelActive = false;
+      this.oceanPeelFront = 0;
+      this.oceanPeelFrom = this.oceanLiquid / 100.0;
+      this.oceanPeelTo = this.oceanPeelFrom;
       this.atmoHealth = def.hasAtmo ? Math.round(Math.min(100, def.atmoDens * 100)) : 0;
       this.coreIntegrity = 100;
       this.peakTemp = def.coreTempK || 5700;
@@ -13575,6 +13654,9 @@
       this.disintegrateProg = 0.01;
       this.crustIntact = 0;
       this.oceanLiquid = 0;
+      this.targetOceanLiquid = 0;
+      this.oceanPeelActive = false;
+      this.oceanPeelFront = 0;
       this.atmoHealth = 0;
       this.coreIntegrity = 0;
       this.hoverTarget = null;
@@ -14102,10 +14184,23 @@
             this.bindingPctTotal += structFailPct * (this.crustIntact < 35 ? 1.45 : 0.75);
           }
         }
-        // Physical ocean vaporization vs Earth's ~3.6e27 J total ocean boil-off energy (+ small local caldera loss)
+        // Physical ocean vaporization vs Earth's ~3.6e27 J total ocean boil-off energy -> animated irregular radial peel-back wave!
         if (b.hasOcean) {
           const oceanBoilPct = (proj.phys.energyJ / 3.6e27) * 100.0 + (isOcean ? Math.min(8.0, craterRad * 18.0) : 0.0);
-          this.oceanLiquid = Math.max(0, this.oceanLiquid - oceanBoilPct);
+          const curOc = this.oceanLiquid;
+          const nextOc = Math.max(0, Math.min(this.targetOceanLiquid, curOc) - oceanBoilPct);
+          const dropOc = curOc - nextOc;
+          this.targetOceanLiquid = nextOc;
+          if (dropOc >= 4.0) {
+            this.oceanPeelActive = true;
+            this.oceanPeelDir = isHoriz ? [px, py, pz] : [nx, ny, nz];
+            this.oceanPeelFrom = curOc / 100.0;
+            this.oceanPeelTo = nextOc / 100.0;
+            this.oceanPeelFront = Math.max(0.04, craterRad * 0.95);
+            this.oceanPeelSpeed = isHoriz ? 1.05 : (0.76 + Math.min(0.55, (dropOc / 100.0) * 0.45));
+          } else {
+            this.oceanLiquid = nextOc;
+          }
         }
         // Scale atmospheric erosion by planetary surface density, scale height & gravity (Mars 0.006 bar strips far easier than Venus 92 bar!)
         if (b.hasAtmo && isSolidBody) {
@@ -14801,6 +14896,7 @@
         const rm = this.embeddedRemnants[i];
         if (rm.heat > 0.08 || (rm.sublimateTimer || 0) > 0) return true;
       }
+      if (this.oceanPeelActive) return true;
       if (Math.abs(this.breakage - Math.min(1.0, this.targetBreakage)) > 0.002) return true;
       for (let i = 0; i < this.impacts.length; i++) {
         const im = this.impacts[i];
@@ -15699,6 +15795,20 @@
         if (!this.warpState.active) this.sound.updateWarpAudio('idle', 0, 0);
       }
 
+      if (this.oceanPeelActive) {
+        const isHPeel = this.mode === 'horizon';
+        const maxPeelFront = isHPeel ? 4.4 : 3.68;
+        this.oceanPeelFront += (this.oceanPeelSpeed || 0.9) * dtImp;
+        const sweepFrac = isHPeel
+          ? Math.min(1.0, this.oceanPeelFront / 3.2)
+          : Math.min(1.0, 0.5 * (1.0 - Math.cos(Math.min(Math.PI, this.oceanPeelFront))));
+        this.oceanLiquid = Math.max(this.targetOceanLiquid, (this.oceanPeelFrom + (this.oceanPeelTo - this.oceanPeelFrom) * sweepFrac) * 100.0);
+        if (this.oceanPeelFront >= maxPeelFront) {
+          this.oceanPeelActive = false;
+          this.oceanPeelFront = 0;
+          this.oceanLiquid = this.targetOceanLiquid;
+        }
+      }
       if (this.breakage < Math.min(1.0, this.targetBreakage)) {
         this.breakage = Math.min(1.0, this.breakage + (Math.min(1.0, this.targetBreakage) - this.breakage) * Math.min(1, dtImp * 1.15) + dtImp * 0.02);
       }
@@ -17538,6 +17648,8 @@
         gl.uniform1f(this.uEarth.uDSCRad, dscRadNow);
         gl.uniform1f(this.uEarth.uDisintegrate, this.disintegrateProg);
         gl.uniform1f(this.uEarth.uOceanHealth, this.oceanLiquid / 100.0);
+        gl.uniform4f(this.uEarth.uOceanPeel, this.oceanPeelDir[0], this.oceanPeelDir[1], this.oceanPeelDir[2], this.oceanPeelActive ? this.oceanPeelFront : 0.0);
+        gl.uniform2f(this.uEarth.uOceanPeelSpan, this.oceanPeelFrom, this.oceanPeelTo);
         gl.uniform1f(this.uEarth.uAtmoHealth, isSurvey ? atmoHealth01 : 0.0);
         gl.uniform1f(this.uEarth.uCloudFog, cloudFog);
         gl.uniform3f(this.uEarth.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
@@ -17742,6 +17854,8 @@
           gl.uniform2fv(this.uSurvey.uCamOffUV, this._sCamOffUV);
           gl.uniform1f(this.uSurvey.uTime, this.simTime);
           gl.uniform1f(this.uSurvey.uOceanHealth, this.oceanLiquid / 100.0);
+          gl.uniform4f(this.uSurvey.uOceanPeel, this.oceanPeelDir[0], this.oceanPeelDir[1], this.oceanPeelDir[2], this.oceanPeelActive ? this.oceanPeelFront : 0.0);
+          gl.uniform2f(this.uSurvey.uOceanPeelSpan, this.oceanPeelFrom, this.oceanPeelTo);
           gl.uniform1f(this.uSurvey.uAtmoHealth, atmoHealth01);
           gl.uniform1f(this.uSurvey.uCloudFog, cloudFog);
           gl.uniform3f(this.uSurvey.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
