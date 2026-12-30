@@ -834,10 +834,6 @@ body.survey-pick-mode #simCanvas {
   transition: color 0.18s ease;
 }
 
-.gear-tag:empty {
-  display: none;
-}
-
 .gear-beads:not([data-gear="0"]) .gear-tag {
   color: var(--gear-accent);
 }
