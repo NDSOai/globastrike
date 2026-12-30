@@ -3869,6 +3869,8 @@
     out vec3 vNorm;
     out vec3 vWorldPos;
     out vec3 vRelPos;
+    out vec3 vObjPos;
+    out vec3 vObjNorm;
     out float vFaceKind;
     out vec3 vBirthDir;
     out float vFragW;
@@ -3888,14 +3890,23 @@
         localP = (aPos * radialExp - vHat * tailStretch) * uScaleVec;
         localN = normalize(aNorm);
       } else if (uViscous > 0.10 && uViscous < 0.60) {
-        // Exact azimuthal-equidistant spherical cap on R=1.0 planet sphere (ZERO potato warp, curvature independent of thin sy!)
-        float wx = aPos.x * uScaleVec.x;
-        float wz = aPos.z * uScaleVec.z;
+        // Exact azimuthal-equidistant spherical cap on R=1.0 planet sphere + seed-unique rough fractured cliff edges!
+        float rimMask = smoothstep(0.55, 0.98, length(aPos.xz));
+        float cliffMask = 1.0 - abs(aNorm.y);
+        float edgeJag = sin(aPos.x * 7.3 + aPos.z * 5.9 + uSeed * 1.7) * 0.048
+                      + cos(aPos.x * 13.7 - aPos.z * 11.3 - uSeed * 2.3) * 0.024;
+        float vertCrag = sin(aPos.x * 9.1 - aPos.z * 8.4 + uSeed * 2.9) * 0.035;
+        vec3 roughA = aPos;
+        roughA.xz *= (1.0 + edgeJag * max(rimMask * 0.85, cliffMask));
+        roughA.y += vertCrag * (cliffMask * 0.85 + (aNorm.y < -0.5 ? 0.6 : 0.25 * rimMask));
+
+        float wx = roughA.x * uScaleVec.x;
+        float wz = roughA.z * uScaleVec.z;
         float rho = length(vec2(wx, wz));
         float theta = min(rho, 1.32);
         float sT = sin(theta), cT = cos(theta);
         vec2 dirXZ = rho > 1e-5 ? vec2(wx, wz) / rho : vec2(1.0, 0.0);
-        float shellR = 1.0 + aPos.y * uScaleVec.y;
+        float shellR = 1.0 + roughA.y * uScaleVec.y;
         float capHalfSag = 0.5 * (1.0 - cos(min(1.20, 0.72 * max(uScaleVec.x, uScaleVec.z))));
         localP = vec3(dirXZ.x * sT * shellR, cT * shellR - 1.0 + capHalfSag, dirXZ.y * sT * shellR);
 
@@ -3911,8 +3922,9 @@
           localN = normalize(eR * dot(scN, dirXZ) + eT * (scN.x * (-dirXZ.y) + scN.y * dirXZ.x));
         }
       } else if (uViscous >= 0.60 && uViscous < 0.85) {
-        // Faceted metallic / rocky core nuggets (clean linear anisotropy, zero sine warp!)
-        localP = aPos * uScaleVec;
+        // Faceted metallic / rocky core nuggets with seed-unique angular crags!
+        float cr = 1.0 + 0.10 * sin(aPos.x * 5.7 + aPos.y * 4.9 + uSeed) * cos(aPos.z * 6.1 - uSeed * 1.3);
+        localP = (aPos * cr) * uScaleVec;
       } else {
         float b1 = sin(aPos.x * 4.3 + uSeed) * cos(aPos.y * 3.9 - uSeed * 0.7) * sin(aPos.z * 4.7 + uSeed * 1.3);
         float b2 = sin((aPos.x + aPos.y) * 7.5 + uSeed * 2.1) * 0.35;
@@ -3939,6 +3951,8 @@
       }
       vec3 world = uOffset + worldOff;
       vLocal = aPos;
+      vObjPos = localP;
+      vObjNorm = normalize(localN);
       vFaceKind = aNorm.y;
       vNorm = normalize(uRot * localN);
       vRelPos = world;
@@ -3961,6 +3975,8 @@
     in vec3 vNorm;
     in vec3 vWorldPos;
     in vec3 vRelPos;
+    in vec3 vObjPos;
+    in vec3 vObjNorm;
     in float vFaceKind;
     in vec3 vBirthDir;
     in float vFragW;
@@ -3992,9 +4008,39 @@
     uniform float uViscous;     // -1 = detached bow-shock plasma shroud, 0 = solid impactor, 0.25 = crust slab, 0.50 = icy shell, 0.72 = metal core, 1.0 = molten lobe
     uniform vec3 uVelDir;       // world unit velocity direction for directional stagnation heating & bow shock!
     uniform float uTime;
+    uniform sampler2D uTexRock;
+    uniform sampler2D uTexDirt;
     out vec4 fragColor;
 
     ${NOISE_GLSL}
+
+    // Object-Space Seamless Triplanar PBR Sampler with hardware-anisotropic textureGrad() (zero stretching on cliffs, zero texture swimming!)
+    vec4 sampleBodyTri(sampler2D tex, vec3 objP, vec3 dPdxO, vec3 dPdyO, vec3 bw, float scale, vec2 shift) {
+      vec3 uvP = objP * scale;
+      vec3 gx = dPdxO * scale;
+      vec3 gy = dPdyO * scale;
+      vec4 acc = vec4(0.0);
+      float wSum = 0.0;
+      if (bw.x > 0.05) { acc += textureGrad(tex, uvP.yz + shift, gx.yz, gy.yz) * bw.x; wSum += bw.x; }
+      if (bw.y > 0.05) { acc += textureGrad(tex, uvP.zx + shift, gx.zx, gy.zx) * bw.y; wSum += bw.y; }
+      if (bw.z > 0.05) { acc += textureGrad(tex, uvP.xy + shift, gx.xy, gy.xy) * bw.z; wSum += bw.z; }
+      return acc / max(0.0001, wSum);
+    }
+
+    // Infinite Continuous Log-2 Growing PBR Detail (matches SURVEY_FS planet terrain 1:1 from orbit down to 50 ft!)
+    vec4 sampleBodyGrowingPBR(sampler2D tex, vec3 objP, vec3 dPdxO, vec3 dPdyO, vec3 bw, float lodVal) {
+      float lc = clamp(lodVal, 0.0, 15.0);
+      float l0 = floor(lc);
+      float f = smoothstep(0.0, 1.0, fract(lc));
+      float s0 = 16.0 * exp2(l0);
+      vec2 sh0 = vec2(0.37, 0.61) * mod(l0, 4.0) + vec2(uSeed * 0.13, -uSeed * 0.09);
+      vec2 sh1 = vec2(0.37, 0.61) * mod(l0 + 1.0, 4.0) + vec2(uSeed * 0.13, -uSeed * 0.09);
+      if (f < 0.02) return sampleBodyTri(tex, objP, dPdxO, dPdyO, bw, s0, sh0);
+      if (f > 0.98) return sampleBodyTri(tex, objP, dPdxO, dPdyO, bw, s0 * 2.0, sh1);
+      vec4 t0 = sampleBodyTri(tex, objP, dPdxO, dPdyO, bw, s0, sh0);
+      vec4 t1 = sampleBodyTri(tex, objP, dPdxO, dPdyO, bw, s0 * 2.0, sh1);
+      return mix(t0, t1, f);
+    }
 
     void main() {
       if (uLogF > 0.0) gl_FragDepth = log2(max(1e-7, vFragW * uLogC + 1.0)) * uLogF;
@@ -4166,7 +4212,7 @@
         }
       }
 
-      // Silky smooth curved planetary shell on crust tops (facetW = 0.04), razor-sharp flat fracture cliffs (0.92), faceted core nuggets (0.94)!
+      // Silky smooth curved planetary shell on crust tops (facetW = 0.06), razor-sharp fractured rock cliffs (0.90), chiseled boulders (0.94)!
       // Camera-relative vRelPos in Survey avoids Float32 dFdx/dFdy zero-quantization NaN on <100 m impactors!
       vec3 dPosF = uIsSurvey > 0.5 ? vRelPos : vWorldPos;
       vec3 dPdxB = dFdx(dPosF);
@@ -4175,39 +4221,65 @@
       if (dot(facetN, smoothN) < 0.0) facetN = -facetN;
       float facetW;
       if (uViscous > 0.85) facetW = 0.08;
-      else if (uViscous > 0.60) facetW = 0.94;
-      else if (uViscous > 0.10) facetW = (vFaceKind > 0.5 ? 0.04 : (vFaceKind < -0.5 ? 0.65 : 0.92));
-      else facetW = 0.70;
+      else if (uViscous > 0.60) facetW = 0.56;
+      else if (uViscous > 0.10) facetW = (vFaceKind > 0.5 ? 0.06 : (vFaceKind < -0.5 ? 0.55 : 0.62));
+      else facetW = 0.52;
       vec3 N = normalize(mix(smoothN, facetN, facetW));
 
-      // Pixel-footprint-adaptive continuous log-2 multi-octave rock/crust micro-detail (0 aliasing from orbit -> immense meter-scale relief up close!)
-      float pxFoot = max(1e-7, length(dPdxB) + length(dPdyB));
-      float lodB = clamp(-log2(pxFoot * 24.0), 0.0, 9.0);
-      float closeDetailW = smoothstep(0.4, 3.2, lodB);
+      // Planet-Matched Infinite Continuous Log-2 Triplanar PBR Detail (exact SURVEY_FS camDist*2.4 texel density -> mip 0 crispness from orbit to 50 ft!)
+      vec3 dPdxO = dFdx(vObjPos);
+      vec3 dPdyO = dFdy(vObjPos);
+      float camDistB = length(uIsSurvey > 0.5 ? -vRelPos : (uCamPos - vWorldPos));
+      float lodB = clamp(-log2(max(0.0000004, camDistB * 2.4)), 0.0, 15.5);
+      float closeDetailW = smoothstep(0.5, 3.5, lodB);
+      // Soften large polygonal facet creases at close range so high-res PBR micro-facets take over cleanly!
+      if (uViscous <= 0.85 && uViscous > 0.10 && abs(vFaceKind) < 0.5) {
+        N = normalize(mix(smoothN, facetN, mix(0.75, 0.32, closeDetailW)));
+      }
       float grain = fbm3(vLocal * 4.8 + vec3(uSeed * 0.7, uSeed * 1.1, 0.5));
       float microRock = grain;
       float fineCracks = 0.0;
-      if (closeDetailW > 0.01 && uViscous <= 0.85) {
-        float l0 = floor(lodB);
-        float lf = smoothstep(0.0, 1.0, fract(lodB));
-        float f0 = 6.0 * exp2(min(7.0, l0 * 0.85));
-        float f1 = f0 * 2.0;
-        vec3 mCoord = dot(vBirthDir, vBirthDir) > 0.1 ? vBirthDir : vLocal;
-        float m0 = fastFbm2(mCoord * f0 + vec3(uSeed * 0.37, -uSeed * 0.21, 1.4));
-        float m1 = fastFbm2(mCoord * f1 - vec3(uSeed * 0.19, uSeed * 0.43, -2.1));
-        microRock = mix(m0, m1, lf);
-        fineCracks = pow(1.0 - abs(microRock * 2.0 - 1.0), 3.0) * closeDetailW;
-        // Screen-space procedural rock micro-bump normal so cliff walls & landed slabs catch crisp sunlight when flying close!
-        float bH = microRock * 0.65 + (abs(vFaceKind) < 0.5 ? sin(vLocal.y * 42.0 + grain * 5.0) * 0.18 : 0.0);
-        float dhxB = clamp(dFdx(bH), -0.14, 0.14);
-        float dhyB = clamp(dFdy(bH), -0.14, 0.14);
+      float pbrRockH = 0.5;
+      vec3 pbrRockCol = vec3(0.46);
+      vec3 pbrDirtCol = vec3(0.48, 0.40, 0.30);
+      if (uViscous <= 0.85) {
+        vec3 objN = normalize(vObjNorm);
+        vec3 bw = pow(abs(objN), vec3(4.0));
+        bw /= max(0.0001, bw.x + bw.y + bw.z);
+        // Dual-scale seamless triplanar PBR (macro fractured rock blocks + crisp close-up mineral grain & hairline cracks!)
+        vec4 rockFine  = sampleBodyGrowingPBR(uTexRock, vObjPos, dPdxO, dPdyO, bw, lodB);
+        vec4 rockMacro = sampleBodyGrowingPBR(uTexRock, vObjPos, dPdxO, dPdyO, bw, max(0.0, lodB - 2.0));
+        vec4 dirtFine  = sampleBodyGrowingPBR(uTexDirt, vObjPos, dPdxO, dPdyO, bw, max(0.0, lodB - 0.5));
+        pbrRockCol = mix(rockMacro.rgb, rockFine.rgb, 0.62);
+        pbrDirtCol = dirtFine.rgb;
+        pbrRockH   = rockMacro.a * 0.42 + rockFine.a * 0.58;
+        microRock  = mix(grain, pbrRockH, 0.65 + 0.32 * closeDetailW);
+        // Crisp PBR Voronoi rock cracks + fine crevices (matches planet rock cracks 1:1!)
+        float vorCrackMacro = smoothstep(0.52, 0.16, rockMacro.a);
+        float vorCrackFine  = smoothstep(0.48, 0.14, rockFine.a);
+        fineCracks = clamp(vorCrackFine * 0.78 + vorCrackMacro * 0.52, 0.0, 1.0) * (0.35 + 0.65 * closeDetailW);
+
+        // True rock micro-bump normal perturbation (smoothly crossfaded cliff strata ledges + Voronoi block bevels + fine stone grain — ZERO LOD seam arc!)
+        float stLod = clamp(lodB * 0.85, 0.0, 11.0);
+        float stL0 = floor(stLod);
+        float stFrac = smoothstep(0.0, 1.0, fract(stLod));
+        float stS0 = 16.0 * exp2(stL0);
+        float cliffStrataB = (abs(vFaceKind) < 0.5)
+          ? mix(sin(vObjPos.y * stS0 + rockMacro.a * 5.2), sin(vObjPos.y * (stS0 * 2.0) + rockMacro.a * 5.2), stFrac) * 0.24
+          : 0.0;
+        float bH = rockFine.a * 0.65 + rockMacro.a * 0.34 + dirtFine.a * 0.14 + cliffStrataB;
+        float dhxB = clamp(dFdx(bH), -0.35, 0.35);
+        float dhyB = clamp(dFdy(bH), -0.35, 0.35);
         vec3 tXB = dPdxB / max(1e-12, length(dPdxB));
         vec3 tYB = dPdyB / max(1e-12, length(dPdyB));
-        N = normalize(N - (tXB * dhxB + tYB * dhyB) * (0.34 * closeDetailW));
+        float bumpAmp = mix(0.45, 1.35, closeDetailW) * (abs(vFaceKind) < 0.5 ? 1.25 : 1.0);
+        N = normalize(N - (tXB * dhxB + tYB * dhyB) * bumpAmp);
       }
-      float cracks = max(pow(1.0 - abs(fbm3(vLocal * 6.5 + vec3(uSeed)) * 2.0 - 1.0), 2.4), fineCracks * 0.72);
+      float macroCracks = pow(1.0 - abs(fbm3(vLocal * 6.5 + vec3(uSeed)) * 2.0 - 1.0), 2.4);
+      float cracks = clamp(mix(macroCracks, max(macroCracks * 0.35, fineCracks * 1.25), closeDetailW), 0.0, 1.0);
       float diff = max(0.0, dot(N, L)) * sunVis;
-      vec3 baseAlb = uColor * mix(0.68 + grain * 0.52, 0.54 + grain * 0.34 + microRock * 0.48, closeDetailW * 0.85);
+      vec3 pbrMod = mix(vec3(1.0), (pbrRockCol / 0.44) * 0.76 + (pbrDirtCol / 0.42) * 0.24, 0.58 + 0.38 * closeDetailW);
+      vec3 baseAlb = uColor * pbrMod * mix(0.68 + grain * 0.52, 0.52 + microRock * 0.76, closeDetailW * 0.90) * (1.0 - fineCracks * 0.46);
       vec3 col = baseAlb * (0.06 + 1.08 * diff);
 
       float tempK = 240.0 + uHeat * 5200.0 + cracks * uHeat * 2200.0;
@@ -4234,32 +4306,33 @@
           col += blackbody(2400.0 + uHeat * 1400.0) * fres * 0.65 + vec3(1.15, 0.88, 0.55) * wetSpec * 0.48;
         }
       } else if (uViscous > 0.65) {
-        // 3. FACETED DENSE CORE SHRAPNEL / METALLIC FE-NI NUGGET (crisp metallic specular + incandescent core seams!)
+        // 3. FACETED DENSE CORE SHRAPNEL / ROCK MONOLITHS (planet-matched fractured PBR relief + metallic specular + incandescent seams!)
         vec3 H = normalize(L + Vb);
-        float metSpec = pow(max(0.0, dot(N, H)), 44.0) * (0.35 + 0.65 * sunVis);
+        float metSpec = pow(max(0.0, dot(N, H)), 38.0) * (0.35 + 0.65 * sunVis) * (1.0 - fineCracks * 0.65);
         float fresC = pow(1.0 - max(0.0, dot(N, Vb)), 2.6);
-        vec3 metalBase = uColor * (0.52 + 0.68 * grain) * (0.14 + 1.05 * diff) + mix(uColor, vec3(1.0), 0.55) * metSpec * 0.85;
-        if (uHeat > 0.35) {
-          vec3 coreGlow = blackbody(1600.0 + uHeat * 2100.0 + cracks * 1400.0);
-          float gAmt = clamp((uHeat - 0.35) * 0.72 + cracks * 0.45, 0.0, 0.92);
-          col = mix(metalBase, coreGlow, gAmt) + coreGlow * fresC * 0.45;
+        vec3 metalBase = baseAlb * (0.12 + 1.06 * diff) + mix(uColor, vec3(1.0), 0.48) * metSpec * (0.45 + 0.35 * pbrRockH);
+        if (uHeat > 0.32) {
+          vec3 coreGlow = blackbody(1550.0 + uHeat * 2100.0 + cracks * 1400.0);
+          float gAmt = clamp((uHeat - 0.32) * 0.58 * (0.35 + 0.65 * fineCracks) + cracks * 0.55 * clamp(uHeat, 0.0, 1.0), 0.0, 0.92);
+          col = mix(metalBase, coreGlow, gAmt) + coreGlow * fresC * 0.38;
         } else {
           col = metalBase;
         }
       } else if (uViscous > 0.40) {
-        // 2. CRYSTALLINE ICY CURVED SHELL SLAB: smooth curved ice surface top, translucent cyan fractured cliff walls, cryo-slush underside!
+        // 2. CRYSTALLINE ICY CURVED SHELL SLAB: crisp PBR glacial fractures, translucent cyan cliff walls & cryo-slush underside!
         vec3 H = normalize(L + Vb);
-        float iceSpec = pow(max(0.0, dot(N, H)), 52.0) * (0.25 + 0.75 * sunVis);
+        float iceSpec = pow(max(0.0, dot(N, H)), 48.0) * (0.25 + 0.75 * sunVis) * (1.0 - fineCracks * 0.55);
         float fresI = pow(1.0 - max(0.0, dot(N, Vb)), 2.4);
+        vec3 icePbr = mix(vec3(1.0), pbrRockCol / 0.44, 0.48 + 0.38 * closeDetailW);
         if (vFaceKind > 0.5) {
-          vec3 topIce = uColor * (0.78 + 0.32 * grain) * (0.09 + 1.12 * diff);
+          vec3 topIce = uColor * icePbr * (0.64 + 0.52 * pbrRockH) * (1.0 - fineCracks * 0.38) * (0.09 + 1.12 * diff);
           float rimSc = smoothstep(0.80, 1.08, length(vLocal.xz));
-          col = mix(topIce, vec3(0.45, 0.82, 1.02) * (0.25 + 0.85 * diff), rimSc * 0.35) + vec3(0.92, 0.98, 1.0) * iceSpec * 0.62 + vec3(0.45, 0.85, 1.05) * fresI * 0.34;
+          col = mix(topIce, vec3(0.45, 0.82, 1.02) * (0.25 + 0.85 * diff), max(rimSc * 0.35, fineCracks * 0.32)) + vec3(0.92, 0.98, 1.0) * iceSpec * 0.62 + vec3(0.45, 0.85, 1.05) * fresI * 0.34;
         } else if (vFaceKind < -0.5) {
-          col = mix(vec3(0.14, 0.48, 0.76), vec3(0.55, 0.92, 1.12), grain) * (0.35 + 0.75 * diff) + vec3(0.40, 0.86, 1.08) * fresI * 0.45;
+          col = mix(vec3(0.14, 0.48, 0.76), vec3(0.55, 0.92, 1.12), pbrRockH) * (1.0 - fineCracks * 0.35) * (0.35 + 0.75 * diff) + vec3(0.40, 0.86, 1.08) * fresI * 0.45;
         } else {
-          float iceStrata = 0.76 + 0.24 * sin(vLocal.y * 16.0 + grain * 4.0);
-          col = mix(vec3(0.28, 0.68, 0.94), vec3(0.76, 0.95, 1.05), grain) * iceStrata * (0.28 + 0.90 * diff) + vec3(0.88, 0.96, 1.0) * iceSpec * 0.55;
+          float iceStrata = 0.72 + 0.28 * sin(vLocal.y * 18.0 + pbrRockH * 5.0);
+          col = mix(vec3(0.24, 0.64, 0.92), vec3(0.76, 0.95, 1.05), pbrRockH) * icePbr * iceStrata * (1.0 - fineCracks * 0.42) * (0.28 + 0.90 * diff) + vec3(0.88, 0.96, 1.0) * iceSpec * 0.55;
         }
       } else if (uViscous > 0.10) {
         // 1. TRUE TORN PLANETARY CRUST PLATE: samples EXACT original planet geography at vBirthDir + immense close-up cliff strata & micro-fractures!
@@ -4305,31 +4378,39 @@
               float bH = evalCoastHeight(bd, 0.505, 0.0);
               surfAlb = mix(uColor * 0.72, uColor * 1.24, smoothstep(0.34, 0.68, bH));
             }
-            surfAlb *= mix(0.78 + grain * 0.36, 0.62 + grain * 0.24 + microRock * 0.52, closeDetailW * 0.90);
+            surfAlb *= mix(0.78 + grain * 0.36, 0.58 + pbrRockH * 0.62, closeDetailW * 0.90);
+            surfAlb *= mix(vec3(1.0), pbrRockCol / 0.44, 0.45 + 0.42 * closeDetailW);
           } else {
             float mineral = fbm3(vLocal * 2.8 + vec3(uSeed * 0.9, -uSeed * 0.4, uSeed * 0.6));
             vec3 darkTone = uColor * (0.58 + 0.34 * grain);
             vec3 lightTone = uColor * (0.86 + 0.36 * grain);
-            surfAlb = mix(darkTone, lightTone, smoothstep(0.32, 0.72, mineral)) * (0.76 + 0.44 * microRock);
+            surfAlb = mix(darkTone, lightTone, smoothstep(0.32, 0.72, mineral)) * (0.64 + 0.58 * pbrRockH) * mix(vec3(1.0), pbrRockCol / 0.44, 0.42 + 0.45 * closeDetailW);
           }
-          // Subtle close-up fracture crazing & dark tectonic seam scorch along slab edges!
-          surfAlb *= (1.0 - fineCracks * 0.42);
+          // Subtle close-up fracture crazing & dark tectonic seam scorch along rough chipped slab edges!
+          surfAlb *= (1.0 - fineCracks * 0.46);
           vec3 litTop = surfAlb * (0.045 + 1.04 * diff);
-          float hairline = pow(cracks, 2.6) * clamp(uHeat * 1.15, 0.0, 1.0);
-          float rimSinge = smoothstep(0.74, 1.06, length(vLocal.xz)) * clamp(0.35 + uHeat * 0.75, 0.0, 0.94);
-          col = mix(litTop, uColor * 0.24 * (0.28 + 0.72 * diff), rimSinge * 0.58);
-          col = mix(col, magmaUnder, clamp(max(hairline * 0.90, rimSinge * 0.44), 0.0, 0.94));
+          float hairline = pow(cracks, 2.2) * clamp(uHeat * 1.15, 0.0, 1.0);
+          float rimSinge = smoothstep(0.76, 1.04, length(vLocal.xz)) * clamp(0.32 + uHeat * 0.72, 0.0, 0.92);
+          col = mix(litTop, uColor * (pbrRockCol / 0.45) * 0.28 * (0.28 + 0.72 * diff), rimSinge * 0.56);
+          col = mix(col, magmaUnder, clamp(max(hairline * 0.88, rimSinge * fineCracks * 0.62), 0.0, 0.94));
         } else if (vFaceKind < -0.5) {
-          float slag = 0.25 + 0.75 * microRock;
-          col = mix(uColor * 0.28 * (0.2 + 0.8 * diff), magmaUnder * (0.75 + 0.45 * slag), clamp(0.45 + uHeat * 0.55, 0.0, 0.96));
+          float slag = 0.25 + 0.75 * pbrRockH;
+          vec3 slagRock = uColor * (pbrRockCol / 0.44) * 0.30 * (0.15 + 0.85 * diff) * (1.0 - fineCracks * 0.45);
+          float underVeins = clamp((0.35 + uHeat * 0.55) * (0.35 + 0.65 * fineCracks + 0.25 * cracks), 0.0, 0.96);
+          col = mix(slagRock, magmaUnder * (0.75 + 0.45 * slag), underVeins);
         } else {
-          // Sheared vertical geological cliff walls: multi-scale rock strata, columnar fractures & close-up crevice AO!
+          // Sheared vertical geological cliff walls: planet-matched PBR fractured basalt blocks, stratified rock ledges & crisp glowing magma crevices!
           float rockStrata = 0.66 + 0.34 * sin(vLocal.y * 18.0 + grain * 4.5);
-          float microStrata = mix(1.0, 0.76 + 0.24 * sin(vLocal.y * 64.0 + microRock * 6.0), closeDetailW);
-          vec3 cliffRock = mix(uColor * 0.46, uColor * 0.92, microRock) * rockStrata * microStrata * (1.0 - fineCracks * 0.48) * (0.06 + 1.04 * diff);
-          float lowerGlow = smoothstep(0.18, -0.45, vLocal.y) * clamp(0.38 + uHeat * 0.72, 0.0, 1.0);
-          float cliffCracks = pow(cracks, 2.2) * clamp(uHeat, 0.0, 1.0);
-          col = mix(cliffRock, magmaUnder, clamp(max(lowerGlow * 0.88, cliffCracks * 0.78), 0.0, 0.95));
+          float mStLod = clamp(lodB * 0.5, 0.0, 5.0);
+          float mStS0 = 140.0 * exp2(floor(mStLod));
+          float mStWave = mix(sin(vObjPos.y * mStS0 + pbrRockH * 6.0), sin(vObjPos.y * (mStS0 * 2.0) + pbrRockH * 6.0), smoothstep(0.0, 1.0, fract(mStLod)));
+          float microStrata = mix(1.0, 0.74 + 0.26 * mStWave, closeDetailW);
+          vec3 cliffBase = mix(uColor * 0.48, uColor * 0.95, pbrRockH) * (pbrRockCol / 0.44) * rockStrata * microStrata;
+          vec3 cliffRock = cliffBase * (1.0 - fineCracks * 0.52) * (0.06 + 1.06 * diff);
+          // Magma snakes sharply through fractured rock cracks & pools near torn base (ZERO blurry smooth orange wash!)
+          float baseMagma = smoothstep(0.08, -0.48, vLocal.y) * clamp(0.28 + uHeat * 0.70, 0.0, 1.0);
+          float veinMask = clamp(fineCracks * (0.42 + baseMagma * 0.95) + baseMagma * baseMagma * 0.68, 0.0, 0.96) * clamp(uHeat * 1.15, 0.0, 1.0);
+          col = mix(cliffRock, magmaUnder, veinMask);
         }
         float edgeGlow = pow(1.0 - max(0.0, dot(N, Vb)), 2.5) * (vFaceKind < 0.5 ? 0.55 : 0.16);
         col += blackbody(1850.0 + uHeat * 900.0) * edgeGlow * smoothstep(0.28, 0.90, uHeat) * 0.65;
@@ -4663,44 +4744,55 @@
         return;
       }
 
-      // Convex chiseled 3D planet-matched rock chunk (vSeed < 0 freezes spin when settled on surface!)
+      // Rough chiseled 7-plane planet-matched rock shard with pixel-size-adaptive jagged edges & micro-fractures!
       float absSeed = abs(vSeed);
       float rotR = vSeed < 0.0 ? absSeed : (absSeed + uTime * (1.8 + fract(absSeed) * 3.0));
       float ca = cos(rotR), sa = sin(rotR);
       vec2 ruv = mat2(ca, -sa, sa, ca) * uv;
       float aspectR = 0.72 + fract(absSeed * 4.17) * 0.78;
-      vec2 qv = vec2(ruv.x * aspectR, ruv.y) * 1.38;
+      vec2 qv = vec2(ruv.x * aspectR, ruv.y) * 1.42;
       float s0 = fract(absSeed * 1.37) * 6.283;
       float idSeed = floor(absSeed * 11.0);
+      float closeShard = smoothstep(14.0, 72.0, vSize);
       float dMax = -10.0;
       vec2 bestN = vec2(0.0, 1.0);
-      for (int k = 0; k < 5; k++) {
+      for (int k = 0; k < 7; k++) {
         float fk = float(k);
-        float a = fk * 1.256637 + s0 + (h2(vec2(fk, idSeed)) - 0.5) * 0.52;
+        float a = fk * 0.897598 + s0 + (h2(vec2(fk, idSeed)) - 0.5) * 0.44;
         vec2 pn = vec2(cos(a), sin(a));
-        float distOff = 0.60 + h2(vec2(fk + 3.7, idSeed)) * 0.28;
+        float distOff = 0.56 + h2(vec2(fk + 3.7, idSeed)) * 0.30;
         float d = dot(qv, pn) - distOff;
         if (d > dMax) { dMax = d; bestN = pn; }
       }
-      if (dMax > 0.0) discard;
-      float edgeAA = smoothstep(0.0, -0.09, dMax);
-      float grainR = n2(qv * 5.2 + vec2(absSeed * 2.3, absSeed * 1.1));
-      vec3 rockN = normalize(vec3(bestN * smoothstep(-0.34, -0.02, dMax) * 0.85 + (grainR - 0.5) * 0.24, 0.78));
+      // Multi-octave rough chipped silhouette edge perturbation as shard approaches cockpit!
+      float gCoarse = n2(qv * 5.2 + vec2(absSeed * 2.3, absSeed * 1.1));
+      float gFine = closeShard > 0.01 ? n2(qv * 16.5 - vec2(absSeed * 3.7, absSeed * 2.9)) : 0.5;
+      float gMicro = closeShard > 0.25 ? n2(qv * 38.0 + vec2(absSeed * 6.1, -absSeed * 4.3)) : 0.5;
+      float roughEdge = (gCoarse - 0.5) * 0.14 + (gFine - 0.5) * (0.09 * closeShard) + (gMicro - 0.5) * (0.045 * closeShard);
+      float dRough = dMax + roughEdge;
+      if (dRough > 0.0) discard;
+      float edgeAA = smoothstep(0.0, -0.075, dRough);
+      float grainR = gCoarse * 0.52 + gFine * 0.32 + gMicro * 0.16;
+      float crackR = smoothstep(0.14, 0.0, abs(gFine - 0.5)) * closeShard * 0.45;
+      vec3 rockN = normalize(vec3(bestN * smoothstep(-0.36, -0.02, dRough) * 0.88 + vec2(gFine - 0.5, gMicro - 0.5) * (0.34 + 0.32 * closeShard) + (gCoarse - 0.5) * 0.22, 0.72));
       vec2 sunRot = mat2(ca, sa, -sa, ca) * sunScr;
       vec3 sun2D = normalize(vec3(sunRot.x, sunRot.y, 0.65));
-      // Calibrated planet-matched rock shading (ZERO pale washout + incandescent cooling strictly via shardHot!)
-      float bevelLit = 0.18 + 0.82 * max(0.0, dot(rockN, sun2D));
-      vec3 coolStone = vColor.rgb * (0.74 + 0.34 * grainR) * bevelLit * (0.09 + 0.94 * daySide);
-      vec3 hotGlow = mix(vec3(1.15, 0.32, 0.05), vec3(1.65, 1.12, 0.45), clamp(shardHot * 1.15, 0.0, 1.0)) * (0.72 + 0.42 * grainR);
-      vec3 stoneCol = mix(coolStone, hotGlow, smoothstep(0.05, 0.85, shardHot));
+      float dShard = max(0.0, dot(rockN, sun2D));
+      float bevelLit = 0.18 + 0.82 * dShard;
+      vec3 coolStone = vColor.rgb * (0.64 + 0.56 * grainR) * (1.0 - crackR) * bevelLit * (0.09 + 0.94 * daySide);
+      vec3 hotGlow = mix(vec3(1.15, 0.34, 0.06), vec3(1.65, 1.12, 0.45), clamp(shardHot * 1.15, 0.0, 1.0)) * (0.68 + 0.48 * grainR);
+      vec3 shardCol = mix(coolStone, hotGlow, smoothstep(0.05, 0.85, shardHot));
+      if (shardHot > 0.08) {
+        shardCol += vec3(1.15, 0.42, 0.08) * (crackR * 1.4 + smoothstep(-0.14, 0.0, dRough) * 0.30) * shardHot;
+      }
       if (uAtmoParams.x < 2400.0 && (uAtmoHealth > 0.005 || uCloudFog > 0.005)) {
-        stoneCol = applySurveyAtmoP(stoneCol, pDist, wpAbs, normalize(uIsSurvey > 0.5 ? -vWorldPos : (uCamPos - vWorldPos)), L, shardHot * 0.68);
+        shardCol = applySurveyAtmoP(shardCol, pDist, wpAbs, normalize(uIsSurvey > 0.5 ? -vWorldPos : (uCamPos - vWorldPos)), L, shardHot * 0.68);
       }
       if (uThermal > 0.5) {
-        fragColor = vec4(thermalFLIRP(340.0 + shardHot * 2600.0), vColor.a * edgeAA * cockpitNearFade);
+        fragColor = vec4(thermalFLIRP(340.0 + shardHot * 2600.0), edgeAA * vColor.a * cockpitNearFade);
         return;
       }
-      fragColor = vec4(filmicTonemapP(stoneCol, uExposure), vColor.a * edgeAA * cockpitNearFade);
+      fragColor = vec4(filmicTonemapP(shardCol, uExposure), edgeAA * vColor.a * cockpitNearFade);
     }
   `;
 
@@ -8639,28 +8731,64 @@
   }
 
   // ---- Subdivided Jagged Spherical-Cap Crust Shell Variants (0=Jigsaw Plate, 1=Curved Orange-Peel Wedge, 2=Angular Splinter) ----
-  // Top face encoded with aNorm.y = +1.0, bottom aNorm.y = -1.0, sheared vertical cliffs aNorm.y = 0.0; exact R=1.0 curvature applied in BODY_VS!
+  // Fractally subdivided rough perimeter + chipped beveled rim + 3-tier stepped stratified cliff walls (ZERO razor-straight box edges!).
+  // Top face encoded with aNorm.y = +1.0, bottom aNorm.y = -1.0, sheared cliff ledges aNorm.y = 0.0; exact R=1.0 curvature applied in BODY_VS!
   function buildCrustSlabMesh(variant = 0) {
     const verts = [], indices = [];
-    let poly;
+    let basePoly;
     if (variant === 0) {
       // Variant 0: Broad Tectonic Jigsaw Plate (12 irregular fault vertices with 2 crisp re-entrant notches)
       const rads = [1.12, 0.94, 0.72, 1.06, 1.18, 0.88, 1.04, 0.64, 0.98, 1.14, 0.86, 1.02];
       const angs = [0.00, 0.48, 0.98, 1.44, 2.02, 2.58, 3.12, 3.64, 4.18, 4.76, 5.32, 5.84];
-      poly = rads.map((r, i) => [Math.cos(angs[i]) * r * 1.14, Math.sin(angs[i]) * r * 0.96]);
+      basePoly = rads.map((r, i) => [Math.cos(angs[i]) * r * 1.14, Math.sin(angs[i]) * r * 0.96]);
     } else if (variant === 1) {
       // Variant 1: Curved Orange-Peel / Crescent Wedge (10 asymmetrical arc vertices)
       const rads = [1.24, 1.06, 0.88, 0.74, 1.02, 1.18, 0.92, 0.68, 0.84, 1.10];
       const angs = [0.02, 0.56, 1.18, 1.82, 2.48, 3.10, 3.74, 4.38, 5.02, 5.66];
-      poly = rads.map((r, i) => [Math.cos(angs[i]) * r * 1.30, Math.sin(angs[i]) * r * 0.76]);
+      basePoly = rads.map((r, i) => [Math.cos(angs[i]) * r * 1.30, Math.sin(angs[i]) * r * 0.76]);
     } else {
-      // Variant 2: Sharp Angular Crust Splinter / Seam Chip (7 broken-ceramic sheared edges)
-      const rads = [1.20, 0.82, 1.06, 0.68, 1.14, 0.88, 0.96];
-      const angs = [0.00, 0.82, 1.72, 2.58, 3.52, 4.46, 5.38];
-      poly = rads.map((r, i) => [Math.cos(angs[i]) * r * 1.12, Math.sin(angs[i]) * r * 0.86]);
+      // Variant 2: Sharp Angular Crust Splinter / Seam Chip (8 broken-ceramic sheared edges)
+      const rads = [1.20, 0.82, 1.06, 0.68, 1.14, 0.88, 0.96, 0.78];
+      const angs = [0.00, 0.74, 1.56, 2.38, 3.24, 4.12, 4.96, 5.68];
+      basePoly = rads.map((r, i) => [Math.cos(angs[i]) * r * 1.12, Math.sin(angs[i]) * r * 0.86]);
     }
+
+    // Fractal jagged edge subdivision (4 rough chipped rock segments per fault edge -> 32..48 organic perimeter vertices!)
+    const SUBS = 4;
+    const poly = [];
+    const lipY = [];
+    const bN = basePoly.length;
+    const detNoise = (k, s) => {
+      const v = Math.sin(k * 12.9898 + s * 78.233 + variant * 37.719) * 43758.5453;
+      return (v - Math.floor(v)) * 2.0 - 1.0;
+    };
+    for (let i = 0; i < bN; i++) {
+      const a = basePoly[i], b = basePoly[(i + 1) % bN];
+      const ex = b[0] - a[0], ez = b[1] - a[1];
+      const eLen = Math.hypot(ex, ez) || 1;
+      // Outward edge normal
+      let enx = ez / eLen, enz = -ex / eLen;
+      if (enx * (a[0] + b[0]) + enz * (a[1] + b[1]) < 0) { enx = -enx; enz = -enz; }
+      for (let s = 0; s < SUBS; s++) {
+        const t = s / SUBS;
+        const idx = i * SUBS + s;
+        let px = a[0] + ex * t;
+        let pz = a[1] + ez * t;
+        if (s > 0) {
+          // Multi-octave lateral fracture jag (crisp sawtooth notches & rock promontories along every cliff edge!)
+          const env = Math.sin(t * Math.PI);
+          const jag = (detNoise(idx, 1.3) * 0.14 + detNoise(idx * 2 + 5, 4.7) * 0.06) * eLen * env;
+          px += enx * jag;
+          pz += enz * jag;
+        }
+        poly.push([px, pz]);
+        // Subtle chipped vertical lip relief so rim isn't a razor-flat ruler line
+        lipY.push(0.50 - Math.max(0, detNoise(idx, 9.1)) * 0.055);
+      }
+    }
+
     const N = poly.length;
-    const rings = [0.36, 0.70, 1.00];
+    const rings = [0.34, 0.68, 0.94, 1.00];
     const pushV = (px, py, pz, nx, ny, nz) => {
       const idx = verts.length / 6;
       verts.push(px, py, pz, nx, ny, nz);
@@ -8668,8 +8796,13 @@
     };
 
     // 1. Subdivided smooth outer planetary shell (+Y, aNorm = 0,+1,0 -> true R=1.0 spherical cap in BODY_VS!)
-    const topC = pushV(0, 0.50, 0, 0, 1, 0);
-    const topRings = rings.map(f => poly.map(p => pushV(p[0] * f, 0.50, p[1] * f, 0, 1, 0)));
+    const topC = pushV(0, 0.505, 0, 0, 1, 0);
+    const topRings = rings.map((f, ri) => poly.map((p, i) => {
+      const yTop = ri === rings.length - 1
+        ? lipY[i]
+        : (0.50 + detNoise(i + ri * 53, 2.7) * 0.018 * (1.0 - f * 0.3));
+      return pushV(p[0] * f, yTop, p[1] * f, 0, 1, 0);
+    }));
     for (let i = 0; i < N; i++) indices.push(topC, topRings[0][(i + 1) % N], topRings[0][i]);
     for (let r = 0; r < rings.length - 1; r++) {
       const r0 = topRings[r], r1 = topRings[r + 1];
@@ -8679,11 +8812,12 @@
       }
     }
 
-    // 2. Subdivided torn underside (-Y, aNorm = 0,-1,0, slight inward bevel & organic crag depth)
-    const botC = pushV(0, -0.58, 0, 0, -1, 0);
+    // 2. Subdivided torn craggy underside (-Y, aNorm = 0,-1,0, inward taper + rugged fractured root keels)
+    const botC = pushV(0, -0.60, 0, 0, -1, 0);
+    const botCrag = poly.map((_, i) => (variant === 2 ? 0.22 : 0.15) * (0.35 + 0.65 * Math.abs(detNoise(i, 6.4))));
     const botRings = rings.map((f, ri) => poly.map((p, i) => {
-      const crag = (variant === 2 ? 0.18 : 0.12) * Math.abs(Math.sin(i * 2.7 + ri * 1.9 + variant));
-      const sc = f * 0.93;
+      const crag = botCrag[i] * (0.55 + 0.45 * f) + Math.abs(detNoise(i + ri * 31, 8.2)) * 0.06;
+      const sc = f * 0.90;
       return pushV(p[0] * sc, -0.50 - crag, p[1] * sc, 0, -1, 0);
     }));
     for (let i = 0; i < N; i++) indices.push(botC, botRings[0][i], botRings[0][(i + 1) % N]);
@@ -8695,49 +8829,115 @@
       }
     }
 
-    // 3. Crisp flat-shaded sheared vertical cliff walls (aNorm.y = 0.0 -> exact face-kind encoding!)
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N;
-      const ax = poly[i][0], az = poly[i][1];
-      const bx = poly[j][0], bz = poly[j][1];
-      const cragI = (variant === 2 ? 0.18 : 0.12) * Math.abs(Math.sin(i * 2.7 + 3.8 + variant));
-      const cragJ = (variant === 2 ? 0.18 : 0.12) * Math.abs(Math.sin(j * 2.7 + 3.8 + variant));
-      const ex = bx - ax, ez = bz - az;
-      let nx = ez, nz = -ex;
-      if (nx * (ax + bx) + nz * (az + bz) < 0) { nx = -nx; nz = -nz; }
-      const nl = Math.hypot(nx, nz) || 1;
-      nx /= nl; nz /= nl;
-      const i0 = pushV(ax, 0.50, az, nx, 0, nz);
-      const i1 = pushV(bx, 0.50, bz, nx, 0, nz);
-      const i2 = pushV(bx * 0.93, -0.50 - cragJ, bz * 0.93, nx, 0, nz);
-      const i3 = pushV(ax * 0.93, -0.50 - cragI, az * 0.93, nx, 0, nz);
-      indices.push(i0, i1, i2, i0, i2, i3);
+    // 3. Multi-Tier Stepped & Beveled Stratified Cliff Walls (chipped chamfered lip + 3 overhanging fractured rock tiers!)
+    // Tier 0 = chipped top lip -> Tier 1 = beveled shoulder -> Tier 2 = mid basalt ledge -> Tier 3 = lower magma-torn overhang -> Tier 4 = torn base
+    const cliffTiers = [];
+    for (let ti = 0; ti <= 4; ti++) {
+      const row = [];
+      for (let i = 0; i < N; i++) {
+        const p = poly[i];
+        let sc = 1.0, py = lipY[i];
+        if (ti === 0) {
+          sc = 1.00; py = lipY[i];
+        } else if (ti === 1) {
+          // Chipped rock shoulder bevel (eliminates razor-sharp 90° box corner!)
+          sc = 1.022 + detNoise(i, 11.3) * 0.032;
+          py = lipY[i] - 0.10 - Math.abs(detNoise(i, 12.7)) * 0.04;
+        } else if (ti === 2) {
+          // Mid stratified rock overhang ledge
+          sc = 0.985 + detNoise(i, 15.1) * 0.058;
+          py = 0.06 + detNoise(i, 16.4) * 0.07;
+        } else if (ti === 3) {
+          // Lower fractured basalt step
+          sc = 0.955 + detNoise(i, 19.8) * 0.055;
+          py = -0.24 + detNoise(i, 21.2) * 0.06;
+        } else {
+          sc = 0.90;
+          py = -0.50 - botCrag[i];
+        }
+        row.push([p[0] * sc, py, p[1] * sc]);
+      }
+      cliffTiers.push(row);
+    }
+
+    for (let ti = 0; ti < 4; ti++) {
+      const rTop = cliffTiers[ti];
+      const rBot = cliffTiers[ti + 1];
+      for (let i = 0; i < N; i++) {
+        const j = (i + 1) % N;
+        const p0 = rTop[i], p1 = rTop[j], p2 = rBot[j], p3 = rBot[i];
+        // Compute horizontal outward normal for BODY_VS spherical-cap cliff encoding (aNorm.y = 0.0)
+        const ex = p1[0] - p0[0], ez = p1[2] - p0[2];
+        let nx = ez, nz = -ex;
+        if (nx * (p0[0] + p1[0]) + nz * (p0[2] + p1[2]) < 0) { nx = -nx; nz = -nz; }
+        const nl = Math.hypot(nx, nz) || 1;
+        nx /= nl; nz /= nl;
+        const i0 = pushV(p0[0], p0[1], p0[2], nx, 0, nz);
+        const i1 = pushV(p1[0], p1[1], p1[2], nx, 0, nz);
+        const i2 = pushV(p2[0], p2[1], p2[2], nx, 0, nz);
+        const i3 = pushV(p3[0], p3[1], p3[2], nx, 0, nz);
+        indices.push(i0, i1, i2, i0, i2, i3);
+      }
     }
     return { verts: new Float32Array(verts), indices: new Uint16Array(indices) };
   }
 
-  // ---- Flat-Shaded Faceted Angular Core Nugget / Shrapnel Polyhedron (20 crisp metallic/rock facets!) ----
+  // ---- Flat-Shaded Subdivided Chiseled Rock Monolith / Core Shrapnel Polyhedron (80 crisp craggy facets!) ----
   function buildCoreShardMesh() {
     const t = (1 + Math.sqrt(5)) * 0.5;
-    const raw = [
+    const basePts = [
       [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
       [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
       [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
-    ].map((p, idx) => {
+    ].map(p => {
       const l = Math.hypot(p[0], p[1], p[2]) || 1;
-      const sc = 0.78 + 0.36 * Math.abs(Math.sin(idx * 4.3 + 0.9));
-      return [(p[0] / l) * sc, (p[1] / l) * sc, (p[2] / l) * sc];
+      return [p[0] / l, p[1] / l, p[2] / l];
     });
-    const tris = [
+    const baseTris = [
       [0,11,5], [0,5,1], [0,1,7], [0,7,10], [0,10,11],
       [1,5,9], [5,11,4], [11,10,2], [10,7,6], [7,1,8],
       [3,9,4], [3,4,2], [3,2,6], [3,6,8], [3,8,9],
       [4,9,5], [2,4,11], [6,2,10], [8,6,7], [9,8,1]
     ];
+    // 2-level icosahedral midpoint subdivision (20 -> 320 triangles) with 3-octave rugged rock crag displacement!
+    let curTris = baseTris;
+    const pts = basePts.slice();
+    for (let lvl = 0; lvl < 2; lvl++) {
+      const midCache = new Map();
+      const getMid = (ia, ib) => {
+        const key = ia < ib ? (ia * 4096 + ib) : (ib * 4096 + ia);
+        if (midCache.has(key)) return midCache.get(key);
+        const a = pts[ia], b = pts[ib];
+        const mx = a[0] + b[0], my = a[1] + b[1], mz = a[2] + b[2];
+        const ml = Math.hypot(mx, my, mz) || 1;
+        const idx = pts.length;
+        pts.push([mx / ml, my / ml, mz / ml]);
+        midCache.set(key, idx);
+        return idx;
+      };
+      const nextTris = [];
+      for (let f = 0; f < curTris.length; f++) {
+        const [ia, ib, ic] = curTris[f];
+        const ab = getMid(ia, ib), bc = getMid(ib, ic), ca = getMid(ic, ia);
+        nextTris.push([ia, ab, ca], [ib, bc, ab], [ic, ca, bc], [ab, bc, ca]);
+      }
+      curTris = nextTris;
+    }
+    const subTris = curTris;
+    // Displace each unique unit direction into rugged multi-octave fractured rock ridges & rough skyline silhouettes
+    const cragPts = pts.map((p) => {
+      const x = p[0], y = p[1], z = p[2];
+      const n1 = Math.sin(x * 4.7 + y * 3.1 - z * 5.3);
+      const n2 = Math.cos(y * 8.9 - z * 6.3 + x * 7.7);
+      const n3 = Math.sin(x * 15.3 - y * 13.7 + z * 16.1) * Math.cos(z * 11.9 + x * 14.3);
+      const ridge = 1.0 - Math.abs(Math.sin(x * 3.2 - y * 2.8 + z * 3.9));
+      const sc = 0.74 + 0.22 * Math.abs(n1) + 0.11 * n2 + 0.055 * n3 + 0.14 * ridge;
+      return [x * sc, y * sc, z * sc];
+    });
     const verts = [], indices = [];
-    for (let f = 0; f < tris.length; f++) {
-      const [ia, ib, ic] = tris[f];
-      const a = raw[ia], b = raw[ib], c = raw[ic];
+    for (let f = 0; f < subTris.length; f++) {
+      const [ia, ib, ic] = subTris[f];
+      const a = cragPts[ia], b = cragPts[ib], c = cragPts[ic];
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -9457,7 +9657,7 @@
       this.uAtmo   = u(this.progAtmo,  ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun', 'uExposure']);
       this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uRingCenter', 'uRingScale', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
       this.uRockField = u(this.progRockField, ['uVP', 'uLogC', 'uLogF', 'uFieldMode', 'uInnerR', 'uOuterR', 'uTilt', 'uTime', 'uIsUranus', 'uCamPos', 'uSnapOrigin', 'uSnapFrac', 'uCellStep', 'uSunDir', 'uThermal', 'uExposure']);
-      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uBirthPos', 'uBirthRot', 'uOceanHealth', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uVelDir', 'uTime', 'uExposure', 'uStarVis']);
+      this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uBirthPos', 'uBirthRot', 'uOceanHealth', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uVelDir', 'uTime', 'uExposure', 'uStarVis', 'uTexRock', 'uTexDirt']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunScreen', 'uEarthExists', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uIsSurvey', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uExposure', 'uBodyId', 'uThermal']);
       this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetAxis', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
       this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow2']);
@@ -14202,6 +14402,9 @@
             }
           }
         }
+
+        // Solid Ship Collision against flying/landed crust slabs, core boulders, embedded impactors, projectiles & solid rock shards!
+        this.resolveShipDebrisCollisions(minAglBody, rBodyKm, unitsPerSec);
       }
 
       if (!this.disintegrated) {
@@ -14252,6 +14455,225 @@
       st.gearStep = this.shipGearStep;
       this.sound.updateFlightSynth(dt, st, throttleDelta, this.shipRollRate, this.shipYawRate, this.shipPitchRate);
       this.needsRender = true;
+    }
+
+    // ---- Solid Ship Collision Against Flying/Landed Crust Slabs, Monoliths, Embedded Impactors, Projectiles & Rock Shards ----
+    resolveShipDebrisCollisions(minAglBody, rBodyKm, unitsPerSec) {
+      const hasChunks = this.planetChunks && this.planetChunks.length > 0;
+      const hasRemnants = this.embeddedRemnants && this.embeddedRemnants.length > 0;
+      const hasProjs = this.projectiles && this.projectiles.length > 0;
+      const hasParts = this.pCount > 0;
+      if (!hasChunks && !hasRemnants && !hasProjs && !hasParts) return;
+
+      // Ship hull clearance radius prevents camera near-plane from ever poking inside solid rock faces!
+      const shipHullR = Math.max(minAglBody * 0.58, 26.0 / (Math.max(100, rBodyKm) * 1000.0));
+      const sp = this.shipPos;
+      const spdU = Math.max(1e-7, unitsPerSec || 0);
+
+      const applyDeflect = (nwx, nwy, nwz, pushDist, vxObj, vyObj, vzObj, weight) => {
+        if (pushDist > 0) {
+          sp[0] += nwx * pushDist;
+          sp[1] += nwy * pushDist;
+          sp[2] += nwz * pushDist;
+        }
+        // Compute relative velocity along outward collision normal
+        const svx = this.shipVelDir[0] * spdU, svy = this.shipVelDir[1] * spdU, svz = this.shipVelDir[2] * spdU;
+        const relDotN = (svx - vxObj) * nwx + (svy - vyObj) * nwy + (svz - vzObj) * nwz;
+        if (relDotN < 0) {
+          const bounceBoost = weight * 1.12;
+          const nvx = svx - nwx * relDotN * bounceBoost;
+          const nvy = svy - nwy * relDotN * bounceBoost;
+          const nvz = svz - nwz * relDotN * bounceBoost;
+          const nLen = Math.hypot(nvx, nvy, nvz);
+          if (nLen > 1e-8) {
+            this.shipVelDir = [nvx / nLen, nvy / nLen, nvz / nLen];
+          } else {
+            this.shipVelDir = [nwx, nwy, nwz];
+          }
+          const impFrac = Math.min(1.0, Math.abs(relDotN) / Math.max(spdU, 0.002));
+          if (this.shipSpeedMph > 5 && impFrac > 0.14) {
+            const scrub = Math.min(0.28, (impFrac - 0.10) * 0.34 * weight);
+            this.shipSpeedMph *= (1.0 - scrub);
+          }
+          const jolt = Math.min(0.65, (0.12 + impFrac * 0.45) * weight);
+          this.shipBounceShake = Math.max(this.shipBounceShake, jolt);
+          this.shipBouncePitch += (Math.random() - 0.5) * jolt * 0.42;
+          this.shipBounceRoll  += (Math.random() - 0.5) * jolt * 0.58;
+          if (this.simTime - (this._lastDebrisBumpT || -9) > 0.28) {
+            this._lastDebrisBumpT = this.simTime;
+            this.sound.playTouchdown(Math.min(0.95, 0.32 + jolt * 0.78));
+          }
+        }
+      };
+
+      // 1. Solid Planet Chunks (flying & landed curved crust slabs + faceted boulders/core monoliths)
+      if (hasChunks) {
+        for (let i = 0; i < this.planetChunks.length; i++) {
+          const ch = this.planetChunks[i];
+          if ((ch.launchDelay || 0) > 0 || ch.state === 'sinking') continue;
+          const rSc = ch.renderScale !== undefined ? ch.renderScale : 1.0;
+          if (rSc <= 0.01) continue;
+          const sxR = ch.sx * rSc, syR = ch.sy * rSc, szR = ch.sz * rSc;
+          const broadR = Math.max(sxR, syR, szR) * 1.48 + shipHullR;
+          const rx = sp[0] - ch.x, ry = sp[1] - ch.y, rz = sp[2] - ch.z;
+          const d2 = rx * rx + ry * ry + rz * rz;
+          if (d2 > broadR * broadR) continue;
+
+          // Transform ship offset into exact oriented local chunk frame (M^T * rel)
+          const M = ch.rotM || this.buildRotMat3(ch.rx || 0, ch.ry || 0, ch.rz || 0);
+          const lx = M[0] * rx + M[1] * ry + M[2] * rz;
+          const ly = M[3] * rx + M[4] * ry + M[5] * rz;
+          const lz = M[6] * rx + M[7] * ry + M[8] * rz;
+          const chVx = ch.state === 'resting' ? 0 : (ch.vx || 0);
+          const chVy = ch.state === 'resting' ? 0 : (ch.vy || 0);
+          const chVz = ch.state === 'resting' ? 0 : (ch.vz || 0);
+
+          const mKey = ch.chunkMesh || (ch.viscous > 0.85 ? 'mantle' : (ch.viscous > 0.65 ? 'core' : 'crust'));
+          if (mKey === 'crust') {
+            // Exact curved spherical-cap elliptical slab collision matching BODY_VS + fractured cliff outer bounds!
+            const hx = Math.max(1e-7, sxR * 1.24);
+            const hz = Math.max(1e-7, szR * 1.14);
+            const hy = Math.max(1e-7, syR * 0.62);
+            const rho = Math.hypot(lx, lz);
+            const theta = Math.min(rho, 1.32);
+            const capHalfSag = 0.5 * (1.0 - Math.cos(Math.min(1.20, 0.72 * Math.max(sxR, szR))));
+            const yCap = Math.cos(theta) - 1.0 + capHalfSag;
+            const lyRel = ly - yCap;
+
+            // Clamp (lx, lz) onto outer elliptical footprint & lyRel onto [-hy, +hy]
+            const ellR = Math.hypot(lx / hx, lz / hz);
+            let qx = lx, qz = lz;
+            if (ellR > 1.0) { qx = lx / ellR; qz = lz / ellR; }
+            const qy = Math.max(-hy, Math.min(hy, lyRel));
+            const dx = lx - qx, dy = lyRel - qy, dz = lz - qz;
+            const dist = Math.hypot(dx, dy, dz);
+
+            if (dist < shipHullR) {
+              let nlx, nly, nlz, push;
+              if (dist > 1e-8) {
+                nlx = dx / dist; nly = dy / dist; nlz = dz / dist;
+                push = shipHullR - dist;
+              } else {
+                // Ship center strictly inside slab: eject along nearest surface face (top, bottom, or cliff edge)
+                const dTop = hy - lyRel;
+                const dBot = hy + lyRel;
+                const dSide = Math.max(0, (1.0 - ellR) * Math.min(hx, hz));
+                if (dTop <= dBot && dTop <= dSide) {
+                  nlx = 0; nly = 1; nlz = 0; push = dTop + shipHullR;
+                } else if (dBot <= dSide) {
+                  nlx = 0; nly = -1; nlz = 0; push = dBot + shipHullR;
+                } else {
+                  const rl = Math.hypot(lx, lz) || 1;
+                  nlx = lx / rl; nly = 0; nlz = lz / rl; push = dSide + shipHullR;
+                }
+              }
+              const nwx = M[0] * nlx + M[3] * nly + M[6] * nlz;
+              const nwy = M[1] * nlx + M[4] * nly + M[7] * nlz;
+              const nwz = M[2] * nlx + M[5] * nly + M[8] * nlz;
+              const nwl = Math.hypot(nwx, nwy, nwz) || 1;
+              applyDeflect(nwx / nwl, nwy / nwl, nwz / nwl, push, chVx, chVy, chVz, 1.0);
+            }
+          } else {
+            // Oriented ellipsoid solid collision for faceted core monoliths & boulders!
+            const ax = Math.max(1e-7, sxR * 1.18 + shipHullR);
+            const ay = Math.max(1e-7, syR * 1.18 + shipHullR);
+            const az = Math.max(1e-7, szR * 1.18 + shipHullR);
+            const ex = lx / ax, ey = ly / ay, ez = lz / az;
+            const eLen = Math.hypot(ex, ey, ez);
+            if (eLen < 1.0) {
+              let nlx, nly, nlz;
+              if (eLen > 1e-6) {
+                nlx = ex / ax; nly = ey / ay; nlz = ez / az;
+                const nl = Math.hypot(nlx, nly, nlz) || 1;
+                nlx /= nl; nly /= nl; nlz /= nl;
+              } else {
+                nlx = 0; nly = 1; nlz = 0;
+              }
+              const push = (1.0 - eLen) * Math.min(ax, ay, az) + shipHullR * 0.12;
+              const nwx = M[0] * nlx + M[3] * nly + M[6] * nlz;
+              const nwy = M[1] * nlx + M[4] * nly + M[7] * nlz;
+              const nwz = M[2] * nlx + M[5] * nly + M[8] * nlz;
+              const nwl = Math.hypot(nwx, nwy, nwz) || 1;
+              applyDeflect(nwx / nwl, nwy / nwl, nwz / nwl, push, chVx, chVy, chVz, 1.0);
+            }
+          }
+        }
+      }
+
+      // 2. Solid Persistent Embedded Impactors / Remnants
+      if (hasRemnants) {
+        for (let i = 0; i < this.embeddedRemnants.length; i++) {
+          const rm = this.embeddedRemnants[i];
+          const broadR = Math.max(rm.sx, rm.sy, rm.sz) * 1.32 + shipHullR;
+          const rx = sp[0] - rm.x, ry = sp[1] - rm.y, rz = sp[2] - rm.z;
+          if (rx * rx + ry * ry + rz * rz > broadR * broadR) continue;
+          const M = rm.rotM || this._identRot3;
+          const lx = M ? (M[0] * rx + M[1] * ry + M[2] * rz) : rx;
+          const ly = M ? (M[3] * rx + M[4] * ry + M[5] * rz) : ry;
+          const lz = M ? (M[6] * rx + M[7] * ry + M[8] * rz) : rz;
+          const ax = Math.max(1e-7, rm.sx * 1.14 + shipHullR);
+          const ay = Math.max(1e-7, rm.sy * 1.14 + shipHullR);
+          const az = Math.max(1e-7, rm.sz * 1.14 + shipHullR);
+          const ex = lx / ax, ey = ly / ay, ez = lz / az;
+          const eLen = Math.hypot(ex, ey, ez);
+          if (eLen < 1.0) {
+            let nlx = eLen > 1e-6 ? ex / ax : 0;
+            let nly = eLen > 1e-6 ? ey / ay : 1;
+            let nlz = eLen > 1e-6 ? ez / az : 0;
+            const nl = Math.hypot(nlx, nly, nlz) || 1;
+            nlx /= nl; nly /= nl; nlz /= nl;
+            const push = (1.0 - eLen) * Math.min(ax, ay, az) + shipHullR * 0.12;
+            const nwx = M ? (M[0] * nlx + M[3] * nly + M[6] * nlz) : nlx;
+            const nwy = M ? (M[1] * nlx + M[4] * nly + M[7] * nlz) : nly;
+            const nwz = M ? (M[2] * nlx + M[5] * nly + M[8] * nlz) : nlz;
+            const nwl = Math.hypot(nwx, nwy, nwz) || 1;
+            applyDeflect(nwx / nwl, nwy / nwl, nwz / nwl, push, 0, 0, 0, 1.0);
+          }
+        }
+      }
+
+      // 3. Solid Incoming Projectiles
+      if (hasProjs) {
+        for (let i = 0; i < this.projectiles.length; i++) {
+          const pr = this.projectiles[i];
+          const scArr = (pr.shapeDef && pr.shapeDef.scale) ? pr.shapeDef.scale : [1, 1, 1];
+          const prR = pr.visR * Math.max(scArr[0], scArr[1], scArr[2]) * 1.08 + shipHullR;
+          const dx = sp[0] - pr.x, dy = sp[1] - pr.y, dz = sp[2] - pr.z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < prR * prR) {
+            const dist = Math.sqrt(d2) || 1e-7;
+            applyDeflect(dx / dist, dy / dist, dz / dist, prR - dist, pr.vx || 0, pr.vy || 0, pr.vz || 0, 1.0);
+          }
+        }
+      }
+
+      // 4. Solid Rock Shard Particles (pKind <= 0.5 ONLY — smoke/ash clouds & sparks remain fly-through!)
+      if (hasParts) {
+        const pCount = this.pCount;
+        const pX = this.pX, pY = this.pY, pZ = this.pZ;
+        const vX = this.vX, vY = this.vY, vZ = this.vZ;
+        const pKind = this.pKind, pLife = this.pLife, pSize = this.pSize;
+        for (let i = 0; i < pCount; i++) {
+          if (pLife[i] <= 0 || pKind[i] > 0.5) continue;
+          const rSh = pSize[i] * 0.45;
+          const hitR = rSh + shipHullR;
+          const dx = sp[0] - pX[i], dy = sp[1] - pY[i], dz = sp[2] - pZ[i];
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= hitR * hitR) continue;
+          const dist = Math.sqrt(d2) || 1e-7;
+          const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+          const pen = hitR - dist;
+          // Mass ratio: big rock shards push ship solidly; small gravel deflects away off the hull while jolting the ship!
+          const massW = Math.min(1.0, Math.max(0.18, rSh / (rSh + shipHullR * 0.75)));
+          pX[i] -= nx * pen * (1.0 - massW * 0.65);
+          pY[i] -= ny * pen * (1.0 - massW * 0.65);
+          pZ[i] -= nz * pen * (1.0 - massW * 0.65);
+          const kick = Math.max(spdU * 0.65, 0.004) * (1.15 - massW * 0.45);
+          vX[i] -= nx * kick; vY[i] -= ny * kick; vZ[i] -= nz * kick;
+          this.particlesDirty = true;
+          applyDeflect(nx, ny, nz, pen * massW, vX[i], vY[i], vZ[i], massW);
+        }
+      }
     }
 
     // ---- Step 3D Physics ----
@@ -17163,6 +17585,11 @@
         gl.uniform3f(this.uBody.uVelDir, 0, 0, 0);
         gl.uniform3f(this.uBody.uBirthPos, 0, 0, 0);
         gl.uniform1f(this.uBody.uOceanHealth, this.oceanLiquid / 100.0);
+        if (this.terrainTex) {
+          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.terrainTex.rock); gl.uniform1i(this.uBody.uTexRock, 0);
+          gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.terrainTex.dirt); gl.uniform1i(this.uBody.uTexDirt, 1);
+          gl.activeTexture(gl.TEXTURE0);
+        }
         const identRot3 = this._identRot3 || (this._identRot3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]));
         gl.uniformMatrix3fv(this.uBody.uBirthRot, false, identRot3);
 
