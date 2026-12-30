@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=31" />
+  <link rel="stylesheet" href="style.css?v=32" />
 </head>
 <body>
   <div id="app">
@@ -418,7 +418,16 @@
               <span id="throttleDownLabel">&minus;</span>
             </button>
             <div class="flight-readout speed-center">
-              <span class="fr-lbl">SPEED</span>
+              <div id="gearBeads" class="gear-beads" data-gear="0" data-step="0" title="Gear &amp; Speed Step (5 speeds per gear, 5 gears)">
+                <span id="gearTag" class="gear-tag">N</span>
+                <span class="gear-bead-track" aria-hidden="true">
+                  <span class="gear-bead"></span>
+                  <span class="gear-bead"></span>
+                  <span class="gear-bead"></span>
+                  <span class="gear-bead"></span>
+                  <span class="gear-bead"></span>
+                </span>
+              </div>
               <strong class="fr-val" id="fltSpeed">0 mph</strong>
             </div>
             <button id="btnThrottleUp" class="dock-btn speed-step-btn" title="Increase Speed (W)">
@@ -770,6 +779,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=93"></script>
+  <script src="sim.js?v=95"></script>
 </body>
 </html>
