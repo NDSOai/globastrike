@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=32" />
+  <link rel="stylesheet" href="style.css?v=33" />
 </head>
 <body>
   <div id="app">
@@ -763,8 +763,35 @@
       </div>
     </div>
 
-    <!-- Impact Event Glass Toast -->
+    <!-- Impact Event Glass Toast (Critical World/Warp Alerts Only) -->
     <div id="impactToast" class="impact-toast hidden"></div>
+
+    <!-- Opt-In Clickable Crater Pin Inspection Card (Survey Pins & Spawn Picker) -->
+    <div id="craterPinCard" class="glass-pane crater-pin-card hidden" role="dialog" aria-label="Crater Details">
+      <div class="pane-surface"></div>
+      <div class="pane-content crater-pin-inner">
+        <div class="crater-pin-head">
+          <div class="crater-pin-title-wrap">
+            <strong id="craterPinTitle">#1 · Crater</strong>
+            <span id="craterPinSub" class="crater-pin-sub">Crustal Shatter</span>
+          </div>
+          <button id="btnCloseCraterPin" class="icon-btn tiny-close" type="button" title="Close" aria-label="Close crater details">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <line x1="5.5" y1="5.5" x2="14.5" y2="14.5" />
+              <line x1="14.5" y1="5.5" x2="5.5" y2="14.5" />
+            </svg>
+          </button>
+        </div>
+        <div class="crater-pin-grid">
+          <span>Diameter</span><b id="cpDiam">—</b>
+          <span>Depth</span><b id="cpDepth">—</b>
+          <span>Yield</span><b id="cpYield">—</b>
+          <span>Impactor</span><b id="cpImpactor">—</b>
+          <span>Entry</span><b id="cpEntry">—</b>
+          <span>Structure</span><b id="cpStruct">—</b>
+        </div>
+      </div>
+    </div>
 
     <!-- Single-Damaged-World Confirmation Pill -->
     <div id="resetOtherConfirm" class="glass-pane reset-other-confirm hidden" role="dialog" aria-label="Reset Previous Damaged World Confirmation">
@@ -779,6 +806,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=95"></script>
+  <script src="sim.js?v=98"></script>
 </body>
 </html>

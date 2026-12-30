@@ -1682,6 +1682,83 @@ input[type="range"]::-webkit-slider-thumb:hover {
   display: block !important;
 }
 
+.crater-pin-card {
+  position: fixed;
+  z-index: 36;
+  width: 236px;
+  border-radius: var(--radius-md);
+  pointer-events: auto;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.crater-pin-card.hidden {
+  display: none !important;
+}
+
+.crater-pin-inner {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.crater-pin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.crater-pin-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crater-pin-title-wrap strong {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: rgba(255, 226, 178, 0.98);
+  letter-spacing: 0.01em;
+}
+
+.crater-pin-sub {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.tiny-close {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 3px;
+  border-radius: 50%;
+}
+
+.crater-pin-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.crater-pin-grid span {
+  color: var(--text-muted);
+}
+
+.crater-pin-grid b {
+  font-family: var(--font-mono);
+  font-weight: 550;
+  text-align: right;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .reset-other-confirm {
   position: fixed;
   top: calc(66px + env(safe-area-inset-top, 0px));
