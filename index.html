@@ -23,7 +23,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=38" />
+  <link rel="stylesheet" href="style.css?v=39" />
 </head>
 <body>
   <div id="app">
@@ -91,12 +91,11 @@
       </div>
 
       <div class="glass-pill-group top-actions">
-        <button id="btnThermal" class="g-pill" aria-pressed="false" title="Toggle infrared thermal view">
+        <button id="btnThermal" class="g-pill icon-only-pill" aria-pressed="false" title="Thermal FLIR View" aria-label="Toggle Thermal FLIR View">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z" />
             <circle cx="12" cy="17.5" r="1.4" fill="currentColor" stroke="none" />
           </svg>
-          <span>Thermal</span>
         </button>
         <button id="btnSound" class="g-pill icon-only-pill" aria-pressed="false" title="Toggle living ship synthesizer &amp; distant impact audio (M)" aria-label="Toggle Audio">
           <svg id="iconSoundOff" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
@@ -454,9 +453,6 @@
               <strong class="fr-val" id="fltSpeed">0 km/h</strong>
             </div>
             <button id="btnThrottleUp" class="dock-btn speed-step-btn" title="Increase Speed (W)">
-              <svg id="iconTakeoffArrow" class="dock-icon hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 16V4M5.5 8.5L10 4l4.5 4.5" />
-              </svg>
               <span id="throttleUpLabel">+</span>
             </button>
           </div>
@@ -560,8 +556,6 @@
 
         <button id="btnResetCam" class="dock-btn mono-btn hidden" title="Reset Camera View">100%</button>
 
-        <span class="dock-divider" aria-hidden="true"></span>
-
         <button id="modeSurvey" class="dock-btn survey-dock-btn" aria-pressed="false" title="Choose a strike site or surface drop zone and fly">
           <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
@@ -608,7 +602,6 @@
           <div class="pause-header">
             <div class="pause-brand-wrap">
               <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo pause-brand-logo" draggable="false" />
-              <span class="pause-badge">MENU</span>
             </div>
             <button id="btnPauseClose" class="g-icon-btn" title="Close Menu" aria-label="Close Menu">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -669,7 +662,6 @@
                   <div class="pref-row pref-world-row">
                     <div class="pref-copy">
                       <label for="pauseBodySelect"><strong>Target World</strong></label>
-                      <span>Jump to any planet, moon, or the Sun</span>
                     </div>
                     <div class="select-wrap pause-select-wrap">
                       <select id="pauseBodySelect" class="glass-select" aria-label="Target World">
@@ -693,7 +685,7 @@
                   <div class="pref-row">
                     <div class="pref-copy">
                       <strong>Units</strong>
-                      <span>Metric (km, m, km/h) or Imperial (mi, ft, mph)</span>
+                      <span>Metric or Imperial</span>
                     </div>
                     <div id="prefUnits" class="pref-segmented" role="group" aria-label="Measurement Units">
                       <button type="button" class="pref-seg-btn is-active" data-units="km">km</button>
@@ -704,7 +696,7 @@
                   <div class="pref-row">
                     <div class="pref-copy">
                       <strong>Space Nav</strong>
-                      <span>Planet/moon tags &amp; warp lock</span>
+                      <span>Body tags &amp; warp lock</span>
                     </div>
                     <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
                       <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
@@ -715,8 +707,7 @@
 
                   <div class="pref-row">
                     <div class="pref-copy">
-                      <strong>Thermal FLIR View</strong>
-                      <span>Infrared temperature &amp; topographic contours</span>
+                      <strong>Thermal FLIR</strong>
                     </div>
                     <button id="prefThermal" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
                       <span class="pref-thumb"></span>
@@ -725,8 +716,7 @@
 
                   <div class="pref-row">
                     <div class="pref-copy">
-                      <strong>Engine &amp; Impact Audio</strong>
-                      <span>Living ship synthesizer, roll jets &amp; booms</span>
+                      <strong>Audio</strong>
                     </div>
                     <button id="prefSound" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Engine and Impact Audio">
                       <span class="pref-thumb"></span>
@@ -735,16 +725,15 @@
 
                   <div id="prefSoundLabRow" class="pref-row hidden">
                     <div class="pref-copy">
-                      <strong>Sound Lab (Dev)</strong>
-                      <span>Live engine &amp; strike sound tuner (local dev only)</span>
+                      <strong>Sound Lab</strong>
+                      <span>Local dev tuner</span>
                     </div>
                     <button id="btnOpenSoundLab" class="dock-btn sound-lab-launch-btn" type="button">Open Lab</button>
                   </div>
 
                   <div class="pref-row">
                     <div class="pref-copy">
-                      <strong>Guided Tutorials</strong>
-                      <span>Interactive walkthrough for Strike or Survey mode</span>
+                      <strong>Tutorials</strong>
                     </div>
                     <div class="pref-tut-btns">
                       <button id="btnMenuTutStrike" class="dock-btn sound-lab-launch-btn" type="button">Strike</button>
@@ -755,7 +744,6 @@
                   <div class="pref-row">
                     <div class="pref-copy">
                       <strong>Cinema Mode</strong>
-                      <span>Hide HUD overlay for clean framing</span>
                     </div>
                     <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
                       <span class="pref-thumb"></span>
@@ -805,7 +793,7 @@
                   <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
                   <polyline points="4.2 4.5 4.2 8 7.7 8" />
                 </svg>
-                <span>Rebuild</span>
+                <span>Reset</span>
               </button>
               <button id="btnPauseResume" class="g-btn pause-resume-btn" type="button">
                 <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round">
@@ -833,13 +821,13 @@
           </div>
           <div class="sound-lab-head-btns">
             <button id="btnCopySoundRecipe" class="dock-btn sound-lab-copy-btn" type="button" title="Copy Engine + Strike slider values to paste back">Copy Recipe</button>
-            <button id="btnResetSoundLab" class="icon-btn tiny-close" type="button" title="Reset active tab defaults" aria-label="Reset audio defaults">
+            <button id="btnResetSoundLab" class="g-icon-btn tiny-close" type="button" title="Reset active tab defaults" aria-label="Reset audio defaults">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4.5 10a5.5 5.5 0 1 1 1.4 3.7" />
                 <polyline points="4.5 6.5 4.5 10.2 8.2 10.2" />
               </svg>
             </button>
-            <button id="btnCloseSoundLab" class="icon-btn tiny-close" type="button" title="Close Sound Lab" aria-label="Close Sound Lab">
+            <button id="btnCloseSoundLab" class="g-icon-btn tiny-close" type="button" title="Close Sound Lab" aria-label="Close Sound Lab">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
                 <line x1="5.5" y1="5.5" x2="14.5" y2="14.5" />
                 <line x1="14.5" y1="5.5" x2="5.5" y2="14.5" />
@@ -973,7 +961,7 @@
       <div class="pane-content tutorial-inner">
         <div class="tut-head">
           <span class="tut-badge" id="tutBadge">STRIKE TUTORIAL · 1/4</span>
-          <button id="btnTutSkip" class="icon-btn tiny-close" type="button" title="Exit tutorial" aria-label="Exit tutorial">
+          <button id="btnTutSkip" class="g-icon-btn tiny-close" type="button" title="Exit tutorial" aria-label="Exit tutorial">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
               <line x1="5.5" y1="5.5" x2="14.5" y2="14.5" />
               <line x1="14.5" y1="5.5" x2="5.5" y2="14.5" />
@@ -1028,9 +1016,8 @@
           </div>
 
           <div class="splash-credits">
-            <div class="splash-copy">&copy; 2026 GlobaStrike &middot; Created by Neil Saldana O&rsquo;Brien (NDSOai). All rights reserved.</div>
-            <div class="splash-meta">Real-time WebGL2 Planetary Engine &middot; Procedural WebAudio Synth &middot; Zero Tracking</div>
-            <button id="btnSplashLegal" class="splash-legal-btn" type="button">Credits, Privacy &amp; Legal Notice</button>
+            <div class="splash-copy">&copy; 2026 GlobaStrike &middot; Neil Saldana O&rsquo;Brien (NDSOai)</div>
+            <button id="btnSplashLegal" class="splash-legal-btn" type="button">Credits, Privacy &amp; Legal</button>
           </div>
         </div>
       </div>
@@ -1088,7 +1075,7 @@
             <strong id="craterPinTitle">#1 · Crater</strong>
             <span id="craterPinSub" class="crater-pin-sub">Crustal Shatter</span>
           </div>
-          <button id="btnCloseCraterPin" class="icon-btn tiny-close" type="button" title="Close" aria-label="Close crater details">
+          <button id="btnCloseCraterPin" class="g-icon-btn tiny-close" type="button" title="Close" aria-label="Close crater details">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
               <line x1="5.5" y1="5.5" x2="14.5" y2="14.5" />
               <line x1="14.5" y1="5.5" x2="5.5" y2="14.5" />
@@ -1119,6 +1106,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=109"></script>
+  <script src="sim.js?v=110"></script>
 </body>
 </html>

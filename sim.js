@@ -19835,13 +19835,14 @@
       };
       ctx.shadowBlur = 0;
 
-      // 1. TOP-CENTER STARFIELD COMPASS TAPE + HEADING + COORDS + ATMOSPHERIC ZONE
+      // 1. TOP-CENTER STARFIELD COMPASS TAPE + HEADING + COORDS + ATMOSPHERIC ZONE (Safe-area aware!)
       const cssW = w / dpr;
       const isNarrowHud = cssW <= 680;
       const isCompactHud = cssW <= 430;
-      const tapeY = (isCompactHud ? 34 : (isNarrowHud ? 30 : 26)) * dpr;
-      const tapeHalfW = Math.min(w * (isNarrowHud ? 0.28 : 0.22), (isNarrowHud ? 138 : 148) * dpr);
-      const pxPerDeg = 2.6 * dpr;
+      const safeTop = this.safeTopCss || 0;
+      const tapeY = (safeTop + (isCompactHud ? 26 : (isNarrowHud ? 28 : 26))) * dpr;
+      const tapeHalfW = Math.min(w * (isCompactHud ? 0.21 : (isNarrowHud ? 0.26 : 0.22)), (isCompactHud ? 78 : (isNarrowHud ? 124 : 148)) * dpr);
+      const pxPerDeg = (isCompactHud ? 2.1 : 2.6) * dpr;
       ctx.save();
       ctx.beginPath();
       ctx.rect(cx - tapeHalfW, tapeY - 12 * dpr, tapeHalfW * 2, 28 * dpr);
@@ -19854,7 +19855,7 @@
       ctx.lineTo(cx + tapeHalfW, tapeY + 6 * dpr);
       ctx.stroke();
 
-      ctx.font = mono(8.5);
+      ctx.font = mono(isCompactHud ? 9 : 8.5);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       const baseTick = Math.floor(hdgDeg / 15) * 15;
@@ -19890,15 +19891,18 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       setTextShadow(true);
-      ctx.font = mono(10);
+      const topMaxW = w - 24 * dpr;
+      ctx.font = mono(isCompactHud ? 10 : 10);
       ctx.fillStyle = col(0.92);
       const topLineStr = highSpaceFrame
-        ? `${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°  ·  ${closestM.name.toUpperCase()}  ${formatSpaceDistMiles(closestM.miles)}`
+        ? `${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°  ·  ${spaceZoneStr}`
         : `${String(Math.round(hdgDeg) % 360).padStart(3, '0')}°  ·  ${latStr}  ${lonStr}`;
-      ctx.fillText(topLineStr, cx, tapeY + 15 * dpr);
-      ctx.font = sans(8.5);
-      ctx.fillStyle = this.shipBlackout ? 'rgba(255, 130, 90, 0.92)' : dim(0.68);
-      ctx.fillText(zoneStr, cx, tapeY + 29 * dpr);
+      ctx.fillText(topLineStr, cx, tapeY + 15 * dpr, topMaxW);
+      if (!highSpaceFrame) {
+        ctx.font = sans(isCompactHud ? 9 : 8.5);
+        ctx.fillStyle = this.shipBlackout ? 'rgba(255, 130, 90, 0.92)' : dim(0.68);
+        ctx.fillText(zoneStr, cx, tapeY + 29 * dpr, topMaxW);
+      }
       setTextShadow(false);
 
       // 2. GRAVITY-ALIGNED ARTIFICIAL HORIZON & PITCH LADDER (Fades out smoothly above 100 mi into clean deep-space framing!)
@@ -19937,11 +19941,11 @@
       }
 
       // 3. ELITE DANGEROUS / STARFIELD CURVED FLANKING TELEMETRY ARCS
-      const arcR = isCompactHud ? Math.min(w * 0.205, 160 * dpr) : Math.min(w * 0.24, 178 * dpr);
+      const arcR = isCompactHud ? Math.min(w * 0.165, 64 * dpr) : Math.min(w * 0.24, 178 * dpr);
       const arcSpan = 0.50;
       const valFontSz = isCompactHud ? 12 : 13;
-      const subFontSz = isCompactHud ? 8.2 : 9;
-      const lblFontSz = isCompactHud ? 7.5 : 8;
+      const subFontSz = isCompactHud ? 9 : 9;
+      const lblFontSz = isCompactHud ? 8.5 : 8;
 
       // Left Arc: Altitude / RADALT (<= 100 mi) -> Reframed Orbital / Closest Body Distance (> 100 mi!)
       ctx.strokeStyle = col(0.28);
@@ -19963,20 +19967,23 @@
         ctx.lineCap = 'butt';
       }
 
-      const lx = cx - arcR - (isCompactHud ? 10 : 14) * dpr;
+      const flankGap = (isCompactHud ? 8 : 14) * dpr;
+      const lx = cx - arcR - flankGap;
+      const maxFlankW = Math.max(48 * dpr, lx - 6 * dpr);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       setTextShadow(true);
       ctx.font = sans(lblFontSz);
       ctx.fillStyle = dim(0.62);
+      const nearLbl = isCompactHud ? 'NEAR' : 'CLOSEST';
       const altHeader = highSpaceFrame
-        ? (closestM.isStar ? 'CORONA · SUN' : (!closestM.isCurrent ? `CLOSEST · ${closestM.name.toUpperCase()}` : (closestM.miles >= 25000 ? `DIST · ${closestM.name.toUpperCase()}` : `ORBIT · ${closestM.name.toUpperCase()}`)))
+        ? (closestM.isStar ? 'CORONA · SUN' : (!closestM.isCurrent ? `${nearLbl} · ${closestM.name.toUpperCase()}` : (closestM.miles >= 25000 ? `DIST · ${closestM.name.toUpperCase()}` : `ORBIT · ${closestM.name.toUpperCase()}`)))
         : (showRadAlt ? 'RADALT' : 'ALTITUDE');
-      ctx.fillText(altHeader, lx, cy - 28 * dpr);
+      ctx.fillText(altHeader, lx, cy - 28 * dpr, maxFlankW);
       ctx.font = mono(valFontSz);
       ctx.fillStyle = isLanded ? 'rgba(148, 245, 200, 0.96)' : col(0.96);
       const altDisplayVal = highSpaceFrame ? formatSpaceDistMiles(closestM.miles) : formatAltitude(agl, isLanded, rBodyKm);
-      ctx.fillText(altDisplayVal, lx, cy - 12 * dpr);
+      ctx.fillText(altDisplayVal, lx, cy - 12 * dpr, maxFlankW);
 
       const isSolidHud = bHud.hasSolidSurface !== false;
       const safeSinkHud = 32 / Math.sqrt(Math.max(0.25, gHud / G_SURFACE));
@@ -19985,29 +19992,26 @@
       ctx.fillStyle = sinkWarn ? 'rgba(255, 128, 92, 0.96)' : dim(0.72);
       if (highSpaceFrame) {
         const radKms = speedKms * sinVel;
-        ctx.fillText(formatRadialSpeed(radKms), lx, cy + 4 * dpr);
+        ctx.fillText(formatRadialSpeed(radKms), lx, cy + 4 * dpr, maxFlankW);
       } else {
-        ctx.fillText(`V/S ${vsStr}`, lx, cy + 4 * dpr);
+        ctx.fillText(`V/S ${vsStr}`, lx, cy + 4 * dpr, maxFlankW);
       }
 
-      // Flight State / Landing Envelope Tag (or Orbital Region tag above 100 mi!)
+      // Flight State Tag (balanced 5-line arc density with compact single-line Pitch/Bank!)
       let stateTag = highSpaceFrame
         ? (inRingPlaneHud ? 'RING FIELD' : (bHud.inAsteroidBelt ? 'BELT FIELD' : (!closestM.isCurrent ? `SOI · ${closestM.name.toUpperCase()}` : '')))
-        : (this.shipState === 'landed' ? 'LANDED · GEAR'
-          : this.shipState === 'takeoff' ? 'TAKEOFF'
-          : this.shipFlareActive ? 'AUTO FLARE'
+        : (this.shipFlareActive ? 'AUTO FLARE'
           : this.shipState === 'hover' ? (!bHud.hasAtmo ? 'RCS HOVER' : 'VTOL HOVER')
-          : (this.shipTerrainWarn || sinkWarn ? 'PULL UP' : (isSolidHud && showRadAlt && this.shipSpeedMph < 160 && Math.abs(rollDeg) < 22 ? 'LAND OK' : '')));
+          : (this.shipTerrainWarn || sinkWarn ? 'PULL UP' : ''));
       if (stateTag) {
         ctx.font = sans(lblFontSz);
-        ctx.fillStyle = (this.shipTerrainWarn || sinkWarn) ? 'rgba(255, 118, 86, 0.96)' : (stateTag === 'LAND OK' || stateTag === 'AUTO FLARE' || isLanded ? 'rgba(138, 242, 195, 0.94)' : col(0.82));
-        ctx.fillText(stateTag, lx, cy + 18 * dpr);
+        ctx.fillStyle = (this.shipTerrainWarn || sinkWarn) ? 'rgba(255, 118, 86, 0.96)' : (stateTag === 'AUTO FLARE' ? 'rgba(138, 242, 195, 0.94)' : col(0.82));
+        ctx.fillText(stateTag, lx, cy + 20 * dpr, maxFlankW);
       }
 
       ctx.font = mono(subFontSz);
       ctx.fillStyle = dim(0.66);
-      ctx.fillText(`PCH ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(1)}°`, lx, cy + 34 * dpr);
-      ctx.fillText(`BNK ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(1)}°`, lx, cy + 47 * dpr);
+      ctx.fillText(`P ${pitchDeg >= 0 ? '+' : ''}${Math.round(pitchDeg)}°  R ${rollDeg >= 0 ? '+' : ''}${Math.round(rollDeg)}°`, lx, cy + 36 * dpr, maxFlankW);
       setTextShadow(false);
 
       // Right Arc: Sutton-Graves Hull Heat Gauge & Physical Velocity / Mach / Orbital km/s
@@ -20026,26 +20030,26 @@
       ctx.stroke();
       ctx.lineCap = 'butt';
 
-      const rx = cx + arcR + (isCompactHud ? 10 : 14) * dpr;
+      const rx = cx + arcR + flankGap;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       setTextShadow(true);
       ctx.font = sans(lblFontSz);
       ctx.fillStyle = dim(0.62);
-      ctx.fillText('HULL HEAT', rx, cy - 28 * dpr);
+      ctx.fillText('HULL HEAT', rx, cy - 28 * dpr, maxFlankW);
       ctx.font = mono(valFontSz);
       ctx.fillStyle = heat > 0.55 ? 'rgba(255, 138, 82, 0.96)' : col(0.96);
-      ctx.fillText(`${hullK.toLocaleString()} K`, rx, cy - 12 * dpr);
+      ctx.fillText(`${hullK.toLocaleString()} K`, rx, cy - 12 * dpr, maxFlankW);
       ctx.font = mono(subFontSz);
       ctx.fillStyle = this.shipBlackout ? 'rgba(255, 138, 92, 0.95)' : dim(0.72);
-      ctx.fillText(this.shipBlackout ? 'RF BLACKOUT' : (heat > 0.55 ? 'PEAK HEATING' : (heat > 0.16 ? 'HEATING' : 'NOMINAL')), rx, cy + 4 * dpr);
+      ctx.fillText(this.shipBlackout ? 'RF BLACKOUT' : (heat > 0.55 ? 'PEAK HEATING' : (heat > 0.16 ? 'HEATING' : 'NOMINAL')), rx, cy + 4 * dpr, maxFlankW);
 
       ctx.font = sans(lblFontSz);
       ctx.fillStyle = dim(0.56);
-      ctx.fillText(velSub, rx, cy + 26 * dpr);
-      ctx.font = mono(isCompactHud ? 9.5 : 10);
+      ctx.fillText(velSub, rx, cy + 20 * dpr, maxFlankW);
+      ctx.font = mono(isCompactHud ? 10 : 10);
       ctx.fillStyle = col(0.92);
-      ctx.fillText(velPrimary, rx, cy + 40 * dpr);
+      ctx.fillText(velPrimary, rx, cy + 36 * dpr, maxFlankW);
       setTextShadow(false);
 
       // 4. CENTRAL BORESIGHT CHEVRON + TRUE FLIGHT PATH MARKER (-o- Prograde Vector!)
@@ -20098,24 +20102,14 @@
         ctx.restore();
       }
 
-      // 5. DIEGETIC TAKEOFF PROMPT WHEN PARKED ON THE SURFACE
-      if (isLanded) {
-        setTextShadow(true);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.font = sans(9.5);
-        ctx.fillStyle = 'rgba(170, 245, 215, 0.92)';
-        ctx.fillText('PRESS [SPACE] OR CLICK TAKEOFF', cx, cy + 48 * dpr);
-        setTextShadow(false);
-      }
-
       // 5A. Clickable Amber Impact Pins on Nearby Recorded Craters (range scales with crater diameter so tiny & giant basins both show!)
       this._surveySitePins.length = 0;
       if (!this.disintegrated && !(ws && ws.active) && this.impactSites.length > 0) {
         ctx.save();
-        ctx.font = mono(8.2);
+        ctx.font = mono(isCompactHud ? 9 : 8.5);
         ctx.textBaseline = 'middle';
-        ctx.textAlign = 'left';
+        const pinTopMin = (safeTop + 66) * dpr;
+        const pinBotMax = h - 78 * dpr;
         for (let si = 0; si < this.impactSites.length; si++) {
           const site = this.impactSites[si];
           const sd = site.dir;
@@ -20131,7 +20125,7 @@
           const rzC = sd[2] * cR - this.camPos[2];
           const sp = project3D(this.vpRelMat, rxC, ryC, rzC, w, h, _projOut);
           if (!sp || sp[2] > 1.0) continue;
-          if (sp[0] < 24 * dpr || sp[0] > w - 24 * dpr || sp[1] < 44 * dpr || sp[1] > h - 56 * dpr) continue;
+          if (sp[0] < 24 * dpr || sp[0] > w - 24 * dpr || sp[1] < pinTopMin || sp[1] > pinBotMax) continue;
           this._surveySitePins.push({ site, idx: si, x: sp[0], y: sp[1], distKm });
           const isInsp = this.inspectedSiteId === site.id;
           const isHovP = this.hoverSurveySiteId === site.id;
@@ -20151,7 +20145,9 @@
           ctx.arc(sp[0], sp[1], (isInsp ? 2.1 : 1.5) * dpr, 0, Math.PI * 2);
           ctx.fill();
           const distStr = formatPinDistKm(distKm);
-          ctx.fillText(`${isExitW ? 'EXIT #' : '#'}${si + 1} · ${distStr}`, sp[0] + (ds + 5 * dpr), sp[1]);
+          const flipLeft = sp[0] > w * 0.62;
+          ctx.textAlign = flipLeft ? 'right' : 'left';
+          ctx.fillText(`${isExitW ? 'EXIT #' : '#'}${si + 1} · ${distStr}`, flipLeft ? sp[0] - (ds + 5 * dpr) : sp[0] + (ds + 5 * dpr), sp[1]);
         }
         ctx.restore();
       }
@@ -20171,7 +20167,7 @@
           if (ws && ws.active && bc.key !== ws.toKey) continue;
           const bp = project3D(this.vpRelMat, bc.dir[0] * 10, bc.dir[1] * 10, bc.dir[2] * 10, w, h);
           if (!bp || bp[2] > 1.0) continue;
-          if (bp[0] < 36 * dpr || bp[0] > w - 36 * dpr || bp[1] < 54 * dpr || bp[1] > h - 64 * dpr) continue;
+          if (bp[0] < 36 * dpr || bp[0] > w - 36 * dpr || bp[1] < (safeTop + 68) * dpr || bp[1] > h - 78 * dpr) continue;
           const align = this.shipFwd[0] * bc.dir[0] + this.shipFwd[1] * bc.dir[1] + this.shipFwd[2] * bc.dir[2];
           const isLocking = this.warpLockEnabled && this.shipWarpLockKey === bc.key && this.shipWarpLockTimer > 0.02;
           const lockPct = isLocking ? Math.min(100, Math.round((this.shipWarpLockTimer / 1.15) * 100)) : 0;
@@ -20191,14 +20187,15 @@
             ctx.stroke();
           }
           ctx.fillStyle = bc.color;
-          ctx.textAlign = 'left';
+          const flipBc = bp[0] > w * 0.62;
+          ctx.textAlign = flipBc ? 'right' : 'left';
           const distStr = bc.auDist < 0.01 ? '0.003 AU' : `${bc.auDist.toFixed(bc.auDist < 2 ? 2 : 1)} AU`;
           const labelStr = isLocking
             ? `WARP LOCK · ${bc.name.toUpperCase()} ${lockPct}%`
             : (this.warpLockEnabled && alignedNav && this.shipSpeedMph <= 65000 && shipAltHud > 0.35
               ? `${bc.name.toUpperCase()} · ACCEL > ${unitSystem === 'km' ? '105k KM/H' : '65k MPH'}`
               : `${bc.name.toUpperCase()} · ${distStr}`);
-          ctx.fillText(labelStr, bp[0] + (ds + 7 * dpr), bp[1]);
+          ctx.fillText(labelStr, flipBc ? bp[0] - (ds + 7 * dpr) : bp[0] + (ds + 7 * dpr), bp[1]);
         }
         ctx.restore();
       }
@@ -20319,27 +20316,30 @@
         ctx.fillText(`${phaseTag} ${destDef.name.toUpperCase()}  ·  ${remStr}`, cx, tapeY + 52 * dpr);
         setTextShadow(false);
       } else if (this.surveyStrikeState !== 'idle' && !this.disintegrated) {
-        const stY = tapeY + 52 * dpr;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        if (this.surveyStrikeState === 'targeting') {
-          setTextShadow(true);
-          ctx.font = sans(9.5);
-          ctx.fillStyle = 'rgba(255, 212, 152, 0.96)';
-          ctx.fillText('TAP OR CLICK SURFACE TO LOCK TARGET  ·  [F] LOCK  ·  [×] CANCEL', cx, stY);
-          setTextShadow(false);
-        } else if (this.surveyStrikeState === 'armed') {
-          setTextShadow(true);
-          ctx.font = sans(9.5);
-          ctx.fillStyle = 'rgba(255, 205, 138, 0.96)';
-          ctx.fillText('STRIKE LOCKED  ·  CONFIRM [F] OR CANCEL [×]', cx, stY);
-          setTextShadow(false);
-        } else if (this.surveyStrikeState === 'inbound') {
-          setTextShadow(true);
-          ctx.font = sans(9.5);
-          ctx.fillStyle = 'rgba(255, 152, 92, 0.96)';
-          ctx.fillText('STRIKE INBOUND', cx, stY);
-          setTextShadow(false);
+        const leftPanelOpenNarrow = isNarrowHud && document.getElementById('leftPanel') && !document.getElementById('leftPanel').classList.contains('collapsed');
+        if (!leftPanelOpenNarrow) {
+          const stY = tapeY + (highSpaceFrame ? 36 : 48) * dpr;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          if (this.surveyStrikeState === 'targeting') {
+            setTextShadow(true);
+            ctx.font = sans(9.5);
+            ctx.fillStyle = 'rgba(255, 212, 152, 0.96)';
+            ctx.fillText('SELECT IMPACT TARGET', cx, stY, w - 96 * dpr);
+            setTextShadow(false);
+          } else if (this.surveyStrikeState === 'armed') {
+            setTextShadow(true);
+            ctx.font = sans(9.5);
+            ctx.fillStyle = 'rgba(255, 205, 138, 0.96)';
+            ctx.fillText('TARGET LOCKED · CONFIRM', cx, stY, w - 96 * dpr);
+            setTextShadow(false);
+          } else if (this.surveyStrikeState === 'inbound') {
+            setTextShadow(true);
+            ctx.font = sans(9.5);
+            ctx.fillStyle = 'rgba(255, 152, 92, 0.96)';
+            ctx.fillText('STRIKE INBOUND', cx, stY, w - 96 * dpr);
+            setTextShadow(false);
+          }
         }
       } else if (this.shipTerrainWarn && !this.disintegrated) {
         setTextShadow(true);
@@ -20705,16 +20705,19 @@
   let onViewportResizePanels = null;
   function resize() {
     const rawDpr = window.devicePixelRatio || 1;
-    // Smart DPR Split: keeps WebGL & 2D HUD crisp while saving 30-36% compositor fill on Retina & mobile!
-    const simDpr = Math.min(IS_MOBILE ? 1.10 : 1.20, rawDpr);
-    const hudDpr = Math.min(IS_MOBILE ? 1.00 : 1.25, rawDpr);
-    const cssW = Math.max(1, window.innerWidth);
-    const cssH = Math.max(1, window.innerHeight);
+    // Smart DPR Split: keeps WebGL light on mobile while keeping 2D vector HUD razor-sharp on 3x Retina OLED!
+    const simDpr = Math.min(IS_MOBILE ? 1.15 : 1.20, rawDpr);
+    const hudDpr = Math.min(IS_MOBILE ? 2.00 : 1.50, rawDpr);
+    const cssW = Math.max(1, simCanvas.clientWidth || window.innerWidth);
+    const cssH = Math.max(1, simCanvas.clientHeight || window.innerHeight);
     simCanvas.width  = Math.floor(cssW * simDpr);
     simCanvas.height = Math.floor(cssH * simDpr);
     hudCanvas.width  = Math.floor(cssW * hudDpr);
     hudCanvas.height = Math.floor(cssH * hudDpr);
     sim.canvasRect = simCanvas.getBoundingClientRect();
+    const rootStyle = getComputedStyle(document.documentElement);
+    sim.safeTopCss = parseFloat(rootStyle.getPropertyValue('--sat')) || 0;
+    sim.safeBottomCss = parseFloat(rootStyle.getPropertyValue('--sab')) || 0;
     if (onViewportResizePanels) onViewportResizePanels();
     sim.needsRender = true;
   }
@@ -20793,11 +20796,14 @@
         : (nHits > 1 ? `${nHits}× Strikes` : 'Single Strike');
     }
     const cardW = 242, cardH = 178;
+    const safeTopP = sim.safeTopCss || 0;
     let leftPx = window.innerWidth * 0.5 - cardW * 0.5;
-    let topPx  = window.innerHeight - cardH - 118;
+    let topPx  = safeTopP + (sim.mode === 'survey' ? 98 : 62);
     if (anchorClientX != null && anchorClientY != null && window.innerWidth > 640) {
-      leftPx = Math.max(14, Math.min(window.innerWidth - cardW - 14, anchorClientX + 18));
-      topPx  = Math.max(58, Math.min(window.innerHeight - cardH - 86, anchorClientY - cardH * 0.5));
+      leftPx = anchorClientX + 18;
+      if (leftPx + cardW > window.innerWidth - 14) leftPx = anchorClientX - cardW - 18;
+      leftPx = Math.max(14, Math.min(window.innerWidth - cardW - 14, leftPx));
+      topPx  = Math.max(safeTopP + 64, Math.min(window.innerHeight - cardH - 86, anchorClientY - cardH * 0.5));
     }
     craterPinCard.style.left = `${Math.round(leftPx)}px`;
     craterPinCard.style.top  = `${Math.round(topPx)}px`;
@@ -20977,12 +20983,6 @@
     }
     ctx.restore();
 
-    // 5. Whisper-minimal single-line angle & regime readout
-    ctx.font = '500 9px ui-monospace, "SF Mono", Menlo, monospace';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = isGlancing ? 'rgba(255, 162, 128, 0.90)' : 'rgba(205, 226, 245, 0.72)';
-    ctx.fillText(`${Math.round(sim.cfg.angle)}° · ${zone.label.toUpperCase()}`, cssW - 8, 8);
     ctx.restore();
   }
 
@@ -21015,7 +21015,10 @@
     if (valShape) valShape.textContent = shp.name;
 
     const isSphere = sim.cfg.shape === 'sphere';
-    if (orientGroupEl) orientGroupEl.classList.toggle('is-disabled', isSphere);
+    if (orientGroupEl) {
+      orientGroupEl.classList.toggle('is-disabled', isSphere);
+      orientGroupEl.classList.toggle('hidden', isSphere);
+    }
     if (sliderShapePitch) sliderShapePitch.value = String(Math.round(sim.cfg.shapePitch));
     if (btnShapeTumble) {
       btnShapeTumble.classList.toggle('is-active', !!sim.cfg.shapeTumble && !isSphere);
@@ -21435,22 +21438,18 @@
     const bDef = sim.body || SOLAR_BODIES.earth;
     if (sim.spawnBeaconDir) {
       const biome = sim.getShipBiome(sim.spawnBeaconDir);
-      const lowAltLabel = bDef.kind === 'star' ? 'Corona' : ((bDef.kind === 'gas' || bDef.kind === 'ice') ? 'Cloud Tops' : (unitSystem === 'km' ? 'Low Alt (~90 m)' : 'Low Alt (~300 ft)'));
-      const altStr = sim.spawnAltMiles <= 0.01
-        ? lowAltLabel
-        : (sim.spawnAltMiles >= 500 ? 'Orbit' : (unitSystem === 'km' ? `${(sim.spawnAltMiles * MI_TO_KM).toFixed(1)} km` : `${sim.spawnAltMiles} mi`));
       const selIdx = sim.spawnSelectedSiteId != null
         ? sim.impactSites.findIndex(s => s.id === sim.spawnSelectedSiteId)
         : -1;
       const selObj = selIdx >= 0 ? sim.impactSites[selIdx] : null;
       const prefix = selObj ? `${selObj.isExit ? 'Exit' : 'Impact'} #${selIdx + 1} · ` : '';
-      spawnZoneLabel.textContent = `${prefix}${biome} · ${altStr}`;
+      spawnZoneLabel.textContent = `${prefix}${biome}`;
       surveySpawnBar?.classList.toggle('has-site', !!selObj);
     } else {
       surveySpawnBar?.classList.remove('has-site');
       spawnZoneLabel.textContent = sim.impactSites.length > 0
-        ? `Click strike marker or ${bDef.name}`
-        : `Click ${bDef.name} to place beacon`;
+        ? `Tap a strike pin or ${bDef.name}`
+        : `Tap ${bDef.name} to place beacon`;
     }
   }
 
@@ -21609,7 +21608,6 @@
   const btnThrottleUp     = document.getElementById('btnThrottleUp');
   const throttleDownLabel = document.getElementById('throttleDownLabel');
   const throttleUpLabel   = document.getElementById('throttleUpLabel');
-  const iconTakeoffArrow  = document.getElementById('iconTakeoffArrow');
   const btnLevelEl        = document.getElementById('btnLevelShip');
 
   let lastGearKey = '';
@@ -21653,8 +21651,6 @@
     }
     if (btnThrottleUp) {
       if (throttleUpLabel) throttleUpLabel.textContent = '+';
-      iconTakeoffArrow?.classList.add('hidden');
-      btnThrottleUp.classList.remove('is-takeoff');
       btnThrottleUp.disabled = false;
       btnThrottleUp.title = 'Step Up Speed / Shift Up Gear (W)';
       btnThrottleUp.setAttribute('aria-label', 'Step Up Speed');
@@ -22377,23 +22373,24 @@
   document.getElementById('btnLegalDone')?.addEventListener('click', closeLegalModal);
   legalOverlay?.addEventListener('click', (e) => { if (e.target === legalOverlay) closeLegalModal(); });
 
+  const isTouchCopy = IS_MOBILE || (typeof window !== 'undefined' && window.innerWidth <= 680);
   const TUTORIALS = {
     strike: {
       label: 'STRIKE TUTORIAL',
       steps: [
-        { title: 'Orbit & Inspect', desc: 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
-        { title: 'Adjust Details', desc: 'Use the Details card on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
-        { title: 'Trigger a Strike', desc: 'Click any spot on the planet—or press the Strike button in Details—to launch an impactor.' },
-        { title: 'Cutaway & Worlds', desc: 'Switch to Cutaway or Slice at the top to watch interior shockwaves, or choose another planet in Menu.' }
+        { title: 'Orbit & Inspect', desc: isTouchCopy ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
+        { title: 'Adjust Details', desc: 'Open Details on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
+        { title: 'Trigger a Strike', desc: isTouchCopy ? 'Tap any spot on the planet—or press Strike in Details—to launch an impactor.' : 'Click any spot on the planet—or press Strike in Details—to launch an impactor.' },
+        { title: 'Cutaway & Worlds', desc: 'Switch to Cutaway or Slice at the top to watch interior shockwaves, or pick another planet in Menu.' }
       ]
     },
     survey: {
       label: 'SURVEY TUTORIAL',
       steps: [
-        { title: 'Choose a Drop Zone', desc: 'Click any point (or crater pin) on the globe, then press Fly to deploy your ship.' },
-        { title: 'Throttle & 5-Gear Drive', desc: 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
-        { title: 'Steer, Roll & Level', desc: 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
-        { title: 'Call a Ground Strike', desc: 'Press Strike (or F), click the terrain to lock your target, and confirm to watch an impact from the cockpit.' }
+        { title: 'Choose a Drop Zone', desc: isTouchCopy ? 'Tap any point (or crater pin) on the globe, then tap Fly to deploy.' : 'Click any point (or crater pin) on the globe, then press Fly to deploy your ship.' },
+        { title: 'Throttle & 5-Gear Drive', desc: isTouchCopy ? 'Tap + on the bottom dock to climb Gears 1–5. Tap − or Stop to slow down.' : 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
+        { title: 'Steer, Roll & Level', desc: isTouchCopy ? 'Steer with the left thumbstick, roll with the right buttons, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
+        { title: 'Call a Ground Strike', desc: isTouchCopy ? 'Tap Strike, tap the terrain to lock your target, then tap Confirm.' : 'Press Strike (or F), click the terrain to lock your target, and confirm to watch an impact from the cockpit.' }
       ]
     }
   };
@@ -22460,7 +22457,8 @@
         setModePills('globe');
       }
       if (sim.surveyPickMode) cancelSurveyPickMode();
-      leftPanel?.classList.remove('collapsed');
+      if (window.innerWidth > 680) leftPanel?.classList.remove('collapsed');
+      else leftPanel?.classList.add('collapsed');
       syncPanelFabs();
     } else if (kind === 'survey') {
       if (sim.mode !== 'survey') {
@@ -22511,15 +22509,15 @@
     if (!btn || btn.disabled) return;
     const id = btn.id || '';
     // Skip buttons with dedicated audio (throttle +/-, audio mute, gear shift test, impact test, splash play already triggers confirm)
-    if (id === 'btnSound' || id === 'prefSound' || id === 'btnSpeedUp' || id === 'btnSpeedDown' ||
+    if (id === 'btnSound' || id === 'prefSound' || id === 'btnThrottleUp' || id === 'btnThrottleDown' ||
         id === 'btnSlShift' || id === 'btnSlRev' || id === 'btnSplashPlay' ||
         btn.hasAttribute('data-imp-test')) return;
     if (id === 'btnPauseClose' || id === 'btnLegalClose' || id === 'btnLegalDone' ||
         id === 'btnCloseSoundLab' || id === 'btnCloseCraterPin' || id === 'btnSurveyStrikeCancel' ||
-        id === 'btnSpawnCancel' || id === 'btnResetOtherCancel' || id === 'btnTutSkip') {
+        id === 'btnCancelSpawn' || id === 'btnCancelResetOther' || id === 'btnTutSkip') {
       sim.sound.playUiSound('cancel');
-    } else if (id === 'btnSpawnConfirm' || id === 'btnPauseResume' || id === 'btnLaunch' ||
-        id === 'btnCopySoundRecipe' || id === 'btnResetOtherConfirm') {
+    } else if (id === 'btnConfirmSpawn' || id === 'btnPauseResume' || id === 'btnLaunch' ||
+        id === 'btnCopySoundRecipe' || id === 'btnConfirmResetOther') {
       sim.sound.playUiSound('confirm');
     } else if (btn.getAttribute('role') === 'switch' || btn.hasAttribute('aria-pressed')) {
       const pressed = btn.getAttribute('aria-checked') === 'true' || btn.getAttribute('aria-pressed') === 'true' || btn.classList.contains('is-active');
@@ -23049,9 +23047,10 @@
       }
       if (surveyDragging) {
         if (dragMoved > 6) {
+          const steerDiv = Math.min(140, Math.max(92, window.innerWidth * 0.28));
           sim.shipSteerDrag.active = true;
-          sim.shipSteerDrag.dx = Math.max(-1, Math.min(1, (e.clientX - downX) / 140));
-          sim.shipSteerDrag.dy = Math.max(-1, Math.min(1, (e.clientY - downY) / 140));
+          sim.shipSteerDrag.dx = Math.max(-1, Math.min(1, (e.clientX - downX) / steerDiv));
+          sim.shipSteerDrag.dy = Math.max(-1, Math.min(1, (e.clientY - downY) / steerDiv));
         }
         return;
       }
@@ -23060,7 +23059,7 @@
         sim.sunEl = Math.max(-1.15, Math.min(1.15, sim.sunEl - dy * 0.008));
         sim.updateSunDir();
       } else {
-        sim.targetYaw -= dx * 0.0068;
+        sim.targetYaw += dx * 0.0068;
         sim.targetPitch = Math.max(-1.38, Math.min(1.38, sim.targetPitch + dy * 0.0068));
         sim.needsRender = true;
       }
