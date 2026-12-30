@@ -1892,6 +1892,9 @@ input[type="range"]::-webkit-slider-thumb:hover {
   font-size: 9px;
   color: #9ad8ff;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sound-lab-head-btns {
@@ -1921,10 +1924,15 @@ input[type="range"]::-webkit-slider-thumb:hover {
   color: #d8ffec;
 }
 
-.sound-lab-presets,
+.sound-lab-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+
 .sl-wave-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 3px;
 }
 
@@ -1958,8 +1966,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .sound-lab-audition {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: 3px;
+  padding: 4px 5px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(220, 240, 255, 0.08);
@@ -1980,16 +1988,31 @@ input[type="range"]::-webkit-slider-thumb:hover {
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  padding: 3.5px 4px;
+  padding: 3.5px 2px;
   border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sl-test-btn:hover {
   background: rgba(148, 218, 255, 0.22);
   border-color: rgba(182, 232, 255, 0.40);
+}
+
+.sl-test-btn.is-active {
+  color: #eef9ff;
+  background: rgba(128, 210, 255, 0.28);
+  border-color: rgba(176, 232, 255, 0.52);
+}
+
+.sl-test-rev.is-holding {
+  color: #fff3e6;
+  background: rgba(255, 148, 72, 0.34);
+  border-color: rgba(255, 186, 122, 0.62);
 }
 
 .sound-lab-scroll {

@@ -960,7 +960,9 @@
       this.shiftCut = 0;     // brief DSG torque-cut dip for authentic glued gear shifts
       this.lastShiftT = 0;
       this._lastSkimT = 0;
-      this._lastValveT = 0;
+      this._lastValveRollT = 0;
+      this._lastValveYawT = 0;
+      this._lastValvePitchT = 0;
       this._prevRollMag = 0;
       this._prevYawMag = 0;
       this._prevPitchMag = 0;
@@ -970,41 +972,45 @@
       this._warpActive = false;
       this._isSuspended = false;
       this._suspendTimer = null;
+      this.revBlip = 0;
+      this.revRelease = 0;
       this.nodes = null;
       this.tune = {
         wave: 'velvet',
         baseHz: 48,
-        revSpan: 36,
-        subBass: 82,
-        cutoff: 240,
-        drive: 35,
-        fiveCyl: 40,
-        fifth: 40,
-        upper: 25,
-        rasp: 24,
-        chords: 45,
-        chugHz: 3.6,
-        chugAmt: 34,
-        lope: 44,
-        drift: 48,
-        idleHz: 44,
-        idleLvl: 36,
-        vol: 75
+        revSpan: 42,
+        subBass: 78,
+        cutoff: 380,
+        reso: 36,
+        drive: 48,
+        fiveCyl: 62,
+        fifth: 46,
+        upper: 38,
+        rasp: 36,
+        turbine: 24,
+        chords: 38,
+        chugHz: 4.4,
+        chugAmt: 48,
+        lope: 46,
+        drift: 36,
+        idleHz: 42,
+        idleLvl: 34,
+        vol: 78
       };
       this._shaperCurve = null;
       this._waves = null;
-      this._lastWaveKey = 'velvet';
-      this._lastDriveVal = 35;
+      this._lastWaveKey = '';
+      this._lastDriveVal = -1;
     }
 
-    _autoDisconnect(src, n1, n2, n3) {
+    _autoDisconnect(src, ...nodes) {
       if (!src) return;
       src.onended = () => {
         try {
           src.disconnect();
-          if (n1) n1.disconnect();
-          if (n2) n2.disconnect();
-          if (n3) n3.disconnect();
+          for (let i = 0; i < nodes.length; i++) {
+            if (nodes[i]) nodes[i].disconnect();
+          }
         } catch (_) {}
       };
     }
@@ -1039,7 +1045,7 @@
           }, 135);
         } else {
           if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-          this.nodes.master.gain.setTargetAtTime(0.62, now, 0.075);
+          this.nodes.master.gain.setTargetAtTime(0.68, now, 0.075);
         }
       } catch (_) {}
     }
@@ -1066,7 +1072,7 @@
       try {
         if (this.ctx) {
           if (!this._isSuspended && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-          if (!this._isSuspended && this.nodes) this.nodes.master.gain.setTargetAtTime(0.62, this.ctx.currentTime, 0.10);
+          if (!this._isSuspended && this.nodes) this.nodes.master.gain.setTargetAtTime(0.68, this.ctx.currentTime, 0.10);
           return;
         }
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -1108,19 +1114,19 @@
         }
         this.noiseBuf = nBuf;
 
-        // 2. Pre-baked warm ceramic/metal heat-shield expansion crackle buffer (2.6s seamless equal-power loop)
+        // 2. Pre-baked sparse metallic/ceramic heat-shield expansion crackle buffer (2.6s seamless equal-power loop)
         const cLen = Math.floor(sr * 2.6);
         const cBuf = ctx.createBuffer(1, cLen, sr);
         const cd = cBuf.getChannelData(0);
         const cTail = new Float32Array(fadeLen);
         let decay = 0, lp = 0;
         for (let i = 0; i < cLen + fadeLen; i++) {
-          if (Math.random() < 0.0028) decay = (Math.random() < 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.72);
-          const raw = decay + (Math.random() * 2 - 1) * 0.018;
-          lp += (raw - lp) * 0.32; // warm damped metallic tick instead of harsh digital click
+          if (Math.random() < 0.00055) decay = (Math.random() < 0.5 ? 1 : -1) * (0.42 + Math.random() * 0.58);
+          const raw = decay + (Math.random() * 2 - 1) * 0.012;
+          lp += (raw - lp) * 0.42; // crisp damped ceramic/titanium tick
           if (i < cLen) cd[i] = lp;
           else cTail[i - cLen] = lp;
-          decay *= 0.89;
+          decay *= 0.86;
         }
         for (let i = 0; i < fadeLen; i++) {
           const ang = (i / fadeLen) * halfPi;
@@ -1169,79 +1175,72 @@
         const cabinWet = ctx.createGain();
         cabinWet.gain.value = 0.16;
 
-        // 4. Master Glue Bus (warm 7.2 kHz air-rolloff + gentle glue compressor + true-peak safety limiter -> zero harshness or clipping!)
+        // 4. Transparent Mastering Bus (7.8 kHz silk air-rolloff + punch-preserving glue comp + true-peak safety limiter)
         const masterLP = ctx.createBiquadFilter();
         masterLP.type = 'lowpass';
-        masterLP.frequency.value = 7200;
+        masterLP.frequency.value = 7800;
         masterLP.Q.value = 0.65;
 
         const glueComp = ctx.createDynamicsCompressor();
-        glueComp.threshold.value = -10;
-        glueComp.knee.value = 14;
-        glueComp.ratio.value = 2.8;
-        glueComp.attack.value = 0.012;
-        glueComp.release.value = 0.16;
+        glueComp.threshold.value = -6;
+        glueComp.knee.value = 10;
+        glueComp.ratio.value = 2.0;
+        glueComp.attack.value = 0.045; // lets 4-10 Hz chug attack punch through cleanly!
+        glueComp.release.value = 0.12;
 
         const safetyLimiter = ctx.createDynamicsCompressor();
         safetyLimiter.threshold.value = -1.5;
-        safetyLimiter.knee.value = 3.0;
+        safetyLimiter.knee.value = 2.0;
         safetyLimiter.ratio.value = 20.0;
         safetyLimiter.attack.value = 0.002;
         safetyLimiter.release.value = 0.065;
 
         const master = ctx.createGain();
-        master.gain.value = 0.72;
+        master.gain.value = 0.68;
         master.connect(masterLP).connect(glueComp).connect(safetyLimiter).connect(ctx.destination);
         cabinReverb.connect(reverbHP).connect(cabinWet).connect(master);
 
-        // 5. Shared Cockpit Analog Drive + Hull Body Bus (Split-Band Zero-IMD Architecture + Impact Ducking Bus!)
+        // 5. Shared Cockpit Analog Drive + Hull Body Bus (Post-Shaper Resonant VCF + Post-Shaper Chug VCA!)
         const flightBus = ctx.createGain();
         flightBus.gain.value = 0.0001;
 
         const flightDuck = ctx.createGain();
         flightDuck.gain.value = 1.0;
 
-        // Gentle warm asymmetric tube/exhaust soft-clipper curve centered strictly at 0 (odd 513-point table, 2x oversampled!)
+        // Peak-normalized asymmetric tube/exhaust saturator (curve rebuilt by applyTuneSettings with compensated makeup gain!)
         const shaper = ctx.createWaveShaper();
-        const curve = new Float32Array(513);
-        const mid = 256;
-        for (let i = 0; i < 513; i++) {
-          const x = (i - mid) / mid;
-          curve[i] = Math.tanh(x * 1.45 + x * x * 0.07);
-        }
-        const cZero = curve[mid];
-        for (let i = 0; i < 513; i++) curve[i] -= cZero;
-        shaper.curve = curve;
         shaper.oversample = '2x';
+        const postDriveMakeup = ctx.createGain();
+        postDriveMakeup.gain.value = 0.64;
 
-        // Gentle 34 Hz sub-DC blocker (preserves rich deep sub-bass while blocking sub-30 Hz DC offset!)
+        // Gentle 32 Hz sub-DC blocker (strips asymmetric shaper DC offset BEFORE VCF & VCA!)
         const dcBlock = ctx.createBiquadFilter();
         dcBlock.type = 'highpass';
-        dcBlock.frequency.value = 34;
+        dcBlock.frequency.value = 32;
         dcBlock.Q.value = 0.707;
 
-        // Warm deep luxury-sport exhaust sculpting (76 Hz deep chest warmth + 185 Hz velvety purr + 420 Hz nasal/propeller scoop + 2.4 kHz silk rolloff)
+        // Sculpted cockpit exhaust EQ (74 Hz deep chest warmth + 190 Hz growl + gentle 480 Hz decongest + 3.8 kHz air ceiling)
         const bodyEQ = ctx.createBiquadFilter();
         bodyEQ.type = 'peaking';
-        bodyEQ.frequency.value = 76;
+        bodyEQ.frequency.value = 74;
         bodyEQ.Q.value = 0.85;
-        bodyEQ.gain.value = 2.4;
+        bodyEQ.gain.value = 2.2;
 
         const growlEQ = ctx.createBiquadFilter();
         growlEQ.type = 'peaking';
-        growlEQ.frequency.value = 185;
-        growlEQ.Q.value = 0.85;
-        growlEQ.gain.value = 1.4;
+        growlEQ.frequency.value = 190;
+        growlEQ.Q.value = 0.90;
+        growlEQ.gain.value = 1.6;
 
         const scoopEQ = ctx.createBiquadFilter();
         scoopEQ.type = 'peaking';
-        scoopEQ.frequency.value = 420;
-        scoopEQ.Q.value = 1.05;
-        scoopEQ.gain.value = -3.6;
+        scoopEQ.frequency.value = 480;
+        scoopEQ.Q.value = 1.40;
+        scoopEQ.gain.value = -1.8;
 
         const highCut = ctx.createBiquadFilter();
         highCut.type = 'lowpass';
-        highCut.frequency.value = 2400;
+        highCut.frequency.value = 3800;
         highCut.Q.value = 0.707;
 
         const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -1253,193 +1252,194 @@
           flightDuck.connect(cabinReverb);
         }
 
-        // 6. Split-Band Zero-IMD Muscle-Car / Audi TT 2.5L Inline-5 Engine + Lush Post-Shaper Space Chords
+        // 6. Post-Shaper Resonant Exhaust VCF + Post-Shaper Chug VCA + Wide Stereo Space Chords
         const engineMix = ctx.createGain();
-        engineMix.gain.value = 0.56;
+        engineMix.gain.value = 1.05;
 
         const engineLP1 = ctx.createBiquadFilter();
         engineLP1.type = 'lowpass';
-        engineLP1.frequency.value = 195;
-        engineLP1.Q.value = 0.82;
-
-        const engineLP2 = ctx.createBiquadFilter();
-        engineLP2.type = 'lowpass';
-        engineLP2.frequency.value = 325;
-        engineLP2.Q.value = 0.707;
+        engineLP1.frequency.value = 380;
+        engineLP1.Q.value = 1.45;
 
         const chugVca = ctx.createGain();
-        chugVca.gain.value = 0.86;
-        engineMix.connect(shaper).connect(dcBlock).connect(engineLP1).connect(engineLP2).connect(chugVca).connect(flightBus);
+        chugVca.gain.value = 0.76;
+        engineMix.connect(shaper).connect(postDriveMakeup).connect(dcBlock).connect(engineLP1).connect(chugVca).connect(flightBus);
 
-        // Rich Clean Deep-Bass Foundation Bus (BYPASSES WaveShaper -> warm deep chest bass without mud or clipping!)
+        // Clean Deep Sub-Bass Bus (bypasses WaveShaper & VCF, feeds chugVca so sub-bass breathes with cylinder strokes!)
         const subHP = ctx.createBiquadFilter();
         subHP.type = 'highpass';
-        subHP.frequency.value = 30;
+        subHP.frequency.value = 28;
         subHP.Q.value = 0.707;
         const subLP = ctx.createBiquadFilter();
         subLP.type = 'lowpass';
-        subLP.frequency.value = 155;
+        subLP.frequency.value = 140;
         subLP.Q.value = 0.707;
         const subBus = ctx.createGain();
-        subBus.gain.value = 0.84;
+        subBus.gain.value = 0.74;
         subHP.connect(subLP).connect(subBus).connect(chugVca);
 
         const oscSub = ctx.createOscillator();
         oscSub.type = 'triangle';
-        oscSub.frequency.value = 52;
-        const gSub = ctx.createGain(); gSub.gain.value = 0.22;
+        oscSub.frequency.value = 48;
+        const gSub = ctx.createGain(); gSub.gain.value = 0.18;
         oscSub.connect(gSub).connect(subHP);
 
         const oscDeepSub = ctx.createOscillator();
         oscDeepSub.type = 'sine';
-        oscDeepSub.frequency.value = 34;
-        const gDeepSub = ctx.createGain(); gDeepSub.gain.value = 0.26;
+        oscDeepSub.frequency.value = 28;
+        const gDeepSub = ctx.createGain(); gDeepSub.gain.value = 0.22;
         oscDeepSub.connect(gDeepSub).connect(subHP);
 
-        // Custom Harmonic Waves for Live Sound Lab Waveform Selector ('sine' | 'velvet' | 'warm' | 'saw')
+        // 5 Distinct Harmonic Waveforms ('sine' | 'velvet' | 'hollow' | 'warm' | 'saw')
         const waves = {
           velvet: ctx.createPeriodicWave
             ? ctx.createPeriodicWave(
-                new Float32Array([0, 0, 0, 0, 0, 0, 0]),
-                new Float32Array([0, 1.0, 0.56, 0.28, 0.14, 0.08, 0.035])
+                new Float32Array([0, 0, 0, 0, 0, 0]),
+                new Float32Array([0, 1.0, 0.54, 0.24, 0.10, 0.04])
+              ) : null,
+          hollow: ctx.createPeriodicWave
+            ? ctx.createPeriodicWave(
+                new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                new Float32Array([0, 1.0, 0.26, 0.76, 0.15, 0.50, 0.10, 0.32, 0.06, 0.18])
               ) : null,
           warm: ctx.createPeriodicWave
             ? ctx.createPeriodicWave(
-                new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]),
-                new Float32Array([0, 1.0, 0.68, 0.44, 0.28, 0.19, 0.12, 0.07, 0.04])
+                new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                new Float32Array([0, 1.0, 0.78, 0.62, 0.48, 0.36, 0.26, 0.18, 0.12, 0.08, 0.05])
               ) : null
         };
         this._waves = waves;
-        const warmEngineWave = waves.velvet;
 
-        // Warm Analog Sub-Purr ("Igor's Theme" lush low warmth, smoothed triangle -> zero harsh buzz!)
-        const oscIgorSaw = ctx.createOscillator();
-        if (warmEngineWave) oscIgorSaw.setPeriodicWave(warmEngineWave);
-        else oscIgorSaw.type = 'triangle';
-        oscIgorSaw.frequency.value = 52 * 0.50;
-        const igorHP = ctx.createBiquadFilter();
-        igorHP.type = 'highpass';
-        igorHP.frequency.value = 52;
-        igorHP.Q.value = 0.707;
-        const gIgorSaw = ctx.createGain(); gIgorSaw.gain.value = 0.11;
-        oscIgorSaw.connect(igorHP).connect(gIgorSaw).connect(engineMix);
-
-        // Subtle Exotic Upper-Rev Silk Overtone (only opens softly at high throttle/RPM!)
-        const oscExoticHi = ctx.createOscillator();
-        oscExoticHi.type = 'triangle';
-        oscExoticHi.frequency.value = 52 * 2.002;
-        const gExoticHi = ctx.createGain(); gExoticHi.gain.value = 0.0001;
-        oscExoticHi.connect(gExoticHi).connect(engineMix);
-
-        // Velvety Sporty-Car Primary Exhaust Bank (smooth custom waves & triangles -> ZERO airplane-propeller buzz!)
+        // Primary Harmonic Engine Bank (ALL wave-aware via applyTuneSettings!)
         const oscRoot = ctx.createOscillator();
-        if (warmEngineWave) oscRoot.setPeriodicWave(warmEngineWave);
+        if (waves.velvet) oscRoot.setPeriodicWave(waves.velvet);
         else oscRoot.type = 'triangle';
-        oscRoot.frequency.value = 52;
-        const gRoot = ctx.createGain(); gRoot.gain.value = 0.26;
+        oscRoot.frequency.value = 48;
+        const gRoot = ctx.createGain(); gRoot.gain.value = 0.32;
         oscRoot.connect(gRoot).connect(engineMix);
 
         const oscDetune = ctx.createOscillator();
-        oscDetune.type = 'triangle';
-        oscDetune.frequency.value = 52 * 1.0024;
-        const gDetune = ctx.createGain(); gDetune.gain.value = 0.16;
+        if (waves.velvet) oscDetune.setPeriodicWave(waves.velvet);
+        else oscDetune.type = 'triangle';
+        oscDetune.frequency.value = 48 * 1.0032;
+        const gDetune = ctx.createGain(); gDetune.gain.value = 0.20;
         oscDetune.connect(gDetune).connect(engineMix);
 
         const oscFiveCyl = ctx.createOscillator();
-        oscFiveCyl.type = 'triangle';
-        oscFiveCyl.frequency.value = 52 * 1.25; // Smooth Audi TT RS inline-5 vocal warmth (triangle, not buzzy saw!)
-        const gFiveCyl = ctx.createGain(); gFiveCyl.gain.value = 0.13;
+        if (waves.velvet) oscFiveCyl.setPeriodicWave(waves.velvet);
+        else oscFiveCyl.type = 'triangle';
+        oscFiveCyl.frequency.value = 48 * 1.25; // Audi TT RS inline-5 vocal character
+        const gFiveCyl = ctx.createGain(); gFiveCyl.gain.value = 0.18;
         oscFiveCyl.connect(gFiveCyl).connect(engineMix);
 
         const oscFifth = ctx.createOscillator();
-        oscFifth.type = 'sine';
-        oscFifth.frequency.value = 52 * 1.50;
-        const gFifth = ctx.createGain(); gFifth.gain.value = 0.13;
+        oscFifth.type = 'triangle';
+        oscFifth.frequency.value = 48 * 1.50;
+        const gFifth = ctx.createGain(); gFifth.gain.value = 0.15;
         oscFifth.connect(gFifth).connect(engineMix);
 
-        // Post-Shaper Glassy Deep-Space Hull Chords (bypasses shaper & 180 Hz LP so vacuum hull harmonics stay pure & lush!)
+        const oscExoticHi = ctx.createOscillator();
+        oscExoticHi.type = 'triangle';
+        oscExoticHi.frequency.value = 48 * 2.002;
+        const gExoticHi = ctx.createGain(); gExoticHi.gain.value = 0.08;
+        oscExoticHi.connect(gExoticHi).connect(engineMix);
+
+        // Post-Shaper Wide-Stereo Deep-Space Hull Chords (clean 2.0x + 3.0x open octave+fifth in space, ±0.28 stereo!)
         const chordLP = ctx.createBiquadFilter();
         chordLP.type = 'lowpass';
-        chordLP.frequency.value = 520;
+        chordLP.frequency.value = 680;
         chordLP.Q.value = 0.707;
         chordLP.connect(flightBus);
 
         const oscChordA = ctx.createOscillator();
         oscChordA.type = 'triangle';
-        oscChordA.frequency.value = 46 * 1.50;
+        oscChordA.frequency.value = 48 * 1.50;
         const gChordA = ctx.createGain(); gChordA.gain.value = 0.04;
-        oscChordA.connect(gChordA).connect(chordLP);
+        const panChordL = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        if (panChordL) {
+          panChordL.pan.value = -0.28;
+          oscChordA.connect(gChordA).connect(panChordL).connect(chordLP);
+        } else {
+          oscChordA.connect(gChordA).connect(chordLP);
+        }
 
         const oscChordB = ctx.createOscillator();
         oscChordB.type = 'sine';
-        oscChordB.frequency.value = 46 * 2.00;
+        oscChordB.frequency.value = 48 * 2.00;
         const gChordB = ctx.createGain(); gChordB.gain.value = 0.025;
-        oscChordB.connect(gChordB).connect(chordLP);
+        const panChordR = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        if (panChordR) {
+          panChordR.pan.value = 0.28;
+          oscChordB.connect(gChordB).connect(panChordR).connect(chordLP);
+        } else {
+          oscChordB.connect(gChordB).connect(chordLP);
+        }
 
-        // Deep Combustion Exhaust Puff / Rasp (pulsed by cam-lobe chug LFO -> real tactile cylinder strokes!)
+        // Post-VCF Combustion Exhaust Puff / Afterburner Rasp (uses pink-white hBuf, bypasses shaper & LP1 mud, pulsed by chugLfo!)
         const gritSrc = ctx.createBufferSource();
-        gritSrc.buffer = nBuf;
+        gritSrc.buffer = hBuf;
         gritSrc.loop = true;
         const gritFilter = ctx.createBiquadFilter();
         gritFilter.type = 'bandpass';
-        gritFilter.frequency.value = 210;
-        gritFilter.Q.value = 1.25;
+        gritFilter.frequency.value = 520;
+        gritFilter.Q.value = 1.4;
         const gritVca = ctx.createGain();
-        gritVca.gain.value = 0.11;
-        gritSrc.connect(gritFilter).connect(gritVca).connect(engineMix);
+        gritVca.gain.value = 0.06;
+        gritSrc.connect(gritFilter).connect(gritVca).connect(chugVca);
 
-        // Custom 4-Harmonic Cam-Lobe Combustion Pulse Wave (rounded punchy engine chug, zero clicks!)
+        // Positive-Stroke Cosine Cam-Lobe Combustion Pulse Wave (verified bounds [-0.334, +1.000]: punchy stroke + broad valley!)
         const chugLfo = ctx.createOscillator();
         if (ctx.createPeriodicWave) {
           const camWave = ctx.createPeriodicWave(
-            new Float32Array([0, 0.0, 0.24, 0.12, 0.04]),
-            new Float32Array([0, 1.0, 0.50, 0.22, 0.07])
+            new Float32Array([0, 1.0, 0.55, 0.28, 0.12]),
+            new Float32Array([0, 0, 0, 0, 0])
           );
           chugLfo.setPeriodicWave(camWave);
         } else {
           chugLfo.type = 'triangle';
         }
-        // Soft Low-Frequency Organic Exhaust Chug LFO (3.6-8.4 Hz velvety cam pulse — NEVER fast 15-22 Hz airplane-propeller flutter!)
-        chugLfo.frequency.value = 3.8;
-        const lfoFilterGain = ctx.createGain(); lfoFilterGain.gain.value = 26;
-        const lfoAmpGain = ctx.createGain(); lfoAmpGain.gain.value = 0.042;
-        const lfoGritGain = ctx.createGain(); lfoGritGain.gain.value = 0.042;
-        const lfoPitchGain = ctx.createGain(); lfoPitchGain.gain.value = 0.8; // Practically zero pitch vibrato!
-        chugLfo.connect(lfoFilterGain).connect(engineLP1.frequency);
+        chugLfo.frequency.value = 4.4;
+        const lfoFilterGain = ctx.createGain(); lfoFilterGain.gain.value = 650; // cents on engineLP1.detune!
+        const lfoAmpGain = ctx.createGain(); lfoAmpGain.gain.value = 0.24;      // real post-shaper VCA chop!
+        const lfoGritGain = ctx.createGain(); lfoGritGain.gain.value = 0.05;    // pulsed tailpipe chuff!
+        const lfoPitchGain = ctx.createGain(); lfoPitchGain.gain.value = 14.0;  // crisp piston ignition punch!
+        chugLfo.connect(lfoFilterGain).connect(engineLP1.detune);
         chugLfo.connect(lfoAmpGain).connect(chugVca.gain);
         chugLfo.connect(lfoGritGain).connect(gritVca.gain);
         chugLfo.connect(lfoPitchGain).connect(oscRoot.detune);
+        lfoPitchGain.connect(oscDetune.detune);
+        lfoPitchGain.connect(oscFiveCyl.detune);
 
-        // Uneven Performance Cam Lope (incommensurate 1.57 Hz breathing rhythm for natural imperfect chug cadence!)
+        // Coupled Uneven Firing-Order Cam Lope (locks near 0.49x chugHz -> authentic V8/chopper/podracer "DUG-a-DUG" cadence!)
         const lopeLfo = ctx.createOscillator();
         lopeLfo.type = 'sine';
-        lopeLfo.frequency.value = 1.57;
-        const lopeFilterGain = ctx.createGain(); lopeFilterGain.gain.value = 18;
-        const lopeAmpGain = ctx.createGain(); lopeAmpGain.gain.value = 0.032;
-        lopeLfo.connect(lopeFilterGain).connect(engineLP1.frequency);
+        lopeLfo.frequency.value = 2.15;
+        const lopeFmGain = ctx.createGain(); lopeFmGain.gain.value = 0.55;      // uneven 315/405 deg cylinder spacing!
+        const lopeFilterGain = ctx.createGain(); lopeFilterGain.gain.value = 280; // cents on engineLP1.detune!
+        const lopeAmpGain = ctx.createGain(); lopeAmpGain.gain.value = 0.09;
+        lopeLfo.connect(lopeFmGain).connect(chugLfo.frequency);
+        lopeLfo.connect(lopeFilterGain).connect(engineLP1.detune);
         lopeLfo.connect(lopeAmpGain).connect(chugVca.gain);
 
-        // Irrational-Ratio Timing-Jitter LFO (0.53 Hz) giving organic non-looping chug timing & subtle warmth
+        // Organic Non-Repeating Micro-Drift LFO (0.47 Hz: gentle alive breath without blurring rhythmic lock!)
         const driftLfo = ctx.createOscillator();
         driftLfo.type = 'sine';
-        driftLfo.frequency.value = 0.53;
-        const driftChugGain = ctx.createGain(); driftChugGain.gain.value = 0.65;
-        const driftDetuneGain = ctx.createGain(); driftDetuneGain.gain.value = 1.2;
-        const driftIgorGain = ctx.createGain(); driftIgorGain.gain.value = 1.5;
-        const driftFiltGain = ctx.createGain(); driftFiltGain.gain.value = 14.0;
+        driftLfo.frequency.value = 0.47;
+        const driftChugGain = ctx.createGain(); driftChugGain.gain.value = 0.16;
+        const driftDetuneGain = ctx.createGain(); driftDetuneGain.gain.value = 2.2;
+        const driftFiltGain = ctx.createGain(); driftFiltGain.gain.value = 95.0; // cents on engineLP1.detune!
         driftLfo.connect(driftChugGain).connect(chugLfo.frequency);
         driftLfo.connect(driftDetuneGain).connect(oscDetune.detune);
-        driftLfo.connect(driftIgorGain).connect(oscIgorSaw.detune);
-        driftLfo.connect(driftFiltGain).connect(engineLP1.frequency);
+        driftLfo.connect(driftFiltGain).connect(engineLP1.detune);
 
-        // Deep Baritone Turbine / Engine Strain Overtone (routed post-shaper into flightBus -> zero shaper crowding!)
+        // Tunable Turbine / Ion Drive Spool Overtone (routed post-shaper into flightBus -> blooms cleanly across Gears 1-5!)
         const strainOsc = ctx.createOscillator();
         strainOsc.type = 'triangle';
-        strainOsc.frequency.value = 132;
+        strainOsc.frequency.value = 180;
         const strainLP = ctx.createBiquadFilter();
         strainLP.type = 'bandpass';
-        strainLP.frequency.value = 215;
-        strainLP.Q.value = 1.25;
+        strainLP.frequency.value = 260;
+        strainLP.Q.value = 2.2;
         const strainGain = ctx.createGain();
         strainGain.gain.value = 0.0001;
         strainOsc.connect(strainLP).connect(strainGain).connect(flightBus);
@@ -1456,17 +1456,18 @@
         airGain.gain.value = 0.0001;
         airSrc.connect(airFilter).connect(airGain).connect(flightBus);
 
-        // Warm Ceramic Thermal Hull Crackle / Venus Heat / Solar Magnetic Crackle
+        // Sparse Metallic Reentry Hull Thermal Crackle (routed direct to master + cabinReverb so titanium pops shimmer past highCut!)
         const crackleSrc = ctx.createBufferSource();
         crackleSrc.buffer = cBuf;
         crackleSrc.loop = true;
         const crackleFilter = ctx.createBiquadFilter();
         crackleFilter.type = 'bandpass';
-        crackleFilter.frequency.value = 1200;
-        crackleFilter.Q.value = 1.1;
+        crackleFilter.frequency.value = 2200;
+        crackleFilter.Q.value = 1.25;
         const crackleGain = ctx.createGain();
         crackleGain.gain.value = 0.0001;
-        crackleSrc.connect(crackleFilter).connect(crackleGain).connect(flightBus);
+        crackleSrc.connect(crackleFilter).connect(crackleGain).connect(master);
+        crackleGain.connect(cabinReverb);
 
         // 7. Zero-Alloc Continuous Interplanetary Supercruise / Warp Harmonic Bed (used by updateWarpAudio!)
         const warpOsc1 = ctx.createOscillator();
@@ -1537,7 +1538,7 @@
         burbleLfoGain.gain.value = 0.0001;
         burbleSrc.connect(burbleHP).connect(burbleLP);
         burbleOsc.connect(burbleOscG).connect(burbleLP);
-        burbleLP.connect(burbleVca).connect(shaper); // glued right inside the SAME exhaust pipe!
+        burbleLP.connect(burbleVca).connect(flightBus); // post-VCF so 320-850 Hz overrun pops stay crisp!
         burbleLfo.connect(burbleLfoGain).connect(burbleVca.gain);
 
         const brakeSrc = ctx.createBufferSource();
@@ -1642,7 +1643,7 @@
         pitchAirGain.connect(cabinReverb);
 
         oscRoot.start(); oscDetune.start(); oscFiveCyl.start(); oscFifth.start(); oscSub.start(); oscDeepSub.start();
-        oscIgorSaw.start(); oscExoticHi.start();
+        oscExoticHi.start();
         oscChordA.start(); oscChordB.start(); gritSrc.start();
         chugLfo.start(); lopeLfo.start(); driftLfo.start(); strainOsc.start(); airSrc.start(); crackleSrc.start();
         warpOsc1.start(); warpOsc2.start();
@@ -1653,17 +1654,17 @@
         pitchSubOsc.start(); pitchAirSrc.start();
 
         this.nodes = {
-          master, safetyLimiter, cabinReverb, reverbHP, flightBus, flightDuck, shaper, dcBlock, panner,
-          subLP, subBus, igorHP, chordLP,
+          master, safetyLimiter, cabinReverb, reverbHP, flightBus, flightDuck, shaper, postDriveMakeup, dcBlock, panner,
+          subLP, subBus, chordLP,
           bodyEQ, growlEQ,
-          engineMix, engineLP1, engineLP2, chugVca,
+          engineMix, engineLP1, chugVca,
           oscRoot, gRoot, oscDetune, gDetune, oscFiveCyl, gFiveCyl, oscFifth, gFifth, oscSub, gSub, oscDeepSub, gDeepSub,
-          oscIgorSaw, gIgorSaw, oscExoticHi, gExoticHi,
+          oscExoticHi, gExoticHi,
           oscChordA, oscChordB, gChordA, gChordB,
           gritFilter, gritVca, lfoGritGain,
           chugLfo, lfoFilterGain, lfoAmpGain, lfoPitchGain,
-          lopeLfo, lopeFilterGain, lopeAmpGain,
-          driftLfo, driftChugGain, driftDetuneGain, driftIgorGain, driftFiltGain,
+          lopeLfo, lopeFmGain, lopeFilterGain, lopeAmpGain,
+          driftLfo, driftChugGain, driftDetuneGain, driftFiltGain,
           strainOsc, strainLP, strainGain,
           airFilter, airGain, crackleFilter, crackleGain,
           warpOsc1, warpOsc2, warpFilt, warpGain,
@@ -1674,7 +1675,6 @@
           yawLP, yawVaneBP, yawVaneGain, yawBodyG, yawGain, yawPanner,
           pitchSubOsc, pitchSubGain, pitchAirFilt, pitchAirGain
         };
-        this._shaperCurve = curve;
         this.applyTuneSettings();
         this.synthReady = true;
       } catch (_) {
@@ -1718,6 +1718,7 @@
         n.brakeGain.gain.setTargetAtTime(0.0001, now, 0.08);
         n.pitchSubGain.gain.setTargetAtTime(0.0001, now, 0.08);
         n.pitchAirGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        n.crackleGain.gain.setTargetAtTime(0.0001, now, 0.08);
         if (this._warpActive) {
           n.warpGain.gain.setTargetAtTime(0.0001, now, 0.10);
           this._warpActive = false;
@@ -1778,25 +1779,33 @@
           else osc.type = fallbackType;
         };
         applyW(n.oscRoot, 'triangle');
-        applyW(n.oscIgorSaw, 'triangle');
-        if (n.oscDetune) n.oscDetune.type = t.wave === 'sine' ? 'sine' : (t.wave === 'saw' ? 'sawtooth' : 'triangle');
-        if (n.oscFiveCyl) n.oscFiveCyl.type = t.wave === 'saw' ? 'sawtooth' : 'triangle';
+        applyW(n.oscDetune, 'triangle');
+        applyW(n.oscFiveCyl, 'triangle');
+        if (n.oscFifth) n.oscFifth.type = t.wave === 'sine' ? 'sine' : (t.wave === 'saw' ? 'sawtooth' : 'triangle');
+        if (n.oscExoticHi) n.oscExoticHi.type = t.wave === 'sine' ? 'sine' : (t.wave === 'saw' ? 'sawtooth' : 'triangle');
       }
       if (t.drive !== this._lastDriveVal && n.shaper) {
         this._lastDriveVal = t.drive;
-        const drv = 0.65 + (t.drive / 100) * 2.6;
-        const asym = (t.drive / 100) * 0.14;
-        const curve = this._shaperCurve || new Float32Array(513);
+        const d = Math.max(0, Math.min(1, t.drive / 100));
+        const k = 1.0 + d * 6.5;
+        const asym = d * 0.28;
+        const norm = Math.tanh(k) || 1.0;
+        const curve = new Float32Array(513);
         const mid = 256;
         for (let i = 0; i < 513; i++) {
           const x = (i - mid) / mid;
-          curve[i] = Math.tanh(x * drv + x * x * asym);
+          curve[i] = Math.tanh(x * k + x * x * asym) / norm;
         }
         const c0 = curve[mid];
         for (let i = 0; i < 513; i++) curve[i] -= c0;
         n.shaper.curve = curve;
         this._shaperCurve = curve;
+        if (n.postDriveMakeup) {
+          n.postDriveMakeup.gain.setTargetAtTime(0.80 / (1.0 + d * 0.62), this.ctx.currentTime, 0.03);
+        }
       }
+      // Force immediate synth update on next tick so Sound Lab drags respond with zero lag
+      this._synthAccum = 0.05;
     }
 
     // ---- Continuous Glued Starship Synthesizer Modulation + 5 Per-Maneuver Signatures ----
@@ -1881,10 +1890,19 @@
           this.prevSpeedTier = speedTier;
         }
 
-        // Signed Per-Maneuver Envelopes (completely silent/settled at steady straight cruise!)
-        const thCmd = Math.max(-1, Math.min(1, throttleDelta + accelNorm * 0.45 - this.shiftEnv * 1.6));
+        // Signed Per-Maneuver Envelopes (+ Sound Lab Rev-Blip hold & overrun release!)
+        if (this.revBlip > 0.002) {
+          this.revRelease = 0;
+        } else if (this.revRelease > 0.002) {
+          this.revRelease *= Math.exp(-effDt * 2.6);
+        } else {
+          this.revRelease = 0;
+        }
+        const revHold = Math.max(0, Math.min(1, this.revBlip || 0));
+        if (revHold > 0.01) rpm = Math.max(rpm, 0.25 + revHold * 0.72);
+        const thCmd = Math.max(-1, Math.min(1, throttleDelta + accelNorm * 0.45 - this.shiftEnv * 1.6 + revHold * 0.85 - this.revRelease * 0.80));
         const thUp = Math.max(0, thCmd);
-        const thDown = (spd > 2 || throttleDelta < -0.15) ? Math.max(0, -thCmd) : 0;
+        const thDown = (spd > 2 || throttleDelta < -0.15 || this.revRelease > 0.08) ? Math.max(0, -thCmd) : 0;
         const rollMag = Math.min(1.0, Math.abs(rollRate) / 1.85);
         const yawMag  = Math.min(1.0, Math.abs(yawRate) / 1.15);
         const pitchUp   = Math.min(1.0, Math.max(0, pitchRate / 1.25));
@@ -1893,99 +1911,111 @@
         // Progressive sporty intensity curve across speed regimes (keeps building as you rev up!)
         const speedIntensity = Math.min(1.0, Math.max(0, (logSpd - 2.0) / 14.0));
 
-        // Live Engine Sound Lab Parameters + Smooth Neutral-Idle -> Active-Flight Morph!
+        // Live Engine Sound Lab Parameters + Clean Neutral Basic Hum -> Full Visceral Chug & Purr in Gear!
         const tn = this.tune;
-        const isNeutral = (gear <= 0 && spd < 2.2 && (st.takeoffSpool || 0) < 0.02);
-        const activeMix = isNeutral ? 0.0 : Math.min(1.0, (gear > 0 ? 1.0 : 0.0) * 0.85 + Math.min(1.0, spd / 28.0) + (st.takeoffSpool || 0));
+        const isNeutral = (gear <= 0 && spd < 2.2 && (st.takeoffSpool || 0) < 0.02 && revHold < 0.02 && this.revRelease < 0.05);
+        const activeMix = isNeutral ? 0.0 : Math.min(1.0, (gear > 0 ? 1.0 : 0.0) * 0.90 + Math.min(1.0, spd / 24.0) + (st.takeoffSpool || 0) + revHold * 0.95 + this.revRelease * 0.55);
         const idleOnly = 1.0 - activeMix;
 
-        const gearBase = tn.baseHz + gear * (tn.baseHz * 0.115);
+        const gearBase = tn.baseHz + gear * (tn.baseHz * 0.135);
         const bankLoad = Math.abs(st.bankRad || 0) * Math.min(1, spd / 260) * inAtmo;
-        const strain = activeMix * Math.min(1.15, Math.max(0, accelNorm * 0.65) + thUp * 0.38 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.28);
+        const strain = activeMix * Math.min(1.20, Math.max(0, accelNorm * 0.65) + thUp * 0.42 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.32);
         const decelDrop = 1.0 - (thDown > 0.15 && spd > 12 ? thDown * 0.085 : 0);
         const pitchBend = (1.0 + pitchUp * 0.025 - pitchDown * 0.012) * decelDrop;
-        const activeF0 = Math.max(28, (gearBase + rpm * tn.revSpan + strain * 9.5 + speedIntensity * 12) * (1 + this.shiftEnv) * pitchBend);
+        const activeF0 = Math.max(26, (gearBase + rpm * tn.revSpan + strain * 10.5 + speedIntensity * 14) * (1 + this.shiftEnv) * pitchBend);
         const f0 = tn.idleHz * idleOnly + activeF0 * activeMix;
 
-        // Clean Neutral Basic Hum (steady warm deep sub + soft fundamental, zero chug/rasp/snarl!) -> Full Sporty Purr in Gear!
+        // Clean Deep Sub-Bass Bus (quiet steady hum in Neutral; breathes cleanly with chugVca in Gear!)
         const subScale = tn.subBass / 100.0;
-        n.subBus.gain.setTargetAtTime(0.95 * subScale * (idleOnly * 0.72 + activeMix), now, 0.065);
-        n.oscSub.frequency.setTargetAtTime(f0, now, 0.044);
-        n.gSub.gain.setTargetAtTime(0.22 * (idleOnly * 0.55 + activeMix), now, 0.065);
-        n.oscDeepSub.frequency.setTargetAtTime(Math.max(26, f0 * 0.50), now, 0.058);
-        n.gDeepSub.gain.setTargetAtTime(0.26 * (idleOnly * 0.85 + activeMix), now, 0.065);
+        n.subBus.gain.setTargetAtTime(0.74 * subScale * (idleOnly * 0.72 + activeMix), now, 0.055);
+        n.oscSub.frequency.setTargetAtTime(f0, now, 0.040);
+        n.gSub.gain.setTargetAtTime(0.18 * (idleOnly * 0.65 + activeMix), now, 0.055);
+        n.oscDeepSub.frequency.setTargetAtTime(Math.max(24, f0 * 0.50), now, 0.052);
+        n.gDeepSub.gain.setTargetAtTime(0.22 * (idleOnly * 0.90 + activeMix), now, 0.055);
 
-        n.oscIgorSaw.frequency.setTargetAtTime(Math.max(26, f0 * 0.50), now, 0.052);
-        n.gIgorSaw.gain.setTargetAtTime(activeMix * (0.10 + Math.min(0.06, thUp * 0.045 + strain * 0.03 + inSpace * 0.03)), now, 0.075);
-
-        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.002 + thUp * 0.002), now, 0.042);
+        // Full Wave-Aware Harmonic Exhaust Bank (Root, Detune, Inline-5 1.25x, Sport Fifth 1.5x, Upper Rev 2.0x)
+        n.oscRoot.frequency.setTargetAtTime(f0, now, 0.036);
+        n.gRoot.gain.setTargetAtTime(0.32 * (idleOnly * 0.48 + activeMix), now, 0.055);
+        n.oscDetune.frequency.setTargetAtTime(f0 * (1.0032 + strain * 0.0016 + pitchUp * 0.0016), now, 0.042);
+        n.gDetune.gain.setTargetAtTime(activeMix * 0.20, now, 0.055);
+        n.oscFiveCyl.frequency.setTargetAtTime(f0 * (1.25 + turnMag * 0.0018), now, 0.042);
+        n.gFiveCyl.gain.setTargetAtTime(activeMix * (tn.fiveCyl / 100.0) * 0.34, now, 0.065);
+        n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.002 + pitchUp * 0.0018), now, 0.042);
+        n.gFifth.gain.setTargetAtTime(activeMix * (tn.fifth / 100.0) * 0.32, now, 0.065);
+        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.002 + thUp * 0.003), now, 0.038);
         const upperScale = tn.upper / 100.0;
-        const exoticLvl = activeMix * upperScale * Math.min(0.24, Math.pow(rpm, 1.55) * (0.35 + 0.65 * thUp) * 0.28 * (0.35 + inAtmo * 0.65));
-        n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.050);
+        const exoticLvl = activeMix * upperScale * (0.12 + Math.pow(rpm, 1.1) * 0.24 + thUp * 0.14);
+        n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.045);
 
-        n.oscRoot.frequency.setTargetAtTime(f0, now, 0.040);
-        n.gRoot.gain.setTargetAtTime(0.26 * (idleOnly * 0.52 + activeMix), now, 0.065);
-        n.oscDetune.frequency.setTargetAtTime(f0 * (1.0024 + strain * 0.0014 + pitchUp * 0.0016), now, 0.046);
-        n.gDetune.gain.setTargetAtTime(activeMix * 0.16, now, 0.065);
-        n.oscFiveCyl.frequency.setTargetAtTime(f0 * (1.25 + turnMag * 0.0018), now, 0.046);
-        n.gFiveCyl.gain.setTargetAtTime(activeMix * (tn.fiveCyl / 100.0) * 0.30 * (0.50 + inAtmo * 0.50), now, 0.085);
-        n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.002 + pitchUp * 0.0018), now, 0.046);
-        n.gFifth.gain.setTargetAtTime(activeMix * (tn.fifth / 100.0) * 0.30, now, 0.075);
-
-        // Glassy post-shaper starship hull chords (quiet in Neutral, tunable via Space Chords slider!)
+        // Wide-Stereo Glassy Space Hull Chords (1.5x/2.0x in atmo -> crystal-clear open 2.0x/3.0x octave+fifth in space!)
         const chordScale = tn.chords / 100.0;
-        n.oscChordA.frequency.setTargetAtTime(f0 * (1.50 + inSpace * 0.50 + pitchDown * 0.02), now, 0.10);
-        n.oscChordB.frequency.setTargetAtTime(f0 * (2.00 + inSpace * 0.25 + pitchDown * 0.015), now, 0.11);
-        n.gChordA.gain.setTargetAtTime(chordScale * (idleOnly * 0.015 + activeMix * (0.04 + inSpace * 0.17 + bankLoad * 0.04)), now, 0.09);
-        n.gChordB.gain.setTargetAtTime(chordScale * (idleOnly * 0.008 + activeMix * (0.028 + inSpace * 0.11 + turnMag * 0.03)), now, 0.09);
+        n.chordLP.frequency.setTargetAtTime(540 + inSpace * 910, now, 0.09);
+        n.oscChordA.frequency.setTargetAtTime(f0 * (1.50 + inSpace * 0.50 + pitchDown * 0.015), now, 0.09);
+        n.oscChordB.frequency.setTargetAtTime(f0 * (2.00 + inSpace * 1.00 + pitchDown * 0.015), now, 0.10);
+        n.gChordA.gain.setTargetAtTime(chordScale * (idleOnly * 0.012 + activeMix * (0.045 + inSpace * 0.15 + bankLoad * 0.04)), now, 0.08);
+        n.gChordB.gain.setTargetAtTime(chordScale * (idleOnly * 0.006 + activeMix * (0.030 + inSpace * 0.11 + turnMag * 0.03)), now, 0.08);
 
-        // Deep Chest Bass & Warm Velvety Midrange Sculpting
-        n.bodyEQ.gain.setTargetAtTime(2.4 + pitchUp * 0.7 - pitchDown * 0.5 + inSpace * 0.6, now, 0.065);
-        n.growlEQ.gain.setTargetAtTime(activeMix * (1.4 + thUp * 1.2 - thDown * 0.6), now, 0.055);
+        // Sculpted Cockpit Bass & Growl EQ
+        n.bodyEQ.gain.setTargetAtTime(2.2 + pitchUp * 0.7 - pitchDown * 0.5 + inSpace * 0.6, now, 0.065);
+        n.growlEQ.gain.setTargetAtTime(activeMix * (1.6 + thUp * 1.2 - thDown * 0.6), now, 0.055);
 
-        // Velvety Low-Pass Purr Sweep (dark basic hum ~125 Hz in Neutral -> live tunable Filter Warmth in Gear!)
-        const cutScale = tn.cutoff / 240.0;
-        const throttleCutBias = thUp * 155 - thDown * 75;
-        const denseDark = isDenseWorld ? 0.88 : 1.0;
-        const spaceCut = (170 + speedIntensity * 95 + thUp * 55 - thDown * 25) * cutScale;
-        const atmoCut  = (175 + rpm * 245 + strain * 165 + speedIntensity * 135 + turnMag * 55 + throttleCutBias) * cutScale;
-        const activeCut = (inSpace * spaceCut + inAtmo * atmoCut) * denseDark;
-        const cut1 = 128 * idleOnly + activeCut * activeMix;
-        const safeCut = Math.max(85, Math.min(2400, cut1));
-        n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.055);
-        n.engineLP1.Q.setTargetAtTime(0.65 + activeMix * (thUp * 0.22 + turnMag * 0.14 + bankLoad * 0.10), now, 0.065);
-        n.engineLP2.frequency.setTargetAtTime(safeCut * 1.65, now, 0.060);
+        // Pre-Shaper Drive Headroom (drives WaveShaper meaningfully as Exhaust Drive rises; makeup gain keeps volume balanced!)
+        const driveNorm = tn.drive / 100.0;
+        n.engineMix.gain.setTargetAtTime((0.72 + driveNorm * 1.15) * (idleOnly * 0.48 + activeMix * (0.90 + rpm * 0.12 + thUp * 0.12)), now, 0.045);
 
-        // Rhythmic-but-Imperfect Exhaust Chug (completely silent in Neutral -> wakes up cleanly in Gear!)
-        const chugHz = tn.chugHz + rpm * (tn.chugHz * 0.95) + gear * 0.42;
-        n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.055);
-        const lowSpdChug = 0.52 + (1.0 - Math.min(1.0, spd / 1800)) * 0.48;
-        const chugScale = tn.chugAmt / 100.0;
-        const chugDepthClamped = activeMix * chugScale * (1.0 - inSpace * 0.45) * lowSpdChug;
-        const chugFiltMod = Math.min(safeCut * 0.32, 110 * chugDepthClamped * (0.65 + rpm * 0.35));
-        n.lfoFilterGain.gain.setTargetAtTime(chugFiltMod, now, 0.055);
-        n.lfoAmpGain.gain.setTargetAtTime(0.14 * chugDepthClamped, now, 0.055);
-        n.lfoPitchGain.gain.setTargetAtTime(1.5 * chugDepthClamped, now, 0.060);
-        // Organic non-repeating timing imperfection (tunable via Timing Drift slider!)
-        const driftScale = tn.drift / 100.0;
-        n.driftChugGain.gain.setTargetAtTime(activeMix * chugHz * 0.36 * driftScale, now, 0.080);
-        n.driftFiltGain.gain.setTargetAtTime(activeMix * Math.min(safeCut * 0.14, 30.0 * driftScale), now, 0.080);
-        n.chugVca.gain.setTargetAtTime(Math.max(0.32, (0.88 + speedIntensity * 0.06) * (1 - this.shiftCut)), now, 0.024);
-
-        // Uneven Performance Cam Lope (completely off in Neutral -> tunable via Cam Lope slider!)
+        // Unmistakable Combustion Chug + Coupled Firing-Order Cam Lope (completely silent in Neutral -> bold, tactile, rhythmic in Gear!)
+        const chugScale = Math.pow(tn.chugAmt / 100.0, 0.88);
         const lopeScale = tn.lope / 100.0;
-        const lopeAmt = activeMix * lopeScale * (1.0 - inSpace * 0.55) * (1.0 - Math.min(0.65, speedIntensity * 0.85));
-        n.lopeLfo.frequency.setTargetAtTime(1.57 + rpm * 1.15 + gear * 0.18, now, 0.080);
-        n.lopeFilterGain.gain.setTargetAtTime(Math.min(safeCut * 0.16, 42 * lopeAmt), now, 0.080);
-        n.lopeAmpGain.gain.setTargetAtTime(0.085 * lopeAmt, now, 0.080);
+        const driftScale = tn.drift / 100.0;
+        const fiveCylNorm = tn.fiveCyl / 100.0;
 
-        // Calibrated pre-shaper headroom + tunable low exhaust rasp/puff (zero rasp in Neutral!)
+        // Hull-conducted chug stays strong across all gears & altitudes (only softly eases in deep space & Mach 5+)
+        const lowSpdChug = 0.68 + (1.0 - Math.min(1.0, spd / 4200)) * 0.32;
+        const dChug = activeMix * chugScale * (1.0 - inSpace * 0.22) * lowSpdChug;
+        const dLope = activeMix * lopeScale * (1.0 - inSpace * 0.26) * (1.0 - Math.min(0.35, speedIntensity * 0.45));
+
+        const chugHz = tn.chugHz + rpm * (tn.chugHz * 0.72) + Math.min(4, gear) * 0.35;
+        n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.045);
+        // Lock lopeLfo to ~0.49x chugHz (V8/chopper paired DUG-a-DUG) shifting toward 0.40x (2:5 Audi inline-5 gallop)!
+        const lopeHz = Math.max(0.75, chugHz * (0.492 - fiveCylNorm * 0.085));
+        n.lopeLfo.frequency.setTargetAtTime(lopeHz, now, 0.065);
+        n.lopeFmGain.gain.setTargetAtTime(chugHz * 0.24 * dLope, now, 0.065);
+        n.driftChugGain.gain.setTargetAtTime(activeMix * chugHz * 0.085 * driftScale, now, 0.075);
+
+        // Single Post-Shaper Resonant Exhaust VCF (modulated in CENTS via .detune -> zero blowup, up to +1.4 octave resonant glug!)
+        const resoScale = (tn.reso !== undefined ? tn.reso : 36) / 100.0;
+        const denseDark = isDenseWorld ? 0.88 : 1.0;
+        const activeCut = tn.cutoff * (0.76 + rpm * 0.58 + strain * 0.42 + thUp * 0.48 - thDown * 0.20) * (1.0 - inSpace * 0.22) * denseDark;
+        // Pull base cutoff down gently as chug rises so cylinder peaks flash bright while valleys slam dark!
+        const chugCutPull = 1.0 - dChug * 0.28;
+        const cut1 = 135 * idleOnly + activeCut * chugCutPull * activeMix;
+        const safeCut = Math.max(85, Math.min(2800, cut1));
+        n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.042);
+        n.engineLP1.Q.setTargetAtTime(0.75 + activeMix * (resoScale * 2.55 + dChug * 0.95 + thUp * 0.45), now, 0.050);
+
+        n.lfoFilterGain.gain.setTargetAtTime(1650 * dChug, now, 0.042);
+        n.lopeFilterGain.gain.setTargetAtTime(720 * dLope, now, 0.055);
+        n.driftFiltGain.gain.setTargetAtTime(activeMix * 220 * driftScale, now, 0.075);
+
+        // Constant-Peak Downward Post-Shaper VCA Carve (0 dB @ 0%, ~5 dB @ Audi TT, ~11 dB @ V8, ~18-21 dB @ Podracer; strictly >= 0.10!)
+        const cutMul = Math.max(0.25, 1.0 - this.shiftCut);
+        const aChug = 0.54 * dChug;
+        const aLope = 0.20 * dLope;
+        const cBase = Math.max(0.10 + 0.34 * aChug + aLope, 0.94 - 0.44 * dChug - 0.12 * dLope);
+        n.chugVca.gain.setTargetAtTime(cBase * cutMul, now, 0.022);
+        n.lfoAmpGain.gain.setTargetAtTime(aChug * cutMul, now, 0.036);
+        n.lopeAmpGain.gain.setTargetAtTime(aLope * cutMul, now, 0.048);
+
+        // Crisp Ignition Pitch-Bark (+14..26 cents across harmonic bank on each firing stroke!)
+        n.lfoPitchGain.gain.setTargetAtTime((18.0 + dLope * 8.0) * dChug, now, 0.048);
+
+        // Post-VCF Pink-White Exhaust Puff / Afterburner Rasp (pulsed by chugLfo directly into chugVca -> zero mud!)
         const raspScale = tn.rasp / 100.0;
-        n.engineMix.gain.setTargetAtTime((idleOnly * 0.36) + activeMix * (0.50 + rpm * 0.09 + strain * 0.08 + thUp * 0.06 + speedIntensity * 0.05), now, 0.055);
-        n.gritFilter.frequency.setTargetAtTime(145 + rpm * 155 + strain * 115 + speedIntensity * 75, now, 0.055);
-        const gritBase = activeMix * raspScale * (0.22 + rpm * 0.14 + strain * 0.16) * (0.34 + inAtmo * 0.66);
-        n.gritVca.gain.setTargetAtTime(Math.max(0.0001, gritBase), now, 0.055);
-        n.lfoGritGain.gain.setTargetAtTime(Math.max(0.0001, gritBase * 0.72 * Math.min(1.0, chugDepthClamped * 2.2)), now, 0.055);
+        n.gritFilter.frequency.setTargetAtTime(340 + rpm * 420 + strain * 240 + (tn.cutoff / 1600) * 420, now, 0.045);
+        n.gritFilter.Q.setTargetAtTime(1.2 + resoScale * 0.85, now, 0.055);
+        const gritBase = activeMix * raspScale * (0.14 + rpm * 0.12 + thUp * 0.12) * (0.48 + inAtmo * 0.52);
+        n.gritVca.gain.setTargetAtTime(Math.max(0.0001, gritBase), now, 0.045);
+        n.lfoGritGain.gain.setTargetAtTime(Math.max(0.0001, gritBase * 0.88 * Math.min(1.0, 0.30 + dChug * 1.15)), now, 0.045);
 
         // Centered Stereo Turn Imaging on Main Engine Bus (±0.14 keeps sub-bass anchored!)
         if (n.panner) {
@@ -1993,11 +2023,13 @@
           n.panner.pan.setTargetAtTime(pan, now, 0.08);
         }
 
-        // Deep Baritone Turbine / Magnetic-Drive Strain Overtone (post-shaper, clean headroom!)
-        const strainFreq = 112 + f0 * 1.45 + strain * 145 + speedIntensity * 105 + (st.takeoffSpool || 0) * 95;
-        n.strainOsc.frequency.setTargetAtTime(strainFreq, now, 0.065);
-        n.strainLP.frequency.setTargetAtTime(strainFreq * 1.12, now, 0.065);
-        n.strainGain.gain.setTargetAtTime(Math.min(0.09, (strain * 0.068 + speedIntensity * 0.022) * (0.42 + inAtmo * 0.58)), now, 0.075);
+        // Tunable Turbine / Ion Spool Overtone (scales cleanly with Turbine slider, RPM, Gear & Space!)
+        const turbineScale = (tn.turbine !== undefined ? tn.turbine : 24) / 100.0;
+        const strainFreq = f0 * (3.0 + gear * 0.58) + rpm * 165 + speedIntensity * 260 + (st.takeoffSpool || 0) * 120;
+        n.strainOsc.frequency.setTargetAtTime(strainFreq, now, 0.055);
+        n.strainLP.frequency.setTargetAtTime(Math.min(2800, strainFreq * 1.18), now, 0.055);
+        n.strainLP.Q.setTargetAtTime(1.8 + turbineScale * 1.4, now, 0.065);
+        n.strainGain.gain.setTargetAtTime(Math.max(0.0001, activeMix * Math.min(0.20, (0.04 + rpm * 0.08 + strain * 0.06 + speedIntensity * 0.05) * turbineScale * 1.35)), now, 0.060);
 
         // ---- 5 Distinct Per-Maneuver Signature Buses (Silent at steady cruise!) ----
         // 1. Speed Up: Sporty Intake Valve Opening & Induction / Turbo Spool Overtone
@@ -2005,52 +2037,55 @@
         const intakeOscHz = f0 * 3.0 + thUp * 165 + speedIntensity * 75;
         n.intakeOsc.frequency.setTargetAtTime(intakeOscHz, now, 0.045);
         n.intakeFilt.frequency.setTargetAtTime(380 + thUp * 640 + speedIntensity * 240, now, 0.045);
-        n.intakeGain.gain.setTargetAtTime(intakeActive ? Math.min(0.072, thUp * 0.062 * (0.50 + inAtmo * 0.50)) : 0.0001, now, 0.045);
+        n.intakeGain.gain.setTargetAtTime(intakeActive ? Math.min(0.075, thUp * 0.065 * (0.50 + inAtmo * 0.50)) : 0.0001, now, 0.045);
         n.intakeAirFilt.frequency.setTargetAtTime(960 + thUp * 1150, now, 0.050);
         n.intakeAirGain.gain.setTargetAtTime(intakeActive ? Math.min(0.048, thUp * 0.042 * inAtmo) : 0.0001, now, 0.050);
 
-        // 2. Speed Down: Irregular Supercar Overrun Crackle/Burble (13-23 Hz, trimmed so shaper never clips!) + Retro-Brake Sigh
-        const decelActive = thDown > 0.10 && spd > 6;
+        // 2. Speed Down / Rev Release: Crisp Post-VCF Supercar Overrun Burble/Crackle (13-23 Hz) + Retro-Brake Sigh
+        const decelActive = (thDown > 0.10 && spd > 6) || this.revRelease > 0.08;
+        const decelAmt = Math.max(thDown, this.revRelease);
         n.burbleOsc.frequency.setTargetAtTime(Math.max(34, f0 * 0.94), now, 0.045);
-        n.burbleLP.frequency.setTargetAtTime(340 + thDown * 260, now, 0.045);
-        n.burbleLfo.frequency.setTargetAtTime(15.5 + thDown * 5.0, now, 0.050);
-        const burbleBase = decelActive ? Math.min(0.14, thDown * 0.13 * (0.48 + inAtmo * 0.52)) : 0.0001;
-        n.burbleVca.gain.setTargetAtTime(burbleBase, now, 0.038);
-        n.burbleLfoGain.gain.setTargetAtTime(decelActive ? burbleBase * 0.65 : 0.0001, now, 0.038);
+        n.burbleLP.frequency.setTargetAtTime(420 + decelAmt * 420, now, 0.045);
+        n.burbleLfo.frequency.setTargetAtTime(15.5 + decelAmt * 5.0, now, 0.050);
+        const burbleBase = decelActive ? Math.min(0.14, decelAmt * 0.125 * (0.52 + inAtmo * 0.48)) : 0.0001;
+        n.burbleVca.gain.setTargetAtTime(burbleBase, now, 0.036);
+        n.burbleLfoGain.gain.setTargetAtTime(decelActive ? burbleBase * 0.68 : 0.0001, now, 0.036);
         n.brakeFilt.frequency.setTargetAtTime(540 - thDown * 220, now, 0.055);
         n.brakeFilt.Q.setTargetAtTime(1.1 + inSpace * 1.5, now, 0.065);
         n.brakeGain.gain.setTargetAtTime(thDown > 0.02 && spd > 2 ? Math.min(0.072, thDown * 0.064 * (0.40 + inAtmo * 0.60)) : 0.0001, now, 0.050);
 
-        // Hull-Conducted Solenoid Valve Thump on RCS Axis Onset Edges (Roll / Yaw / Pitch — audible in vacuum too!)
+        // Hull-Conducted Solenoid Valve Thump on RCS Axis Onset Edges (independent per-axis debounce so multi-axis turns never drop!)
         const pitchMag = Math.max(pitchUp, pitchDown);
         if (rollMag > 0.14 && this._prevRollMag <= 0.06) {
-          this.triggerRcsValve(Math.max(-0.68, Math.min(0.68, rollRate * 0.45)), 0.85);
-        } else if (yawMag > 0.14 && this._prevYawMag <= 0.06) {
-          this.triggerRcsValve(Math.max(-0.45, Math.min(0.45, -yawRate * 0.40)), 0.72);
-        } else if (pitchMag > 0.16 && this._prevPitchMag <= 0.06) {
-          this.triggerRcsValve(0, 0.65);
+          this.triggerRcsValve(Math.max(-0.72, Math.min(0.72, rollRate * 0.45)), 0.85, 'roll');
+        }
+        if (yawMag > 0.14 && this._prevYawMag <= 0.06) {
+          this.triggerRcsValve(Math.max(-0.48, Math.min(0.48, -yawRate * 0.40)), 0.72, 'yaw');
+        }
+        if (pitchMag > 0.16 && this._prevPitchMag <= 0.06) {
+          this.triggerRcsValve(0, 0.65, 'pitch');
         }
         this._prevRollMag = rollMag;
         this._prevYawMag = yawMag;
         this._prevPitchMag = pitchMag;
 
-        // 3. Stereo Cold-Gas Roll Jets (Pressurized Nozzle Hiss + Low Pneumatic Valve Body, ±0.68 Stereo!)
+        // 3. Stereo Cold-Gas Roll Jets (Crisp 2.6-3.9 kHz Pressurized Nozzle Hiss + Pneumatic Body, ±0.72 Stereo!)
         const rollActive = rollMag > 0.015;
-        n.rollBP.frequency.setTargetAtTime(2100 + rollMag * 1100, now, 0.038);
-        n.rollBP.Q.setTargetAtTime(1.65 + inSpace * 0.45, now, 0.055);
+        n.rollBP.frequency.setTargetAtTime(2650 + rollMag * 1250, now, 0.036);
+        n.rollBP.Q.setTargetAtTime(1.75 + inSpace * 0.45, now, 0.055);
         n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.115, rollMag * 0.11) : 0.0001, now, 0.032);
         if (n.rollPanner) {
-          const rollPan = Math.max(-0.68, Math.min(0.68, rollRate * 0.42));
+          const rollPan = Math.max(-0.72, Math.min(0.72, rollRate * 0.44));
           n.rollPanner.pan.setTargetAtTime(rollPan, now, 0.038);
         }
 
-        // 4. Stereo Cold-Gas RCS Yaw Thrusters (A/D, ±0.45 Stereo!)
+        // 4. Stereo Hollow-Duct RCS Yaw Thrusters (Distinct 900-1450 Hz Duct + 140 Hz Chassis Thud, ±0.48 Stereo!)
         const yawActive = yawMag > 0.015;
-        n.yawVaneBP.frequency.setTargetAtTime(2150 + yawMag * 480, now, 0.042);
-        n.yawLP.frequency.setTargetAtTime(200 + yawMag * 95, now, 0.045);
-        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.088, yawMag * 0.082) : 0.0001, now, 0.035);
+        n.yawVaneBP.frequency.setTargetAtTime(920 + yawMag * 520, now, 0.042);
+        n.yawLP.frequency.setTargetAtTime(140 + yawMag * 75, now, 0.045);
+        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.092, yawMag * 0.086) : 0.0001, now, 0.035);
         if (n.yawPanner) {
-          const yawPan = Math.max(-0.45, Math.min(0.45, -yawRate * 0.40));
+          const yawPan = Math.max(-0.48, Math.min(0.48, -yawRate * 0.42));
           n.yawPanner.pan.setTargetAtTime(yawPan, now, 0.040);
         }
 
@@ -2102,12 +2137,12 @@
         n.airFilter.Q.setTargetAtTime(airQ, now, 0.085);
         n.airGain.gain.setTargetAtTime(Math.max(0.0001, airLvl), now, 0.085);
 
-        // Warm Ceramic Thermal Hull Crackle (reentry heat + Venus 737K ambient tick + Sun magnetic crackle bed!)
+        // Sparse Metallic Reentry Hull Crackle (reentry heat + Venus 737K ambient tick + Sun magnetic crackle bed!)
         const ambientHeat = isStar
           ? Math.max(heat, 0.42 + inAtmo * 0.35)
           : (baseTempK >= 650 && inAtmo > 0.15 ? Math.max(heat, 0.14 * inAtmo) : heat);
-        const heatLvl = ambientHeat > 0.03 ? Math.min(0.19, Math.pow(ambientHeat, 0.85) * 0.16) : 0.0001;
-        n.crackleFilter.frequency.setTargetAtTime((isStar ? 820 : 1050) + ambientHeat * 850, now, 0.09);
+        const heatLvl = ambientHeat > 0.03 ? Math.min(0.20, Math.pow(ambientHeat, 0.85) * 0.17) : 0.0001;
+        n.crackleFilter.frequency.setTargetAtTime((isStar ? 1400 : 1950) + ambientHeat * 1450, now, 0.09);
         n.crackleGain.gain.setTargetAtTime(heatLvl, now, 0.09);
 
         // Balanced Master Flight Mix (quiet basic Neutral idle hum -> full live volume in Gear, scaled by Engine Volume slider!)
@@ -2266,54 +2301,51 @@
         const ctx = this.ctx, now = ctx.currentTime;
         const bodyScale = 0.42 + inAtmo * 0.58;
 
-        // 1. Deep sub-bass mechanical engagement thunk (heavy low punch on both upshift & downshift!)
+        // 1. Deep sub-bass mechanical engagement thunk (heavy chest punch on both upshift & downshift!)
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(dir > 0 ? 78 : 64, now);
-        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 28 : 23, now + 0.16);
+        sub.frequency.setValueAtTime(dir > 0 ? 82 : 66, now);
+        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 30 : 24, now + 0.16);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.001, now);
-        sg.gain.linearRampToValueAtTime(0.165 * bodyScale, now + 0.012);
+        sg.gain.linearRampToValueAtTime(0.175 * bodyScale, now + 0.010);
         sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.19);
         sub.connect(sg).connect(this.nodes.master);
         sg.connect(this.nodes.cabinReverb);
         sub.start(now); sub.stop(now + 0.21);
         this._autoDisconnect(sub, sg);
 
-        // 2. Damped low-passed mechanical latch body (adds weighty click-thunk definition on laptop speakers!)
+        // 2. Crisp 22ms metallic dog-box / bulkhead latch click (adds mechanical definition on all speakers!)
         const pop = ctx.createOscillator();
         pop.type = 'triangle';
-        pop.frequency.setValueAtTime(dir > 0 ? 132 : 104, now);
-        pop.frequency.exponentialRampToValueAtTime(dir > 0 ? 46 : 36, now + 0.12);
-        const pFlt = ctx.createBiquadFilter();
-        pFlt.type = 'lowpass';
-        pFlt.frequency.setValueAtTime(dir > 0 ? 225 : 185, now);
-        pFlt.frequency.exponentialRampToValueAtTime(75, now + 0.12);
+        pop.frequency.setValueAtTime(dir > 0 ? 1150 : 840, now);
+        pop.frequency.exponentialRampToValueAtTime(dir > 0 ? 380 : 260, now + 0.024);
         const pg = ctx.createGain();
         pg.gain.setValueAtTime(0.001, now);
-        pg.gain.linearRampToValueAtTime(0.115 * bodyScale, now + 0.010);
-        pg.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
-        pop.connect(pFlt).connect(pg).connect(this.nodes.flightBus);
-        pop.start(now); pop.stop(now + 0.16);
-        this._autoDisconnect(pop, pFlt, pg);
+        pg.gain.linearRampToValueAtTime(0.055 * bodyScale, now + 0.003);
+        pg.gain.exponentialRampToValueAtTime(0.0008, now + 0.032);
+        pop.connect(pg).connect(this.nodes.master);
+        pg.connect(this.nodes.cabinReverb);
+        pop.start(now); pop.stop(now + 0.04);
+        this._autoDisconnect(pop, pg);
 
-        // 3. Deeper pressurized pneumatic / wastegate hiss (rich low-mid sigh on upshift & deeper pressure bleed on downshift!)
-        if (this.noiseBuf) {
+        // 3. Pressurized pneumatic blow-off / wastegate hiss (pink-white hissBuf bypassing scoopEQ!)
+        if (this.hissBuf) {
           const src = ctx.createBufferSource();
-          src.buffer = this.noiseBuf;
+          src.buffer = this.hissBuf;
           const flt = ctx.createBiquadFilter();
           flt.type = 'bandpass';
-          flt.frequency.setValueAtTime(dir > 0 ? 420 : 310, now);
-          flt.frequency.exponentialRampToValueAtTime(dir > 0 ? 150 : 112, now + 0.24);
-          flt.Q.value = 1.15;
+          flt.frequency.setValueAtTime(dir > 0 ? 1650 : 920, now);
+          flt.frequency.exponentialRampToValueAtTime(dir > 0 ? 540 : 310, now + 0.22);
+          flt.Q.value = 1.35;
           const g = ctx.createGain();
-          const hissGain = (dir > 0 ? 0.105 : 0.088) * (0.34 + inAtmo * 0.66);
+          const hissGain = (dir > 0 ? 0.082 : 0.068) * (0.38 + inAtmo * 0.62);
           g.gain.setValueAtTime(0.001, now);
-          g.gain.linearRampToValueAtTime(hissGain, now + 0.022);
-          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
-          src.connect(flt).connect(g).connect(this.nodes.flightBus);
+          g.gain.linearRampToValueAtTime(hissGain, now + 0.016);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+          src.connect(flt).connect(g).connect(this.nodes.master);
           g.connect(this.nodes.cabinReverb);
-          src.start(now); src.stop(now + 0.28);
+          src.start(now); src.stop(now + 0.26);
           this._autoDisconnect(src, flt, g);
         }
       } catch (_) {}
@@ -2434,13 +2466,14 @@
       } catch (_) {}
     }
 
-    // Crisp hull-conducted RCS solenoid valve thump + 45ms pressurized burst on roll/yaw/pitch onset (audible in vacuum too!)
-    triggerRcsValve(pan = 0, amp = 0.75) {
+    // Crisp hull-conducted RCS solenoid valve thump + 45ms pressurized burst on roll/yaw/pitch onset (per-axis debounce!)
+    triggerRcsValve(pan = 0, amp = 0.75, axis = 'roll') {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
-        if (now - this._lastValveT < 0.095) return;
-        this._lastValveT = now;
+        const timerKey = axis === 'yaw' ? '_lastValveYawT' : (axis === 'pitch' ? '_lastValvePitchT' : '_lastValveRollT');
+        if (now - (this[timerKey] || 0) < 0.095) return;
+        this[timerKey] = now;
         const a = Math.max(0.2, Math.min(1.0, amp));
 
         const out = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -2720,9 +2753,11 @@
 
           const qEnv = ctx.createGain();
           const qPeak = (0.095 + eNorm * 0.135) * distScale * vacScale * (isAirburst ? 0.78 : 1.0);
+          const qPeakT = qStart + 0.45 + eNorm * 0.45;
+          const qMidT = Math.min(qEnd - 0.15, qStart + Math.max(0.85, quakeDur * 0.48));
           qEnv.gain.setValueAtTime(0.0005, qStart);
-          qEnv.gain.linearRampToValueAtTime(qPeak, qStart + 0.45 + eNorm * 0.45);
-          qEnv.gain.setTargetAtTime(qPeak * 0.48, qStart + 0.95 + eNorm * 0.95, Math.max(0.6, quakeDur * 0.24));
+          qEnv.gain.linearRampToValueAtTime(qPeak, qPeakT);
+          if (qMidT > qPeakT + 0.05) qEnv.gain.exponentialRampToValueAtTime(Math.max(0.001, qPeak * 0.48), qMidT);
           qEnv.gain.exponentialRampToValueAtTime(0.0005, qEnd);
 
           qSrc.connect(qLp1).connect(qLp2).connect(qMod).connect(qEnv).connect(this.nodes.master);
@@ -21437,10 +21472,12 @@
   const btnCopySoundRecipe = document.getElementById('btnCopySoundRecipe');
 
   const SOUND_LAB_PRESETS = {
-    audi:     { wave: 'velvet', baseHz: 48, revSpan: 36, subBass: 82, cutoff: 240, drive: 35, fiveCyl: 40, fifth: 40, upper: 25, rasp: 24, chords: 45, chugHz: 3.6, chugAmt: 34, lope: 44, drift: 48, idleHz: 44, idleLvl: 36, vol: 75 },
-    v8:       { wave: 'warm',   baseHz: 40, revSpan: 30, subBass: 96, cutoff: 210, drive: 52, fiveCyl: 18, fifth: 55, upper: 16, rasp: 42, chords: 20, chugHz: 4.8, chugAmt: 56, lope: 68, drift: 62, idleHz: 38, idleLvl: 42, vol: 80 },
-    velvet:   { wave: 'sine',   baseHz: 44, revSpan: 28, subBass: 105, cutoff: 180, drive: 18, fiveCyl: 22, fifth: 34, upper: 10, rasp: 10, chords: 55, chugHz: 2.8, chugAmt: 22, lope: 35, drift: 40, idleHz: 40, idleLvl: 34, vol: 78 },
-    starship: { wave: 'velvet', baseHz: 54, revSpan: 44, subBass: 78, cutoff: 320, drive: 26, fiveCyl: 30, fifth: 58, upper: 36, rasp: 14, chords: 92, chugHz: 3.2, chugAmt: 20, lope: 28, drift: 35, idleHz: 48, idleLvl: 38, vol: 75 }
+    audi:        { wave: 'velvet', baseHz: 48, revSpan: 42, subBass: 78,  cutoff: 380, reso: 36, drive: 48, fiveCyl: 62, fifth: 46, upper: 38, rasp: 36, turbine: 24, chords: 38, chugHz: 4.4, chugAmt: 48, lope: 46, drift: 36, idleHz: 42, idleLvl: 34, vol: 78 },
+    podracer:    { wave: 'hollow', baseHz: 40, revSpan: 36, subBass: 84,  cutoff: 520, reso: 76, drive: 66, fiveCyl: 28, fifth: 38, upper: 30, rasp: 64, turbine: 32, chords: 22, chugHz: 5.8, chugAmt: 92, lope: 82, drift: 44, idleHz: 36, idleLvl: 36, vol: 84 },
+    v8:          { wave: 'warm',   baseHz: 36, revSpan: 32, subBass: 92,  cutoff: 360, reso: 48, drive: 72, fiveCyl: 14, fifth: 64, upper: 26, rasp: 56, turbine: 10, chords: 14, chugHz: 4.1, chugAmt: 76, lope: 88, drift: 48, idleHz: 34, idleLvl: 38, vol: 82 },
+    velvet:      { wave: 'hollow', baseHz: 34, revSpan: 24, subBass: 112, cutoff: 260, reso: 38, drive: 84, fiveCyl: 18, fifth: 44, upper: 14, rasp: 16, turbine: 12, chords: 50, chugHz: 2.6, chugAmt: 34, lope: 42, drift: 32, idleHz: 32, idleLvl: 36, vol: 80 },
+    starship:    { wave: 'velvet', baseHz: 56, revSpan: 52, subBass: 72,  cutoff: 620, reso: 40, drive: 24, fiveCyl: 22, fifth: 74, upper: 56, rasp: 22, turbine: 78, chords: 96, chugHz: 3.0, chugAmt: 18, lope: 20, drift: 26, idleHz: 48, idleLvl: 36, vol: 76 },
+    afterburner: { wave: 'saw',    baseHz: 62, revSpan: 58, subBass: 68,  cutoff: 980, reso: 54, drive: 58, fiveCyl: 16, fifth: 45, upper: 68, rasp: 92, turbine: 90, chords: 38, chugHz: 7.4, chugAmt: 36, lope: 24, drift: 28, idleHz: 50, idleLvl: 32, vol: 78 }
   };
 
   const SL_FIELDS = [
@@ -21448,11 +21485,13 @@
     ['revSpan', 'slRevSpan', 'slValRevSpan', v => `${Math.round(v)} Hz`],
     ['subBass', 'slSubBass', 'slValSubBass', v => `${Math.round(v)}%`],
     ['cutoff',  'slCutoff',  'slValCutoff',  v => `${Math.round(v)} Hz`],
+    ['reso',    'slReso',    'slValReso',    v => `${Math.round(v)}%`],
     ['drive',   'slDrive',   'slValDrive',   v => `${Math.round(v)}%`],
     ['fiveCyl', 'slFiveCyl', 'slValFiveCyl', v => `${Math.round(v)}%`],
     ['fifth',   'slFifth',   'slValFifth',   v => `${Math.round(v)}%`],
     ['upper',   'slUpper',   'slValUpper',   v => `${Math.round(v)}%`],
     ['rasp',    'slRasp',    'slValRasp',    v => `${Math.round(v)}%`],
+    ['turbine', 'slTurbine', 'slValTurbine', v => `${Math.round(v)}%`],
     ['chords',  'slChords',  'slValChords',  v => `${Math.round(v)}%`],
     ['chugHz',  'slChugHz',  'slValChugHz',  v => `${Number(v).toFixed(1)} Hz`],
     ['chugAmt', 'slChugAmt', 'slValChugAmt', v => `${Math.round(v)}%`],
@@ -21462,6 +21501,14 @@
     ['idleLvl', 'slIdleLvl', 'slValIdleLvl', v => `${Math.round(v)}%`],
     ['vol',     'slVol',     'slValVol',     v => `${Math.round(v)}%`]
   ];
+
+  function syncSoundLabGearHighlight() {
+    if (!soundLabPanel || soundLabPanel.classList.contains('hidden')) return;
+    const gCur = sim.mode === 'survey' ? (sim.shipGear | 0) : -1;
+    soundLabPanel.querySelectorAll('.sl-test-btn[data-sl-gear]').forEach(btn => {
+      btn.classList.toggle('is-active', parseInt(btn.dataset.slGear, 10) === gCur);
+    });
+  }
 
   function syncSoundLabUI() {
     const t = sim.sound.tune;
@@ -21480,6 +21527,7 @@
         ? (sim.shipGear > 0 ? `G${sim.shipGear} · ${formatShipSpeed(sim.shipSpeedMph)}` : 'Neutral Hum')
         : 'Survey Mode';
     }
+    syncSoundLabGearHighlight();
   }
 
   for (let i = 0; i < SL_FIELDS.length; i++) {
@@ -21526,10 +21574,10 @@
       if (g <= 0) {
         sim.engageAirbrakeStop();
       } else {
-        // When auditioning Gear 3+ inside a dense lower atmosphere, lift clear of low-alt MAX-Q drag so Gear 3 isn't clamped to Gear 2
-        if (g >= 3 && sim.body.hasAtmo && sim.shipTrueAltKm < 65) {
+        // When auditioning Gear 3+ inside a dense lower atmosphere or gravity well, lift clear so G3/G4 engages cleanly!
+        if (g >= 3) {
           const rCur = Math.hypot(sim.shipPos[0], sim.shipPos[1], sim.shipPos[2]) || 1;
-          const rWant = 1.0 + 75.0 / Math.max(100, sim.getBodyRadiusKm());
+          const rWant = g >= 4 ? 1.65 : (1.0 + 75.0 / Math.max(100, sim.getBodyRadiusKm()));
           if (rCur < rWant) {
             const sc = rWant / rCur;
             sim.shipPos[0] *= sc; sim.shipPos[1] *= sc; sim.shipPos[2] *= sc;
@@ -21547,6 +21595,36 @@
     });
   });
 
+  // Press-and-hold Rev Blip button -> revs engine & intake spool live, releases into overrun exhaust burble!
+  const btnSlRev = document.getElementById('btnSlRev');
+  if (btnSlRev) {
+    const startRev = (e) => {
+      e.preventDefault();
+      if (!sim.sound.enabled) toggleAudio();
+      if (sim.mode !== 'survey' && !sim.disintegrated) {
+        const dropDir = sim.spawnBeaconDir || sim.findScenicCoastalSpawn().dir;
+        sim.setMode('survey', dropDir, 0);
+        setModePills('survey');
+      }
+      sim.sound.revBlip = 1.0;
+      sim.sound.revRelease = 0;
+      sim.sound._synthAccum = 0.05;
+      btnSlRev.classList.add('is-holding');
+    };
+    const endRev = () => {
+      if (sim.sound.revBlip > 0.1) {
+        sim.sound.revBlip = 0;
+        sim.sound.revRelease = 0.92;
+        sim.sound._synthAccum = 0.05;
+      }
+      btnSlRev.classList.remove('is-holding');
+    };
+    btnSlRev.addEventListener('pointerdown', startRev);
+    btnSlRev.addEventListener('pointerup', endRev);
+    btnSlRev.addEventListener('pointercancel', endRev);
+    btnSlRev.addEventListener('pointerleave', endRev);
+  }
+
   document.getElementById('btnSlShift')?.addEventListener('click', () => {
     if (!sim.sound.enabled) toggleAudio();
     sim.sound.triggerGearShift(1, 0.9);
@@ -21560,8 +21638,17 @@
       sim.setMode('survey', dropDir, 0);
       setModePills('survey');
     }
-    syncSoundLabUI();
+    // Start in Gear 1 cruise if parked in Neutral so every chug, filter, and harmonic slider is immediately audible!
+    if (sim.mode === 'survey' && (sim.shipGear <= 0 || sim.shipSpeedMph < 5)) {
+      sim.shipGear = 1;
+      sim.shipGearStep = 3;
+      sim.shipTargetMph = GlobaStrike3D.GEAR_SPEEDS[0][2];
+      sim.shipSpeedMph = sim.shipTargetMph * 0.85;
+      syncGearBeadsUI();
+      syncSpeedButtonsUI();
+    }
     soundLabPanel?.classList.remove('hidden');
+    syncSoundLabUI();
   });
 
   btnCloseSoundLab?.addEventListener('click', () => {
@@ -22438,6 +22525,7 @@
       if (soundLabPanel && !soundLabPanel.classList.contains('hidden') && soundLabStateEl) {
         const slTxt = sim.shipGear > 0 ? `G${sim.shipGear} · ${spdText}` : 'Neutral Hum';
         if (hudPrev.slt !== slTxt) { soundLabStateEl.textContent = slTxt; hudPrev.slt = slTxt; }
+        if (hudPrev.slg !== sim.shipGear) { syncSoundLabGearHighlight(); hudPrev.slg = sim.shipGear; }
       }
       const spdCol = sim.shipHeat > 0.55 ? '#ff8b4a' : (sim.shipHeat > 0.18 ? '#ffbe78' : '');
       if (hudPrev.scol !== spdCol) { fltSpeedEl.style.color = spdCol; hudPrev.scol = spdCol; }
@@ -22514,6 +22602,7 @@
       if (soundLabPanel && !soundLabPanel.classList.contains('hidden') && soundLabStateEl) {
         const slTxt = sim.shipGear > 0 ? `G${sim.shipGear} · ${spdText}` : 'Neutral Hum';
         if (hudPrev.slt !== slTxt) { soundLabStateEl.textContent = slTxt; hudPrev.slt = slTxt; }
+        if (hudPrev.slg !== sim.shipGear) { syncSoundLabGearHighlight(); hudPrev.slg = sim.shipGear; }
       }
     }
 

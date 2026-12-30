@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=36" />
+  <link rel="stylesheet" href="style.css?v=37" />
 </head>
 <body>
   <div id="app">
@@ -810,17 +810,20 @@
 
         <div class="sound-lab-presets" role="group" aria-label="Starter Sound Presets">
           <button type="button" class="sl-chip is-active" data-sl-preset="audi">Audi TT</button>
-          <button type="button" class="sl-chip" data-sl-preset="v8">Deep V8</button>
-          <button type="button" class="sl-chip" data-sl-preset="velvet">Velvet Sub</button>
+          <button type="button" class="sl-chip" data-sl-preset="podracer">Podracer</button>
+          <button type="button" class="sl-chip" data-sl-preset="v8">Muscle V8</button>
+          <button type="button" class="sl-chip" data-sl-preset="velvet">Igor Sub</button>
           <button type="button" class="sl-chip" data-sl-preset="starship">Starship</button>
+          <button type="button" class="sl-chip" data-sl-preset="afterburner">Afterburn</button>
         </div>
 
         <div class="sound-lab-audition" role="group" aria-label="Quick Gear Audition">
-          <span class="sl-mini-lbl">TEST</span>
           <button type="button" class="sl-test-btn" data-sl-gear="0">N</button>
           <button type="button" class="sl-test-btn" data-sl-gear="1">G1</button>
           <button type="button" class="sl-test-btn" data-sl-gear="2">G2</button>
           <button type="button" class="sl-test-btn" data-sl-gear="3">G3</button>
+          <button type="button" class="sl-test-btn" data-sl-gear="4">G4</button>
+          <button type="button" class="sl-test-btn sl-test-rev" id="btnSlRev" title="Hold to rev engine, release for overrun burble">Rev</button>
           <button type="button" class="sl-test-btn" id="btnSlShift">Shift</button>
         </div>
 
@@ -830,38 +833,41 @@
             <div class="sl-wave-row" role="group" aria-label="Primary Waveform">
               <button type="button" class="sl-wave-btn" data-sl-wave="sine">Sine</button>
               <button type="button" class="sl-wave-btn is-active" data-sl-wave="velvet">Velvet</button>
+              <button type="button" class="sl-wave-btn" data-sl-wave="hollow">Hollow</button>
               <button type="button" class="sl-wave-btn" data-sl-wave="warm">Warm</button>
               <button type="button" class="sl-wave-btn" data-sl-wave="saw">Saw</button>
             </div>
-            <label class="sl-row"><span>Base Pitch</span><b id="slValBaseHz">48 Hz</b><input id="slBaseHz" type="range" min="30" max="95" step="1" value="48" /></label>
-            <label class="sl-row"><span>Rev Pitch Span</span><b id="slValRevSpan">36 Hz</b><input id="slRevSpan" type="range" min="8" max="75" step="1" value="36" /></label>
-            <label class="sl-row"><span>Deep Sub Bass</span><b id="slValSubBass">82%</b><input id="slSubBass" type="range" min="0" max="120" step="1" value="82" /></label>
-            <label class="sl-row"><span>Filter Warmth</span><b id="slValCutoff">240 Hz</b><input id="slCutoff" type="range" min="90" max="1400" step="10" value="240" /></label>
-            <label class="sl-row"><span>Exhaust Drive</span><b id="slValDrive">35%</b><input id="slDrive" type="range" min="0" max="100" step="1" value="35" /></label>
+            <label class="sl-row"><span>Base Pitch</span><b id="slValBaseHz">48 Hz</b><input id="slBaseHz" type="range" min="28" max="95" step="1" value="48" /></label>
+            <label class="sl-row"><span>Rev Pitch Span</span><b id="slValRevSpan">42 Hz</b><input id="slRevSpan" type="range" min="8" max="80" step="1" value="42" /></label>
+            <label class="sl-row"><span>Deep Sub Bass</span><b id="slValSubBass">78%</b><input id="slSubBass" type="range" min="0" max="120" step="1" value="78" /></label>
+            <label class="sl-row"><span>Filter Warmth</span><b id="slValCutoff">380 Hz</b><input id="slCutoff" type="range" min="90" max="1600" step="10" value="380" /></label>
+            <label class="sl-row"><span>Filter Bite (Q)</span><b id="slValReso">36%</b><input id="slReso" type="range" min="0" max="100" step="1" value="36" /></label>
+            <label class="sl-row"><span>Exhaust Drive</span><b id="slValDrive">48%</b><input id="slDrive" type="range" min="0" max="100" step="1" value="48" /></label>
           </div>
 
           <div class="sl-group">
             <div class="sl-group-hdr">Harmonics &amp; Texture</div>
-            <label class="sl-row"><span>Inline-5 (1.25&times;)</span><b id="slValFiveCyl">40%</b><input id="slFiveCyl" type="range" min="0" max="100" step="1" value="40" /></label>
-            <label class="sl-row"><span>Sport Fifth (1.5&times;)</span><b id="slValFifth">40%</b><input id="slFifth" type="range" min="0" max="100" step="1" value="40" /></label>
-            <label class="sl-row"><span>Upper Rev (2.0&times;)</span><b id="slValUpper">25%</b><input id="slUpper" type="range" min="0" max="100" step="1" value="25" /></label>
-            <label class="sl-row"><span>Exhaust Rasp</span><b id="slValRasp">24%</b><input id="slRasp" type="range" min="0" max="100" step="1" value="24" /></label>
-            <label class="sl-row"><span>Space Chords</span><b id="slValChords">45%</b><input id="slChords" type="range" min="0" max="100" step="1" value="45" /></label>
+            <label class="sl-row"><span>Inline-5 (1.25&times;)</span><b id="slValFiveCyl">62%</b><input id="slFiveCyl" type="range" min="0" max="100" step="1" value="62" /></label>
+            <label class="sl-row"><span>Sport Fifth (1.5&times;)</span><b id="slValFifth">46%</b><input id="slFifth" type="range" min="0" max="100" step="1" value="46" /></label>
+            <label class="sl-row"><span>Upper Rev (2.0&times;)</span><b id="slValUpper">38%</b><input id="slUpper" type="range" min="0" max="100" step="1" value="38" /></label>
+            <label class="sl-row"><span>Exhaust Rasp</span><b id="slValRasp">36%</b><input id="slRasp" type="range" min="0" max="100" step="1" value="36" /></label>
+            <label class="sl-row"><span>Turbine / Ion</span><b id="slValTurbine">24%</b><input id="slTurbine" type="range" min="0" max="100" step="1" value="24" /></label>
+            <label class="sl-row"><span>Space Chords</span><b id="slValChords">38%</b><input id="slChords" type="range" min="0" max="100" step="1" value="38" /></label>
           </div>
 
           <div class="sl-group">
             <div class="sl-group-hdr">Rhythmic Chug &amp; Cam</div>
-            <label class="sl-row"><span>Chug Speed</span><b id="slValChugHz">3.6 Hz</b><input id="slChugHz" type="range" min="1.2" max="12.0" step="0.1" value="3.6" /></label>
-            <label class="sl-row"><span>Chug Depth</span><b id="slValChugAmt">34%</b><input id="slChugAmt" type="range" min="0" max="100" step="1" value="34" /></label>
-            <label class="sl-row"><span>Cam Lope</span><b id="slValLope">44%</b><input id="slLope" type="range" min="0" max="100" step="1" value="44" /></label>
-            <label class="sl-row"><span>Timing Drift</span><b id="slValDrift">48%</b><input id="slDrift" type="range" min="0" max="100" step="1" value="48" /></label>
+            <label class="sl-row"><span>Chug Speed</span><b id="slValChugHz">4.4 Hz</b><input id="slChugHz" type="range" min="1.2" max="12.0" step="0.1" value="4.4" /></label>
+            <label class="sl-row"><span>Chug Depth</span><b id="slValChugAmt">48%</b><input id="slChugAmt" type="range" min="0" max="100" step="1" value="48" /></label>
+            <label class="sl-row"><span>Cam Lope</span><b id="slValLope">46%</b><input id="slLope" type="range" min="0" max="100" step="1" value="46" /></label>
+            <label class="sl-row"><span>Timing Drift</span><b id="slValDrift">36%</b><input id="slDrift" type="range" min="0" max="100" step="1" value="36" /></label>
           </div>
 
           <div class="sl-group">
             <div class="sl-group-hdr">Neutral Hum &amp; Mix</div>
-            <label class="sl-row"><span>Neutral Pitch</span><b id="slValIdleHz">44 Hz</b><input id="slIdleHz" type="range" min="26" max="80" step="1" value="44" /></label>
-            <label class="sl-row"><span>Neutral Hum</span><b id="slValIdleLvl">36%</b><input id="slIdleLvl" type="range" min="0" max="100" step="1" value="36" /></label>
-            <label class="sl-row"><span>Engine Volume</span><b id="slValVol">75%</b><input id="slVol" type="range" min="10" max="120" step="1" value="75" /></label>
+            <label class="sl-row"><span>Neutral Pitch</span><b id="slValIdleHz">42 Hz</b><input id="slIdleHz" type="range" min="26" max="80" step="1" value="42" /></label>
+            <label class="sl-row"><span>Neutral Hum</span><b id="slValIdleLvl">34%</b><input id="slIdleLvl" type="range" min="0" max="100" step="1" value="34" /></label>
+            <label class="sl-row"><span>Engine Volume</span><b id="slValVol">78%</b><input id="slVol" type="range" min="10" max="120" step="1" value="78" /></label>
           </div>
         </div>
       </div>
@@ -907,6 +913,6 @@
     </div>
   </div>
 
-  <script src="sim.js?v=103"></script>
+  <script src="sim.js?v=104"></script>
 </body>
 </html>
