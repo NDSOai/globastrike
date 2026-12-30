@@ -28,7 +28,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080f" />
-  <link rel="stylesheet" href="style.css?v=43" />
+  <link rel="stylesheet" href="style.css?v=44" />
 </head>
 <body>
   <div id="app">
@@ -462,14 +462,7 @@
             </button>
           </div>
           <span class="dock-divider" aria-hidden="true"></span>
-          <!-- 2. Horizon Flatten -->
-          <button id="btnLevelShip" class="dock-btn dock-icon-only" title="Flatten to Horizon (L)" aria-label="Flatten Horizon">
-            <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
-              <path d="M3 10h4l3-2.5L13 10h4" />
-              <line x1="10" y1="4.5" x2="10" y2="6.5" opacity="0.6" />
-            </svg>
-          </button>
-          <!-- 3. Strike (+ Cancel when armed) -->
+          <!-- 2. Strike (+ Cancel when armed) -->
           <button id="btnSurveyStrike" class="dock-btn strike-pill-btn" title="Arm Strike &amp; Open Options (F)">
             <svg id="iconStrikeCross" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
               <circle cx="10" cy="10" r="6" />
@@ -510,11 +503,17 @@
         <div id="touchStickKnob" class="touch-stick-knob"></div>
         <span class="touch-stick-lbl" aria-hidden="true">STEER</span>
       </div>
-      <div class="touch-roll-cluster" role="group" aria-label="Roll Craft">
+      <div class="touch-roll-cluster" role="group" aria-label="Roll and Level Craft">
         <button id="btnTouchRollL" class="touch-roll-btn" type="button" title="Roll Left" aria-label="Roll Left">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 7H4v5" />
             <path d="M4.6 11.5A8 8 0 1 1 7.5 18.4" />
+          </svg>
+        </button>
+        <button id="btnTouchLevel" class="touch-roll-btn touch-level-btn" type="button" title="Flatten Horizon" aria-label="Flatten Horizon">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M3 10h4l3-2.5L13 10h4" />
+            <line x1="10" y1="4.5" x2="10" y2="6.5" opacity="0.65" />
           </svg>
         </button>
         <button id="btnTouchRollR" class="touch-roll-btn" type="button" title="Roll Right" aria-label="Roll Right">
@@ -728,12 +727,12 @@
                     </button>
                   </div>
 
-                  <div id="prefSoundLabRow" class="pref-row hidden">
+                  <div id="prefSoundLabRow" class="pref-row">
                     <div class="pref-copy">
-                      <strong>Sound Lab</strong>
-                      <span>Local dev tuner</span>
+                      <strong>Sound Studio</strong>
+                      <span>Standalone SFX &amp; preset editor</span>
                     </div>
-                    <button id="btnOpenSoundLab" class="dock-btn sound-lab-launch-btn" type="button">Open Lab</button>
+                    <button id="btnOpenSoundLab" class="dock-btn sound-lab-launch-btn" type="button">Open Studio</button>
                   </div>
 
                   <div class="pref-row">
@@ -814,151 +813,6 @@
 
     <!-- Impact Event Glass Toast (Critical World/Warp Alerts Only) -->
     <div id="impactToast" class="impact-toast hidden"></div>
-
-    <!-- Live Interactive Dual-Tab Sound Lab (Local Dev Only — Hidden on Live Production Site!) -->
-    <aside id="soundLabPanel" class="glass-pane sound-lab-panel hud-el hidden" aria-label="Audio Sound Lab">
-      <div class="pane-surface"></div>
-      <div class="pane-content sound-lab-inner">
-        <div class="sound-lab-head">
-          <div class="sound-lab-title">
-            <strong>Sound Lab</strong>
-            <span id="soundLabState">G1 · 240 mph</span>
-          </div>
-          <div class="sound-lab-head-btns">
-            <button id="btnCopySoundRecipe" class="dock-btn sound-lab-copy-btn" type="button" title="Copy Engine + Strike slider values to paste back">Copy Recipe</button>
-            <button id="btnResetSoundLab" class="g-icon-btn tiny-close" type="button" title="Reset active tab defaults" aria-label="Reset audio defaults">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.5 10a5.5 5.5 0 1 1 1.4 3.7" />
-                <polyline points="4.5 6.5 4.5 10.2 8.2 10.2" />
-              </svg>
-            </button>
-            <button id="btnCloseSoundLab" class="g-icon-btn tiny-close" type="button" title="Close Sound Lab" aria-label="Close Sound Lab">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-                <line x1="5.5" y1="5.5" x2="14.5" y2="14.5" />
-                <line x1="14.5" y1="5.5" x2="5.5" y2="14.5" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="sl-mode-tabs" role="tablist" aria-label="Sound Lab Section">
-          <button type="button" class="sl-mode-tab is-active" data-sl-tab="engine" role="tab" aria-selected="true">Engine</button>
-          <button type="button" class="sl-mode-tab" data-sl-tab="strike" role="tab" aria-selected="false">Strike</button>
-        </div>
-
-        <!-- TAB 1: ENGINE SYNTH -->
-        <div class="sl-tab-pane" data-sl-pane="engine">
-          <div class="sound-lab-presets" role="group" aria-label="Starter Engine Presets">
-            <button type="button" class="sl-chip is-active" data-sl-preset="audi">Inline-5</button>
-            <button type="button" class="sl-chip" data-sl-preset="podracer">Twin-Chug</button>
-            <button type="button" class="sl-chip" data-sl-preset="v8">Muscle V8</button>
-            <button type="button" class="sl-chip" data-sl-preset="velvet">Velvet Sub</button>
-            <button type="button" class="sl-chip" data-sl-preset="starship">Starship</button>
-            <button type="button" class="sl-chip" data-sl-preset="afterburner">Afterburn</button>
-          </div>
-
-          <div class="sound-lab-audition" role="group" aria-label="Quick Gear Audition">
-            <button type="button" class="sl-test-btn" data-sl-gear="0">N</button>
-            <button type="button" class="sl-test-btn" data-sl-gear="1">G1</button>
-            <button type="button" class="sl-test-btn" data-sl-gear="2">G2</button>
-            <button type="button" class="sl-test-btn" data-sl-gear="3">G3</button>
-            <button type="button" class="sl-test-btn" data-sl-gear="4">G4</button>
-            <button type="button" class="sl-test-btn sl-test-rev" id="btnSlRev" title="Hold to rev engine, release for overrun burble">Rev</button>
-            <button type="button" class="sl-test-btn" id="btnSlShift">Shift</button>
-          </div>
-
-          <div class="sound-lab-scroll">
-            <div class="sl-group">
-              <div class="sl-group-hdr">Core Tone &amp; Bass</div>
-              <div class="sl-wave-row" role="group" aria-label="Primary Waveform">
-                <button type="button" class="sl-wave-btn" data-sl-wave="sine">Sine</button>
-                <button type="button" class="sl-wave-btn is-active" data-sl-wave="velvet">Velvet</button>
-                <button type="button" class="sl-wave-btn" data-sl-wave="hollow">Hollow</button>
-                <button type="button" class="sl-wave-btn" data-sl-wave="warm">Warm</button>
-                <button type="button" class="sl-wave-btn" data-sl-wave="saw">Saw</button>
-              </div>
-              <label class="sl-row"><span>Base Pitch</span><b id="slValBaseHz">48 Hz</b><input id="slBaseHz" type="range" min="28" max="95" step="1" value="48" /></label>
-              <label class="sl-row"><span>Rev Pitch Span</span><b id="slValRevSpan">42 Hz</b><input id="slRevSpan" type="range" min="8" max="80" step="1" value="42" /></label>
-              <label class="sl-row"><span>Deep Sub Bass</span><b id="slValSubBass">78%</b><input id="slSubBass" type="range" min="0" max="120" step="1" value="78" /></label>
-              <label class="sl-row"><span>Filter Warmth</span><b id="slValCutoff">380 Hz</b><input id="slCutoff" type="range" min="90" max="1600" step="10" value="380" /></label>
-              <label class="sl-row"><span>Filter Bite (Q)</span><b id="slValReso">36%</b><input id="slReso" type="range" min="0" max="100" step="1" value="36" /></label>
-              <label class="sl-row"><span>Exhaust Drive</span><b id="slValDrive">48%</b><input id="slDrive" type="range" min="0" max="100" step="1" value="48" /></label>
-            </div>
-
-            <div class="sl-group">
-              <div class="sl-group-hdr">Harmonics &amp; Texture</div>
-              <label class="sl-row"><span>Inline-5 (1.25&times;)</span><b id="slValFiveCyl">62%</b><input id="slFiveCyl" type="range" min="0" max="100" step="1" value="62" /></label>
-              <label class="sl-row"><span>Sport Fifth (1.5&times;)</span><b id="slValFifth">46%</b><input id="slFifth" type="range" min="0" max="100" step="1" value="46" /></label>
-              <label class="sl-row"><span>Upper Rev (2.0&times;)</span><b id="slValUpper">38%</b><input id="slUpper" type="range" min="0" max="100" step="1" value="38" /></label>
-              <label class="sl-row"><span>Exhaust Rasp</span><b id="slValRasp">36%</b><input id="slRasp" type="range" min="0" max="100" step="1" value="36" /></label>
-              <label class="sl-row"><span>Turbine / Ion</span><b id="slValTurbine">24%</b><input id="slTurbine" type="range" min="0" max="100" step="1" value="24" /></label>
-              <label class="sl-row"><span>Space Chords</span><b id="slValChords">38%</b><input id="slChords" type="range" min="0" max="100" step="1" value="38" /></label>
-            </div>
-
-            <div class="sl-group">
-              <div class="sl-group-hdr">Rhythmic Chug &amp; Cam</div>
-              <label class="sl-row"><span>Chug Speed</span><b id="slValChugHz">4.4 Hz</b><input id="slChugHz" type="range" min="1.2" max="12.0" step="0.1" value="4.4" /></label>
-              <label class="sl-row"><span>Chug Depth</span><b id="slValChugAmt">48%</b><input id="slChugAmt" type="range" min="0" max="100" step="1" value="48" /></label>
-              <label class="sl-row"><span>Cam Lope</span><b id="slValLope">46%</b><input id="slLope" type="range" min="0" max="100" step="1" value="46" /></label>
-              <label class="sl-row"><span>Timing Drift</span><b id="slValDrift">36%</b><input id="slDrift" type="range" min="0" max="100" step="1" value="36" /></label>
-            </div>
-
-            <div class="sl-group">
-              <div class="sl-group-hdr">Neutral Hum &amp; Mix</div>
-              <label class="sl-row"><span>Neutral Pitch</span><b id="slValIdleHz">42 Hz</b><input id="slIdleHz" type="range" min="26" max="80" step="1" value="42" /></label>
-              <label class="sl-row"><span>Neutral Hum</span><b id="slValIdleLvl">34%</b><input id="slIdleLvl" type="range" min="0" max="100" step="1" value="34" /></label>
-              <label class="sl-row"><span>Engine Volume</span><b id="slValVol">78%</b><input id="slVol" type="range" min="10" max="120" step="1" value="78" /></label>
-            </div>
-          </div>
-        </div>
-
-        <!-- TAB 2: STRIKE / IMPACT SOUND -->
-        <div class="sl-tab-pane hidden" data-sl-pane="strike">
-          <div class="sound-lab-presets sl-strike-presets" role="group" aria-label="Strike Sound Presets">
-            <button type="button" class="sl-imp-chip is-active" data-imp-preset="seismic">Seismic Deep</button>
-            <button type="button" class="sl-imp-chip" data-imp-preset="subcannon">Sub Cannon</button>
-            <button type="button" class="sl-imp-chip" data-imp-preset="thunder">Thunderclap</button>
-            <button type="button" class="sl-imp-chip" data-imp-preset="crack">Sharp Crack</button>
-          </div>
-
-          <div class="sound-lab-audition" role="group" aria-label="Strike Sound Audition">
-            <button type="button" class="sl-test-btn" data-imp-test="small">Small</button>
-            <button type="button" class="sl-test-btn" data-imp-test="med">Med</button>
-            <button type="button" class="sl-test-btn" data-imp-test="chicx">Chicx</button>
-            <button type="button" class="sl-test-btn" data-imp-test="moon">Moon</button>
-            <button type="button" class="sl-test-btn" data-imp-test="air">Air</button>
-            <button type="button" class="sl-test-btn" data-imp-test="ocean">Ocean</button>
-          </div>
-
-          <div class="sound-lab-scroll">
-            <div class="sl-group">
-              <div class="sl-group-hdr">Initial Impact Boom</div>
-              <label class="sl-row"><span>Sub Start Pitch</span><b id="impValSubStart">62 Hz</b><input id="impSubStart" type="range" min="32" max="110" step="1" value="62" /></label>
-              <label class="sl-row"><span>Sub Drop Pitch</span><b id="impValSubEnd">24 Hz</b><input id="impSubEnd" type="range" min="14" max="48" step="1" value="24" /></label>
-              <label class="sl-row"><span>Sub Thump Level</span><b id="impValSubLvl">85%</b><input id="impSubLvl" type="range" min="0" max="140" step="1" value="85" /></label>
-              <label class="sl-row"><span>Blast Body</span><b id="impValBodyLvl">85%</b><input id="impBodyLvl" type="range" min="0" max="140" step="1" value="85" /></label>
-              <label class="sl-row"><span>Blast Cutoff</span><b id="impValBodyCut">160 Hz</b><input id="impBodyCut" type="range" min="65" max="620" step="5" value="160" /></label>
-              <label class="sl-row"><span>Crust Crack / Punch</span><b id="impValCrack">24%</b><input id="impCrack" type="range" min="0" max="100" step="1" value="24" /></label>
-            </div>
-
-            <div class="sl-group">
-              <div class="sl-group-hdr">Earthquake Rumble</div>
-              <label class="sl-row"><span>Quake Length</span><b id="impValQuakeDur">100%</b><input id="impQuakeDur" type="range" min="25" max="125" step="1" value="100" /></label>
-              <label class="sl-row"><span>Quake Cutoff</span><b id="impValQuakeCut">108 Hz</b><input id="impQuakeCut" type="range" min="45" max="320" step="2" value="108" /></label>
-              <label class="sl-row"><span>Quake Level</span><b id="impValQuakeLvl">85%</b><input id="impQuakeLvl" type="range" min="0" max="140" step="1" value="85" /></label>
-              <label class="sl-row"><span>Quake Swell</span><b id="impValQuakeSwell">60%</b><input id="impQuakeSwell" type="range" min="0" max="100" step="1" value="60" /></label>
-            </div>
-
-            <div class="sl-group">
-              <div class="sl-group-hdr">Echoes &amp; Output</div>
-              <label class="sl-row"><span>Thunder Echoes</span><b id="impValEchoes">3</b><input id="impEchoes" type="range" min="0" max="4" step="1" value="3" /></label>
-              <label class="sl-row"><span>Echo Level</span><b id="impValEchoLvl">75%</b><input id="impEchoLvl" type="range" min="0" max="140" step="1" value="75" /></label>
-              <label class="sl-row"><span>Master Impact Vol</span><b id="impValVol">90%</b><input id="impVol" type="range" min="20" max="140" step="1" value="90" /></label>
-            </div>
-          </div>
-        </div>
-      </div>
-    </aside>
 
     <!-- Guided Interactive Tutorial Pill (Strike & Survey Walkthroughs) -->
     <div id="tutorialOverlay" class="glass-pane tutorial-pill hidden" role="status" aria-live="polite" aria-label="Interactive Tutorial">
@@ -1102,6 +956,7 @@
     </div>
   </div>
 
-  <script src="sim.js?v=114"></script>
+  <script src="sound-engine.js?v=1"></script>
+  <script src="sim.js?v=115"></script>
 </body>
 </html>

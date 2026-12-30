@@ -14,7 +14,7 @@
     ],
     "headers": [
       {
-        "source": "/index.html",
+        "source": "/@(index|sound-studio).html",
         "headers": [
           { "key": "Cache-Control", "value": "no-cache" }
         ]

@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GlobaStrike Sound Studio</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: rgba(15, 22, 34, 0.84);
+      --surface-2: rgba(21, 31, 48, 0.78);
+      --border: rgba(195, 225, 255, 0.14);
+      --border-hi: rgba(155, 215, 255, 0.34);
+      --text: #edf4ff;
+      --muted: rgba(206, 224, 248, 0.62);
+      --accent: #7ad4ff;
+      --accent-warm: #ff9c5c;
+      --danger: #ff6b6b;
+      --ok: #6be8b8;
+      --mono: ui-monospace, "SF Mono", Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100dvh;
+      background: radial-gradient(1200px 700px at 15% -10%, rgba(45, 96, 155, 0.22), transparent 65%),
+                  radial-gradient(900px 600px at 90% 110%, rgba(215, 105, 50, 0.12), transparent 60%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+    .studio-shell {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .studio-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; }
+    .brand-logo { height: 18px; width: auto; opacity: 0.94; }
+    .brand-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(122, 212, 255, 0.12);
+      border: 1px solid rgba(122, 212, 255, 0.28);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: rgba(185, 224, 255, 0.12); border-color: var(--border-hi); }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.36; cursor: not-allowed; }
+    .btn-primary {
+      background: rgba(122, 212, 255, 0.16);
+      border-color: rgba(122, 212, 255, 0.45);
+      color: #dff4ff;
+    }
+    .btn-primary:hover:not(:disabled) { background: rgba(122, 212, 255, 0.24); }
+    .btn-live-on {
+      background: rgba(107, 232, 184, 0.18);
+      border-color: rgba(107, 232, 184, 0.52);
+      color: #dcfff0;
+    }
+    .btn-warm {
+      background: rgba(255, 156, 92, 0.16);
+      border-color: rgba(255, 156, 92, 0.45);
+      color: #ffe8d6;
+    }
+    .btn-danger {
+      background: rgba(255, 107, 107, 0.12);
+      border-color: rgba(255, 107, 107, 0.36);
+      color: #ffd4d4;
+    }
+    .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 7px; }
+    .tab-bar {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .tab-btn.is-active {
+      background: rgba(122, 212, 255, 0.18);
+      color: #eef8ff;
+    }
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 880px) {
+      .studio-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 460px;
+      overflow-y: auto;
+    }
+    .preset-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(195, 225, 255, 0.08);
+      background: rgba(255, 255, 255, 0.025);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .preset-item:hover { background: rgba(180, 222, 255, 0.07); }
+    .preset-item.is-selected {
+      background: rgba(122, 212, 255, 0.13);
+      border-color: rgba(122, 212, 255, 0.44);
+    }
+    .preset-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .preset-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .preset-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tag-live {
+      color: var(--ok);
+      font-weight: 600;
+    }
+    .tag-dirty {
+      color: var(--accent-warm);
+      font-weight: 600;
+    }
+    .preset-row-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .preset-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .bench-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bench-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .pad-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 7px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+    .pad-btn:hover { background: rgba(185, 224, 255, 0.12); border-color: var(--border-hi); }
+    .pad-btn.is-active, .pad-btn.is-holding {
+      background: rgba(122, 212, 255, 0.24);
+      border-color: rgba(122, 212, 255, 0.65);
+      color: #ffffff;
+    }
+    .pad-btn.pad-warm.is-holding, .pad-btn.pad-warm:active {
+      background: rgba(255, 156, 92, 0.28);
+      border-color: rgba(255, 156, 92, 0.72);
+    }
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .sl-group {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(195, 225, 255, 0.09);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sl-group-hdr {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    .sl-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 2px 8px;
+      align-items: center;
+      font-size: 11.5px;
+      color: rgba(232, 242, 255, 0.86);
+    }
+    .sl-row b {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .sl-row input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      accent-color: var(--accent);
+      margin: 2px 0 0;
+      cursor: pointer;
+    }
+    .wave-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+    .hidden { display: none !important; }
+    .status-toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      padding: 9px 14px;
+      border-radius: 11px;
+      background: rgba(12, 22, 34, 0.94);
+      border: 1px solid rgba(107, 232, 184, 0.48);
+      color: #dcfff0;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 90;
+    }
+    .status-toast.is-shown { opacity: 1; transform: translateY(0); }
+    .meter-line {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="studio-header">
+      <div class="brand-group">
+        <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo" />
+        <span class="brand-badge">Sound Studio</span>
+      </div>
+      <div class="tab-bar" role="tablist" aria-label="Synthesizer Section">
+        <button type="button" class="tab-btn is-active" data-tab="engine" role="tab" aria-selected="true">Engine Synth</button>
+        <button type="button" class="tab-btn" data-tab="strike" role="tab" aria-selected="false">Impact &amp; Rumble</button>
+      </div>
+      <div class="header-actions">
+        <button id="btnAudioPower" type="button" class="btn btn-primary">Audio: Off (Click to Start)</button>
+        <button id="btnStopAll" type="button" class="btn btn-danger" title="Silence all active voices">Stop All</button>
+        <a href="index.html" class="btn">Back to GlobaStrike</a>
+      </div>
+    </header>
+
+    <div class="studio-grid">
+      <!-- LEFT: PERSISTENT PRESET BANK -->
+      <aside class="card" aria-label="Saved Sound Presets">
+        <div class="card-head">
+          <span class="card-title" id="bankTitle">Engine Presets</span>
+          <button id="btnApplyGame" type="button" class="btn btn-sm btn-live-on" title="Activate this preset live in GlobaStrike">Apply to Game</button>
+        </div>
+
+        <div id="presetList" class="preset-list"></div>
+
+        <div class="preset-toolbar">
+          <button id="btnSavePreset" type="button" class="btn btn-sm btn-primary">Save</button>
+          <button id="btnSaveAsPreset" type="button" class="btn btn-sm">Save As&hellip;</button>
+          <button id="btnClonePreset" type="button" class="btn btn-sm">Clone</button>
+          <button id="btnRenamePreset" type="button" class="btn btn-sm">Rename</button>
+          <button id="btnDeletePreset" type="button" class="btn btn-sm btn-danger">Delete</button>
+          <button id="btnRevertPreset" type="button" class="btn btn-sm">Reset</button>
+        </div>
+
+        <div class="preset-toolbar">
+          <button id="btnCopyJson" type="button" class="btn btn-sm">Copy JSON</button>
+          <button id="btnImportJson" type="button" class="btn btn-sm">Import JSON</button>
+        </div>
+      </aside>
+
+      <!-- RIGHT: STANDALONE AUDITION BENCH & SLIDERS -->
+      <main class="card">
+        <!-- TAB 1: ENGINE SYNTH -->
+        <section id="paneEngine">
+          <div class="bench-box">
+            <div class="card-head">
+              <span class="card-title">Virtual Flight Audition Bench (Zero Gameplay)</span>
+              <span id="engReadout" class="meter-line">G1 · 320 mph · Earth Atmo</span>
+            </div>
+
+            <div class="bench-row" role="group" aria-label="Gear">
+              <button type="button" class="pad-btn" data-gear="0">N</button>
+              <button type="button" class="pad-btn is-active" data-gear="1">G1</button>
+              <button type="button" class="pad-btn" data-gear="2">G2</button>
+              <button type="button" class="pad-btn" data-gear="3">G3</button>
+              <button type="button" class="pad-btn" data-gear="4">G4</button>
+              <button type="button" class="pad-btn" data-gear="5">G5</button>
+              <button type="button" class="pad-btn pad-warm" id="padRev">Hold Rev</button>
+              <button type="button" class="pad-btn" id="padDecel">Hold Decel</button>
+              <button type="button" class="pad-btn" id="padShiftUp">Shift &uarr;</button>
+              <button type="button" class="pad-btn" id="padShiftDn">Shift &darr;</button>
+            </div>
+
+            <div class="bench-row" role="group" aria-label="Maneuvers and Foley">
+              <button type="button" class="pad-btn" id="padRollL">Roll L</button>
+              <button type="button" class="pad-btn" id="padRollR">Roll R</button>
+              <button type="button" class="pad-btn" id="padTurnL">Turn L</button>
+              <button type="button" class="pad-btn" id="padTurnR">Turn R</button>
+              <button type="button" class="pad-btn" id="padPitchU">Pitch &uarr;</button>
+              <button type="button" class="pad-btn" id="padPitchD">Pitch &darr;</button>
+              <button type="button" class="pad-btn" id="padTakeoff">Takeoff</button>
+              <button type="button" class="pad-btn" id="padSonic">Sonic Boom</button>
+              <button type="button" class="pad-btn" id="padWarp">Warp Sweep</button>
+            </div>
+
+            <div class="bench-row" role="group" aria-label="Environment">
+              <button type="button" class="pad-btn is-active" data-env="earth">Earth Atmo</button>
+              <button type="button" class="pad-btn" data-env="upper">Upper Atmo</button>
+              <button type="button" class="pad-btn" data-env="space">Deep Space</button>
+              <button type="button" class="pad-btn" data-env="venus">Venus Dense</button>
+              <button type="button" class="pad-btn" data-env="mars">Mars Thin</button>
+              <button type="button" class="pad-btn" data-env="star">Star Corona</button>
+            </div>
+
+            <div class="sliders-grid">
+              <label class="sl-row"><span>Gear RPM / Speed Scrub</span><b id="valRpmScrub">50%</b><input id="rpmScrub" type="range" min="0" max="100" step="1" value="50" /></label>
+              <label class="sl-row"><span>Reentry Heat / Plasma</span><b id="valHeatScrub">0%</b><input id="heatScrub" type="range" min="0" max="100" step="1" value="0" /></label>
+            </div>
+          </div>
+
+          <div class="sliders-grid" style="margin-top: 12px;">
+            <div class="sl-group">
+              <div class="sl-group-hdr">Core Tone &amp; Bass</div>
+              <div class="wave-row" role="group" aria-label="Primary Waveform">
+                <button type="button" class="pad-btn btn-sm" data-wave="sine">Sine</button>
+                <button type="button" class="pad-btn btn-sm is-active" data-wave="velvet">Velvet</button>
+                <button type="button" class="pad-btn btn-sm" data-wave="hollow">Hollow</button>
+                <button type="button" class="pad-btn btn-sm" data-wave="warm">Warm</button>
+                <button type="button" class="pad-btn btn-sm" data-wave="saw">Saw</button>
+              </div>
+              <label class="sl-row"><span>Base Pitch</span><b id="eValBaseHz">48 Hz</b><input id="eBaseHz" type="range" min="28" max="95" step="1" value="48" /></label>
+              <label class="sl-row"><span>Rev Pitch Span</span><b id="eValRevSpan">42 Hz</b><input id="eRevSpan" type="range" min="8" max="80" step="1" value="42" /></label>
+              <label class="sl-row"><span>Deep Sub Bass</span><b id="eValSubBass">78%</b><input id="eSubBass" type="range" min="0" max="120" step="1" value="78" /></label>
+              <label class="sl-row"><span>Filter Warmth</span><b id="eValCutoff">380 Hz</b><input id="eCutoff" type="range" min="90" max="1600" step="10" value="380" /></label>
+              <label class="sl-row"><span>Filter Bite (Q)</span><b id="eValReso">36%</b><input id="eReso" type="range" min="0" max="100" step="1" value="36" /></label>
+              <label class="sl-row"><span>Exhaust Drive</span><b id="eValDrive">48%</b><input id="eDrive" type="range" min="0" max="100" step="1" value="48" /></label>
+            </div>
+
+            <div class="sl-group">
+              <div class="sl-group-hdr">Harmonics &amp; Texture</div>
+              <label class="sl-row"><span>Inline-5 (1.25&times;)</span><b id="eValFiveCyl">62%</b><input id="eFiveCyl" type="range" min="0" max="100" step="1" value="62" /></label>
+              <label class="sl-row"><span>Sport Fifth (1.5&times;)</span><b id="eValFifth">46%</b><input id="eFifth" type="range" min="0" max="100" step="1" value="46" /></label>
+              <label class="sl-row"><span>Upper Rev (2.0&times;)</span><b id="eValUpper">38%</b><input id="eUpper" type="range" min="0" max="100" step="1" value="38" /></label>
+              <label class="sl-row"><span>Exhaust Rasp</span><b id="eValRasp">36%</b><input id="eRasp" type="range" min="0" max="100" step="1" value="36" /></label>
+              <label class="sl-row"><span>Turbine / Ion</span><b id="eValTurbine">24%</b><input id="eTurbine" type="range" min="0" max="100" step="1" value="24" /></label>
+              <label class="sl-row"><span>Space Chords</span><b id="eValChords">38%</b><input id="eChords" type="range" min="0" max="100" step="1" value="38" /></label>
+            </div>
+
+            <div class="sl-group">
+              <div class="sl-group-hdr">Rhythmic Chug &amp; Cam</div>
+              <label class="sl-row"><span>Chug Speed</span><b id="eValChugHz">4.4 Hz</b><input id="eChugHz" type="range" min="1.2" max="12.0" step="0.1" value="4.4" /></label>
+              <label class="sl-row"><span>Chug Depth</span><b id="eValChugAmt">48%</b><input id="eChugAmt" type="range" min="0" max="100" step="1" value="48" /></label>
+              <label class="sl-row"><span>Cam Lope</span><b id="eValLope">46%</b><input id="eLope" type="range" min="0" max="100" step="1" value="46" /></label>
+              <label class="sl-row"><span>Timing Drift</span><b id="eValDrift">36%</b><input id="eDrift" type="range" min="0" max="100" step="1" value="36" /></label>
+            </div>
+
+            <div class="sl-group">
+              <div class="sl-group-hdr">Neutral Hum &amp; Mix</div>
+              <label class="sl-row"><span>Neutral Pitch</span><b id="eValIdleHz">42 Hz</b><input id="eIdleHz" type="range" min="26" max="80" step="1" value="42" /></label>
+              <label class="sl-row"><span>Neutral Hum</span><b id="eValIdleLvl">34%</b><input id="eIdleLvl" type="range" min="0" max="100" step="1" value="34" /></label>
+              <label class="sl-row"><span>Engine Volume</span><b id="eValVol">78%</b><input id="eVol" type="range" min="10" max="120" step="1" value="78" /></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: IMPACT & LONG RUMBLE -->
+        <section id="paneStrike" class="hidden">
+          <div class="bench-box">
+            <div class="card-head">
+              <span class="card-title">Impact &amp; Aftermath Audition Pads</span>
+              <span id="impReadout" class="meter-line">Distance: Close (100%)</span>
+            </div>
+
+            <div class="bench-row" role="group" aria-label="Impact Triggers">
+              <button type="button" class="pad-btn pad-warm" data-imp="small">Small Meteor</button>
+              <button type="button" class="pad-btn pad-warm" data-imp="med">Medium Hit</button>
+              <button type="button" class="pad-btn pad-warm" data-imp="chicx">Chicxulub</button>
+              <button type="button" class="pad-btn pad-warm" data-imp="moon">Moon-Scale</button>
+              <button type="button" class="pad-btn" data-imp="ocean">Ocean Hit</button>
+              <button type="button" class="pad-btn" data-imp="air">Airburst</button>
+              <button type="button" class="pad-btn" data-imp="vacuum">Vacuum</button>
+              <button type="button" class="pad-btn btn-danger" data-imp="breakup">Planet Breakup</button>
+            </div>
+
+            <label class="sl-row"><span>Observer Proximity</span><b id="valImpDist">100%</b><input id="impDist" type="range" min="25" max="100" step="1" value="100" /></label>
+          </div>
+
+          <div class="sliders-grid" style="margin-top: 12px;">
+            <div class="sl-group">
+              <div class="sl-group-hdr">Initial Impact Boom</div>
+              <label class="sl-row"><span>Sub Start Pitch</span><b id="iValSubStart">62 Hz</b><input id="iSubStart" type="range" min="32" max="110" step="1" value="62" /></label>
+              <label class="sl-row"><span>Sub Drop Pitch</span><b id="iValSubEnd">22 Hz</b><input id="iSubEnd" type="range" min="14" max="48" step="1" value="22" /></label>
+              <label class="sl-row"><span>Sub Thump Level</span><b id="iValSubLvl">88%</b><input id="iSubLvl" type="range" min="0" max="140" step="1" value="88" /></label>
+              <label class="sl-row"><span>Blast Body</span><b id="iValBodyLvl">86%</b><input id="iBodyLvl" type="range" min="0" max="140" step="1" value="86" /></label>
+              <label class="sl-row"><span>Blast Cutoff</span><b id="iValBodyCut">155 Hz</b><input id="iBodyCut" type="range" min="65" max="620" step="5" value="155" /></label>
+              <label class="sl-row"><span>Crust Crack / Punch</span><b id="iValCrack">24%</b><input id="iCrack" type="range" min="0" max="100" step="1" value="24" /></label>
+            </div>
+
+            <div class="sl-group">
+              <div class="sl-group-hdr">Earthquake &amp; Long Aftermath Rumble</div>
+              <label class="sl-row"><span>Quake Length</span><b id="iValQuakeDur">110%</b><input id="iQuakeDur" type="range" min="25" max="140" step="1" value="110" /></label>
+              <label class="sl-row"><span>Quake Cutoff</span><b id="iValQuakeCut">102 Hz</b><input id="iQuakeCut" type="range" min="45" max="320" step="2" value="102" /></label>
+              <label class="sl-row"><span>Quake Level</span><b id="iValQuakeLvl">88%</b><input id="iQuakeLvl" type="range" min="0" max="140" step="1" value="88" /></label>
+              <label class="sl-row"><span>Quake Swell</span><b id="iValQuakeSwell">64%</b><input id="iQuakeSwell" type="range" min="0" max="100" step="1" value="64" /></label>
+              <label class="sl-row"><span>Aftermath Length</span><b id="iValAftermathDur">110%</b><input id="iAftermathDur" type="range" min="0" max="160" step="1" value="110" /></label>
+              <label class="sl-row"><span>Aftermath Rumble</span><b id="iValAftermathLvl">90%</b><input id="iAftermathLvl" type="range" min="0" max="150" step="1" value="90" /></label>
+            </div>
+
+            <div class="sl-group">
+              <div class="sl-group-hdr">Echoes &amp; Output</div>
+              <label class="sl-row"><span>Thunder Echoes</span><b id="iValEchoes">3</b><input id="iEchoes" type="range" min="0" max="4" step="1" value="3" /></label>
+              <label class="sl-row"><span>Echo Level</span><b id="iValEchoLvl">76%</b><input id="iEchoLvl" type="range" min="0" max="140" step="1" value="76" /></label>
+              <label class="sl-row"><span>Master Impact Vol</span><b id="iValVol">92%</b><input id="iVol" type="range" min="20" max="140" step="1" value="92" /></label>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+  <script src="sound-engine.js?v=1"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { SoundEngine, SoundPresetStore } = window.GlobaStrikeSound;
+      const engine = new SoundEngine();
+      SoundPresetStore.applyToEngine(engine);
+
+      const ENGINE_FIELDS = [
+        ['baseHz',  'eBaseHz',  'eValBaseHz',  v => `${Math.round(v)} Hz`],
+        ['revSpan', 'eRevSpan', 'eValRevSpan', v => `${Math.round(v)} Hz`],
+        ['subBass', 'eSubBass', 'eValSubBass', v => `${Math.round(v)}%`],
+        ['cutoff',  'eCutoff',  'eValCutoff',  v => `${Math.round(v)} Hz`],
+        ['reso',    'eReso',    'eValReso',    v => `${Math.round(v)}%`],
+        ['drive',   'eDrive',   'eValDrive',   v => `${Math.round(v)}%`],
+        ['fiveCyl', 'eFiveCyl', 'eValFiveCyl', v => `${Math.round(v)}%`],
+        ['fifth',   'eFifth',   'eValFifth',   v => `${Math.round(v)}%`],
+        ['upper',   'eUpper',   'eValUpper',   v => `${Math.round(v)}%`],
+        ['rasp',    'eRasp',    'eValRasp',    v => `${Math.round(v)}%`],
+        ['turbine', 'eTurbine', 'eValTurbine', v => `${Math.round(v)}%`],
+        ['chords',  'eChords',  'eValChords',  v => `${Math.round(v)}%`],
+        ['chugHz',  'eChugHz',  'eValChugHz',  v => `${Number(v).toFixed(1)} Hz`],
+        ['chugAmt', 'eChugAmt', 'eValChugAmt', v => `${Math.round(v)}%`],
+        ['lope',    'eLope',    'eValLope',    v => `${Math.round(v)}%`],
+        ['drift',   'eDrift',   'eValDrift',   v => `${Math.round(v)}%`],
+        ['idleHz',  'eIdleHz',  'eValIdleHz',  v => `${Math.round(v)} Hz`],
+        ['idleLvl', 'eIdleLvl', 'eValIdleLvl', v => `${Math.round(v)}%`],
+        ['vol',     'eVol',     'eValVol',     v => `${Math.round(v)}%`]
+      ];
+      const STRIKE_FIELDS = [
+        ['subStart',     'iSubStart',     'iValSubStart',     v => `${Math.round(v)} Hz`],
+        ['subEnd',       'iSubEnd',       'iValSubEnd',       v => `${Math.round(v)} Hz`],
+        ['subLvl',       'iSubLvl',       'iValSubLvl',       v => `${Math.round(v)}%`],
+        ['bodyLvl',      'iBodyLvl',      'iValBodyLvl',      v => `${Math.round(v)}%`],
+        ['bodyCut',      'iBodyCut',      'iValBodyCut',      v => `${Math.round(v)} Hz`],
+        ['crack',        'iCrack',        'iValCrack',        v => `${Math.round(v)}%`],
+        ['quakeDur',     'iQuakeDur',     'iValQuakeDur',     v => `${Math.round(v)}%`],
+        ['quakeCut',     'iQuakeCut',     'iValQuakeCut',     v => `${Math.round(v)} Hz`],
+        ['quakeLvl',     'iQuakeLvl',     'iValQuakeLvl',     v => `${Math.round(v)}%`],
+        ['quakeSwell',   'iQuakeSwell',   'iValQuakeSwell',   v => `${Math.round(v)}%`],
+        ['aftermathDur', 'iAftermathDur', 'iValAftermathDur', v => `${Math.round(v)}%`],
+        ['aftermathLvl', 'iAftermathLvl', 'iValAftermathLvl', v => `${Math.round(v)}%`],
+        ['echoes',       'iEchoes',       'iValEchoes',       v => `${Math.round(v)}`],
+        ['echoLvl',      'iEchoLvl',      'iValEchoLvl',      v => `${Math.round(v)}%`],
+        ['vol',          'iVol',          'iValVol',          v => `${Math.round(v)}%`]
+      ];
+
+      const GEAR_RANGES = [
+        [0, 0], [50, 1000], [1600, 10000], [16000, 100000], [160000, 1000000], [3000000, 134217728]
+      ];
+      const ENVS = {
+        earth: { label: 'Earth Atmo',  atmo: 0.92, rho: 1.15, mach: 0.85, qPa: 22000, state: 'atmo',  altKm: 1.2 },
+        upper: { label: 'Upper Atmo',  atmo: 0.36, rho: 0.08, mach: 3.4,  qPa: 18000, state: 'atmo',  altKm: 28 },
+        space: { label: 'Deep Space',  atmo: 0.0,  rho: 0.0,  mach: 0.0,  qPa: 0,     state: 'space', altKm: 4200 },
+        venus: { label: 'Venus Dense', atmo: 1.0,  rho: 14.0, mach: 0.42, qPa: 65000, state: 'atmo',  altKm: 3.5 },
+        mars:  { label: 'Mars Thin',   atmo: 0.14, rho: 0.02, mach: 1.4,  qPa: 4200,  state: 'atmo',  altKm: 2.0 },
+        star:  { label: 'Star Corona', atmo: 0.55, rho: 0.22, mach: 6.0,  qPa: 48000, state: 'atmo',  altKm: 500 }
+      };
+
+      let activeTab = 'engine';
+      let store = SoundPresetStore.load();
+      let selectedId = { engine: store.activeEngineId, strike: store.activeStrikeId };
+      let dirty = { engine: false, strike: false };
+
+      const vState = {
+        gear: 1, rpmPct: 50, env: 'earth', heat: 0,
+        revHold: false, decelHold: false,
+        roll: 0, yaw: 0, pitch: 0, impDist: 100
+      };
+
+      const toastEl = document.getElementById('statusToast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('is-shown');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('is-shown'), 2400);
+      }
+
+      const btnAudioPower = document.getElementById('btnAudioPower');
+      function ensureAudioOn() {
+        if (!engine.enabled) engine.toggle();
+        if (engine.ctx && engine.ctx.state === 'suspended') engine.ctx.resume().catch(() => {});
+        syncPowerBtn();
+      }
+      function syncPowerBtn() {
+        btnAudioPower.textContent = engine.enabled ? 'Audio: Live Monitor' : 'Audio: Off (Click to Start)';
+        btnAudioPower.classList.toggle('btn-live-on', engine.enabled);
+        btnAudioPower.classList.toggle('btn-primary', !engine.enabled);
+      }
+      btnAudioPower.addEventListener('click', () => {
+        engine.toggle();
+        if (!engine.enabled) engine.silenceFlight();
+        syncPowerBtn();
+      });
+      document.getElementById('btnStopAll').addEventListener('click', () => {
+        if (engine.enabled) {
+          engine.silenceFlight();
+          engine.toggle();
+        }
+        syncPowerBtn();
+        showToast('Audio silenced');
+      });
+
+      function currentTune(kind) {
+        return kind === 'strike' ? engine.impactTune : engine.tune;
+      }
+
+      function syncSliders(kind) {
+        const fields = kind === 'strike' ? STRIKE_FIELDS : ENGINE_FIELDS;
+        const data = currentTune(kind);
+        for (const [k, inId, valId, fmt] of fields) {
+          const inp = document.getElementById(inId);
+          const out = document.getElementById(valId);
+          const v = data[k] !== undefined ? data[k] : (inp ? parseFloat(inp.value) : 0);
+          if (inp) inp.value = String(v);
+          if (out) out.textContent = fmt(v);
+        }
+        if (kind === 'engine') {
+          document.querySelectorAll('[data-wave]').forEach(b => b.classList.toggle('is-active', b.dataset.wave === data.wave));
+        }
+      }
+
+      function renderPresetBank() {
+        store = SoundPresetStore.load();
+        const kind = activeTab;
+        const list = SoundPresetStore.list(kind, store);
+        const sel = selectedId[kind];
+        const act = kind === 'strike' ? store.activeStrikeId : store.activeEngineId;
+        const listEl = document.getElementById('presetList');
+        document.getElementById('bankTitle').textContent = kind === 'strike' ? 'Impact & Rumble Presets' : 'Engine Presets';
+        listEl.innerHTML = '';
+
+        for (const item of list) {
+          const row = document.createElement('div');
+          row.className = 'preset-item' + (item.id === sel ? ' is-selected' : '');
+          const isAct = item.id === act;
+          const isDirty = item.id === sel && dirty[kind];
+          row.innerHTML = `
+            <div class="preset-meta">
+              <span class="preset-name"></span>
+              <span class="preset-sub">
+                <span>${item.builtin ? 'Factory' : 'Saved'}</span>
+                ${isAct ? '<span class="tag-live">ACTIVE IN GAME</span>' : ''}
+                ${isDirty ? '<span class="tag-dirty">UNSAVED</span>' : ''}
+              </span>
+            </div>
+          `;
+          row.querySelector('.preset-name').textContent = item.name;
+          row.addEventListener('click', () => {
+            selectedId[kind] = item.id;
+            Object.assign(currentTune(kind), item.data);
+            if (kind === 'engine') engine.applyTuneSettings();
+            dirty[kind] = false;
+            syncSliders(kind);
+            renderPresetBank();
+          });
+          listEl.appendChild(row);
+        }
+
+        const selObj = SoundPresetStore.getById(kind, sel, store);
+        const isUser = selObj && !selObj.builtin;
+        document.getElementById('btnRenamePreset').disabled = !isUser;
+        document.getElementById('btnDeletePreset').disabled = !isUser;
+      }
+
+      function applySelectedToGame() {
+        const kind = activeTab;
+        let sel = selectedId[kind];
+        const selObj = SoundPresetStore.getById(kind, sel, store);
+        if (dirty[kind]) {
+          if (selObj && !selObj.builtin) {
+            SoundPresetStore.update(kind, sel, currentTune(kind));
+          } else {
+            const created = SoundPresetStore.create(kind, `${selObj ? selObj.name : 'Custom'} Edit`, currentTune(kind), true);
+            sel = created.id;
+            selectedId[kind] = sel;
+          }
+          dirty[kind] = false;
+        }
+        SoundPresetStore.select(kind, sel);
+        renderPresetBank();
+        showToast('Applied to GlobaStrike (live-synced)');
+      }
+
+      document.getElementById('btnApplyGame').addEventListener('click', applySelectedToGame);
+
+      document.getElementById('btnSavePreset').addEventListener('click', () => {
+        const kind = activeTab;
+        const selObj = SoundPresetStore.getById(kind, selectedId[kind], store);
+        if (selObj && !selObj.builtin) {
+          SoundPresetStore.update(kind, selObj.id, currentTune(kind));
+          SoundPresetStore.select(kind, selObj.id);
+          dirty[kind] = false;
+          renderPresetBank();
+          showToast(`Saved "${selObj.name}"`);
+        } else {
+          document.getElementById('btnSaveAsPreset').click();
+        }
+      });
+
+      document.getElementById('btnSaveAsPreset').addEventListener('click', () => {
+        const kind = activeTab;
+        const cur = SoundPresetStore.getById(kind, selectedId[kind], store);
+        const name = window.prompt('Save preset as:', cur ? `${cur.name} Custom` : 'My Preset');
+        if (!name || !name.trim()) return;
+        const created = SoundPresetStore.create(kind, name.trim(), currentTune(kind), true);
+        selectedId[kind] = created.id;
+        dirty[kind] = false;
+        renderPresetBank();
+        showToast(`Created "${created.name}" & synced to game`);
+      });
+
+      document.getElementById('btnClonePreset').addEventListener('click', () => {
+        const kind = activeTab;
+        const cloned = SoundPresetStore.clone(kind, selectedId[kind]);
+        if (!cloned) return;
+        selectedId[kind] = cloned.id;
+        Object.assign(currentTune(kind), cloned.data);
+        if (kind === 'engine') engine.applyTuneSettings();
+        dirty[kind] = false;
+        syncSliders(kind);
+        renderPresetBank();
+        showToast(`Cloned "${cloned.name}"`);
+      });
+
+      document.getElementById('btnRenamePreset').addEventListener('click', () => {
+        const kind = activeTab;
+        const selObj = SoundPresetStore.getById(kind, selectedId[kind], store);
+        if (!selObj || selObj.builtin) return;
+        const next = window.prompt('Rename preset:', selObj.name);
+        if (!next || !next.trim()) return;
+        SoundPresetStore.update(kind, selObj.id, null, next.trim());
+        renderPresetBank();
+        showToast(`Renamed to "${next.trim()}"`);
+      });
+
+      document.getElementById('btnDeletePreset').addEventListener('click', () => {
+        const kind = activeTab;
+        const selObj = SoundPresetStore.getById(kind, selectedId[kind], store);
+        if (!selObj || selObj.builtin) return;
+        if (!window.confirm(`Delete saved preset "${selObj.name}"?`)) return;
+        const st = SoundPresetStore.remove(kind, selObj.id);
+        selectedId[kind] = kind === 'strike' ? st.activeStrikeId : st.activeEngineId;
+        const fallback = SoundPresetStore.getById(kind, selectedId[kind], st);
+        Object.assign(currentTune(kind), fallback.data);
+        if (kind === 'engine') engine.applyTuneSettings();
+        dirty[kind] = false;
+        syncSliders(kind);
+        renderPresetBank();
+        showToast(`Deleted "${selObj.name}"`);
+      });
+
+      document.getElementById('btnRevertPreset').addEventListener('click', () => {
+        const kind = activeTab;
+        const selObj = SoundPresetStore.getById(kind, selectedId[kind], store);
+        if (!selObj) return;
+        Object.assign(currentTune(kind), selObj.data);
+        if (kind === 'engine') engine.applyTuneSettings();
+        dirty[kind] = false;
+        syncSliders(kind);
+        renderPresetBank();
+        showToast(`Reset to "${selObj.name}"`);
+      });
+
+      document.getElementById('btnCopyJson').addEventListener('click', () => {
+        const payload = JSON.stringify({ engine: engine.tune, strike: engine.impactTune }, null, 2);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(payload).then(() => showToast('Copied current recipe JSON')).catch(() => window.prompt('Recipe JSON:', payload));
+        } else {
+          window.prompt('Recipe JSON:', payload);
+        }
+      });
+
+      document.getElementById('btnImportJson').addEventListener('click', () => {
+        const txt = window.prompt('Paste GlobaStrike Sound JSON ({ engine, strike }):');
+        if (!txt) return;
+        try {
+          const obj = JSON.parse(txt);
+          if (obj.engine && typeof obj.engine === 'object') {
+            Object.assign(engine.tune, obj.engine);
+            engine.applyTuneSettings();
+            dirty.engine = true;
+          }
+          if (obj.strike && typeof obj.strike === 'object') {
+            Object.assign(engine.impactTune, obj.strike);
+            dirty.strike = true;
+          }
+          syncSliders('engine');
+          syncSliders('strike');
+          renderPresetBank();
+          showToast('Imported JSON — click Save As to store');
+        } catch (err) {
+          showToast('Invalid JSON format');
+        }
+      });
+
+      // Tab switching
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            const on = b === btn;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+          });
+          document.getElementById('paneEngine').classList.toggle('hidden', activeTab !== 'engine');
+          document.getElementById('paneStrike').classList.toggle('hidden', activeTab !== 'strike');
+          if (activeTab === 'strike') engine.silenceFlight();
+          renderPresetBank();
+        });
+      });
+
+      // Wire Engine & Strike sliders
+      function wireSliders(kind, fields) {
+        for (const [k, inId, valId, fmt] of fields) {
+          const inp = document.getElementById(inId);
+          const out = document.getElementById(valId);
+          inp?.addEventListener('input', () => {
+            const v = parseFloat(inp.value);
+            currentTune(kind)[k] = v;
+            if (out) out.textContent = fmt(v);
+            if (kind === 'engine') engine.applyTuneSettings();
+            if (!dirty[kind]) { dirty[kind] = true; renderPresetBank(); }
+          });
+        }
+      }
+      wireSliders('engine', ENGINE_FIELDS);
+      wireSliders('strike', STRIKE_FIELDS);
+
+      document.querySelectorAll('[data-wave]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          engine.tune.wave = btn.dataset.wave;
+          engine.applyTuneSettings();
+          dirty.engine = true;
+          syncSliders('engine');
+          renderPresetBank();
+        });
+      });
+
+      // Engine bench controls
+      document.querySelectorAll('[data-gear]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ensureAudioOn();
+          const prev = vState.gear;
+          vState.gear = parseInt(btn.dataset.gear, 10) | 0;
+          document.querySelectorAll('[data-gear]').forEach(b => b.classList.toggle('is-active', b === btn));
+          if (vState.gear !== prev) {
+            const env = ENVS[vState.env];
+            engine.playThrottleStep(vState.gear > prev ? 1 : -1, env.atmo);
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-env]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          vState.env = btn.dataset.env;
+          document.querySelectorAll('[data-env]').forEach(b => b.classList.toggle('is-active', b === btn));
+        });
+      });
+
+      document.getElementById('rpmScrub').addEventListener('input', e => {
+        vState.rpmPct = parseFloat(e.target.value);
+        document.getElementById('valRpmScrub').textContent = `${Math.round(vState.rpmPct)}%`;
+      });
+      document.getElementById('heatScrub').addEventListener('input', e => {
+        vState.heat = parseFloat(e.target.value) / 100;
+        document.getElementById('valHeatScrub').textContent = `${Math.round(vState.heat * 100)}%`;
+      });
+
+      function wireHold(id, onDown, onUp) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const start = e => { e.preventDefault(); ensureAudioOn(); el.classList.add('is-holding'); onDown(); };
+        const end = () => { el.classList.remove('is-holding'); onUp(); };
+        el.addEventListener('pointerdown', start);
+        el.addEventListener('pointerup', end);
+        el.addEventListener('pointercancel', end);
+        el.addEventListener('pointerleave', end);
+      }
+      wireHold('padRev',   () => { vState.revHold = true; engine.revBlip = 1.0; engine.revRelease = 0; }, () => { if (vState.revHold) { vState.revHold = false; engine.revBlip = 0; engine.revRelease = 0.9; } });
+      wireHold('padDecel', () => { vState.decelHold = true; }, () => { vState.decelHold = false; });
+      wireHold('padRollL', () => { vState.roll = -1.2; }, () => { vState.roll = 0; });
+      wireHold('padRollR', () => { vState.roll = 1.2; },  () => { vState.roll = 0; });
+      wireHold('padTurnL', () => { vState.yaw = -0.9; },  () => { vState.yaw = 0; });
+      wireHold('padTurnR', () => { vState.yaw = 0.9; },   () => { vState.yaw = 0; });
+      wireHold('padPitchU',() => { vState.pitch = 0.9; }, () => { vState.pitch = 0; });
+      wireHold('padPitchD',() => { vState.pitch = -0.9; },() => { vState.pitch = 0; });
+
+      document.getElementById('padShiftUp').addEventListener('click', () => { ensureAudioOn(); engine.triggerGearShift(1, 0.9); });
+      document.getElementById('padShiftDn').addEventListener('click', () => { ensureAudioOn(); engine.triggerGearShift(-1, 0.9); });
+      document.getElementById('padTakeoff').addEventListener('click', () => { ensureAudioOn(); engine.playTakeoffIgnition(); });
+      document.getElementById('padSonic').addEventListener('click', () => { ensureAudioOn(); engine.playSonicBoom(1.0); });
+      document.getElementById('padWarp').addEventListener('click', () => {
+        ensureAudioOn();
+        engine.updateWarpAudio('cruise', 0.85, 0.65);
+        setTimeout(() => { engine.playWarpArrival('terrestrial'); engine.updateWarpAudio('idle', 0, 0); }, 1400);
+      });
+
+      // Strike bench controls
+      const impDistInp = document.getElementById('impDist');
+      impDistInp.addEventListener('input', () => {
+        vState.impDist = parseFloat(impDistInp.value);
+        document.getElementById('valImpDist').textContent = `${Math.round(vState.impDist)}%`;
+        document.getElementById('impReadout').textContent = `Distance: ${vState.impDist > 75 ? 'Close' : (vState.impDist > 45 ? 'Medium' : 'Orbital')} (${Math.round(vState.impDist)}%)`;
+      });
+
+      const IMP_PADS = {
+        small:  { logE: 10.5, opts: {} },
+        med:    { logE: 15.0, opts: {} },
+        chicx:  { logE: 20.0, opts: {} },
+        moon:   { logE: 24.8, opts: {} },
+        ocean:  { logE: 17.8, opts: { isOcean: true } },
+        air:    { logE: 14.2, opts: { isAirburst: true } },
+        vacuum: { logE: 18.0, opts: { isVacuum: true } }
+      };
+      document.querySelectorAll('[data-imp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ensureAudioOn();
+          const k = btn.dataset.imp;
+          if (k === 'breakup') {
+            engine.playPlanetBreakup('terrestrial');
+            return;
+          }
+          const spec = IMP_PADS[k];
+          if (spec) engine.playImpact(spec.logE, Object.assign({}, spec.opts, { distScale: vState.impDist / 100 }));
+        });
+      });
+
+      // Lightweight 30 Hz virtual telemetry pump for Engine Synth tab (0 WebGL!)
+      const tel = {
+        speedMph: 0, targetMph: 0, gear: 1, gearStep: 3, state: 'atmo',
+        atmoBlend: 0.9, mach: 0.5, qPa: 15000, rho: 1.0, heat: 0, plasma: 0,
+        altKm: 1.2, boost: false, airbrake: false,
+        rollRate: 0, pitchRate: 0, yawRate: 0,
+        throttlePulse: 0, takeoffSpool: 0, cloudFog: 0, dt: 0.033
+      };
+      setInterval(() => {
+        if (!engine.enabled || activeTab !== 'engine') return;
+        const env = ENVS[vState.env];
+        const [lo, hi] = GEAR_RANGES[vState.gear];
+        const frac = vState.rpmPct / 100;
+        const spd = vState.gear === 0 ? 0 : Math.round(lo * Math.pow(Math.max(1, hi / Math.max(1, lo)), frac));
+        tel.speedMph = spd;
+        tel.targetMph = vState.revHold ? spd * 1.35 : (vState.decelHold ? spd * 0.55 : spd);
+        tel.gear = vState.gear;
+        tel.gearStep = vState.gear === 0 ? 0 : Math.max(1, Math.min(5, Math.ceil(frac * 5) || 1));
+        tel.state = env.state;
+        tel.atmoBlend = env.atmo;
+        tel.rho = env.rho;
+        tel.mach = vState.gear === 0 ? 0 : env.mach * (0.5 + frac);
+        tel.qPa = vState.gear === 0 ? 0 : env.qPa * (0.3 + frac);
+        tel.heat = vState.heat;
+        tel.plasma = Math.max(0, (vState.heat - 0.45) * 1.8);
+        tel.altKm = env.altKm;
+        tel.boost = vState.revHold;
+        tel.airbrake = vState.decelHold;
+        tel.rollRate = vState.roll;
+        tel.yawRate = vState.yaw;
+        tel.pitchRate = vState.pitch;
+        tel.throttlePulse = vState.revHold ? 0.85 : (vState.decelHold ? -0.85 : 0);
+        engine.updateFlightSynth(0.033, tel, tel.throttlePulse, tel.rollRate, tel.yawRate, tel.pitchRate);
+        document.getElementById('engReadout').textContent = `${vState.gear > 0 ? 'G' + vState.gear : 'N'} · ${spd.toLocaleString()} mph · ${env.label}`;
+      }, 33);
+
+      syncSliders('engine');
+      syncSliders('strike');
+      renderPresetBank();
+      syncPowerBtn();
+    })();
+  </script>
+</body>
+</html>
