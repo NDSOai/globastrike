@@ -17992,65 +17992,137 @@
         ctx.fillStyle = this._vigGrad;
         ctx.fillRect(0, 0, w, h);
 
-        // Cached one-time procedural canopy glass imperfection layer (whisper-faint micro-scratches & dust specks catching sunlight/flashes!)
-        if (!this._windshieldCanvas && typeof document !== 'undefined') {
+        // Crisp micro-dust & subtle canopy edge film (1024x576 cached once) + native-DPR light-reactive beveled micro-scratches!
+        if (!this._windshieldDustCanvas && typeof document !== 'undefined') {
           const wc = document.createElement('canvas');
-          wc.width = 512; wc.height = 288;
+          wc.width = 1024; wc.height = 576;
           const wctx = wc.getContext('2d');
           let ws = 133742;
           const wrand = () => { ws = (ws * 1664525 + 1013904223) >>> 0; return ws / 4294967296; };
-          // Subtle glass edge film smudges
-          for (let sm = 0; sm < 14; sm++) {
+          // Whisper-subtle edge film smudges
+          for (let sm = 0; sm < 12; sm++) {
             const ang = wrand() * Math.PI * 2;
-            const rad = 0.58 + wrand() * 0.44;
-            const sx = 256 + Math.cos(ang) * 256 * rad;
-            const sy = 144 + Math.sin(ang) * 144 * rad;
-            const sr = 28 + wrand() * 58;
+            const rad = 0.62 + wrand() * 0.40;
+            const sx = 512 + Math.cos(ang) * 512 * rad;
+            const sy = 288 + Math.sin(ang) * 288 * rad;
+            const sr = 42 + wrand() * 88;
             const sg = wctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
-            sg.addColorStop(0, `rgba(215, 228, 240, ${(0.045 + wrand() * 0.045).toFixed(3)})`);
-            sg.addColorStop(1, 'rgba(215, 228, 240, 0)');
+            sg.addColorStop(0, `rgba(218, 232, 246, ${(0.032 + wrand() * 0.032).toFixed(3)})`);
+            sg.addColorStop(1, 'rgba(218, 232, 246, 0)');
             wctx.fillStyle = sg;
             wctx.beginPath(); wctx.arc(sx, sy, sr, 0, Math.PI * 2); wctx.fill();
           }
-          // Fine optical hairline micro-scratches (kept softly away from center boresight!)
-          wctx.lineCap = 'round';
-          for (let sc = 0; sc < 42; sc++) {
+          // Tiny sharp micro-dust specks (much finer than before!)
+          for (let dp = 0; dp < 150; dp++) {
             const ang = wrand() * Math.PI * 2;
-            const rad = 0.34 + Math.pow(wrand(), 0.72) * 0.68;
-            const x0 = 256 + Math.cos(ang) * 246 * rad;
-            const y0 = 144 + Math.sin(ang) * 138 * rad;
-            const len = 10 + wrand() * 34;
-            const dirA = wrand() * Math.PI * 2;
-            const bend = (wrand() - 0.5) * 9;
-            const x1 = x0 + Math.cos(dirA) * len;
-            const y1 = y0 + Math.sin(dirA) * len;
-            const cx1 = (x0 + x1) * 0.5 - Math.sin(dirA) * bend;
-            const cy1 = (y0 + y1) * 0.5 + Math.cos(dirA) * bend;
-            wctx.strokeStyle = `rgba(232, 242, 255, ${(0.12 + wrand() * 0.16).toFixed(3)})`;
-            wctx.lineWidth = 0.45 + wrand() * 0.45;
-            wctx.beginPath(); wctx.moveTo(x0, y0); wctx.quadraticCurveTo(cx1, cy1, x1, y1); wctx.stroke();
-          }
-          // Tiny micro-dust flecks & faint pitted specks on canopy acrylic
-          for (let dp = 0; dp < 120; dp++) {
-            const ang = wrand() * Math.PI * 2;
-            const rad = 0.24 + Math.pow(wrand(), 0.65) * 0.78;
-            const dx = 256 + Math.cos(ang) * 252 * rad;
-            const dy = 144 + Math.sin(ang) * 140 * rad;
-            const dr = 0.45 + Math.pow(wrand(), 2.2) * 1.45;
-            wctx.fillStyle = `rgba(225, 236, 248, ${(0.14 + wrand() * 0.24).toFixed(3)})`;
+            const rad = 0.28 + Math.pow(wrand(), 0.68) * 0.74;
+            const dx = 512 + Math.cos(ang) * 504 * rad;
+            const dy = 288 + Math.sin(ang) * 280 * rad;
+            const dr = 0.40 + Math.pow(wrand(), 2.6) * 0.95;
+            wctx.fillStyle = `rgba(232, 242, 255, ${(0.12 + wrand() * 0.22).toFixed(3)})`;
             wctx.beginPath(); wctx.arc(dx, dy, dr, 0, Math.PI * 2); wctx.fill();
           }
-          this._windshieldCanvas = wc;
+          this._windshieldDustCanvas = wc;
+
+          // Pre-generate 68 tiny hairline micro-scratches in normalized canopy coords (rendered live at native DPR with anisotropic bevels!)
+          const scratches = [];
+          for (let sc = 0; sc < 68; sc++) {
+            const ang = wrand() * Math.PI * 2;
+            const rad = 0.30 + Math.pow(wrand(), 0.70) * 0.70;
+            const nxS = 0.5 + Math.cos(ang) * 0.48 * rad;
+            const nyS = 0.5 + Math.sin(ang) * 0.47 * rad;
+            const dirA = wrand() * Math.PI * 2;
+            scratches.push({
+              nx: nxS, ny: nyS,
+              len: 5.0 + Math.pow(wrand(), 1.5) * 14.0, // crisp tiny 5-19 CSS px micro-scratches!
+              ang: dirA,
+              cosA: Math.cos(dirA), sinA: Math.sin(dirA),
+              bend: (wrand() - 0.5) * 3.8,
+              w: 0.42 + wrand() * 0.34,
+              depth: 0.55 + wrand() * 0.45
+            });
+          }
+          this._windshieldScratches = scratches;
         }
-        if (this._windshieldCanvas) {
-          const sunFwdDot = Math.max(0, this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2]);
-          const dayLit = Math.max(0, Math.min(1, (this._lastNad[0] * this.sunDir[0] + this._lastNad[1] * this.sunDir[1] + this._lastNad[2] * this.sunDir[2] + 0.25) / 0.65));
-          const glassGlint = 0.052 + Math.pow(sunFwdDot, 2.4) * 0.095 + dayLit * 0.025 + Math.min(0.10, blastFlashHud * 0.12 + heat * 0.08);
+        if (this._windshieldDustCanvas) {
+          // Project Sun (and/or active impact flash / reentry glow) into canopy screen space for physical directional bevel lighting!
+          const sunFwd = this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2];
+          const sunRgt = this.shipRight[0] * this.sunDir[0] + this.shipRight[1] * this.sunDir[1] + this.shipRight[2] * this.sunDir[2];
+          const sunUp  = this.shipUp[0] * this.sunDir[0] + this.shipUp[1] * this.sunDir[1] + this.shipUp[2] * this.sunDir[2];
+          const fovRadW = ((this.shipFov || 51) * Math.PI) / 180;
+          const tanHalfW = Math.tan(fovRadW * 0.5);
+          const aspW = w / Math.max(1, h);
+          const denomS = Math.max(0.22, sunFwd);
+          const sunScrX = cx + (sunRgt / (denomS * tanHalfW * aspW)) * (w * 0.5);
+          const sunScrY = cy - (sunUp  / (denomS * tanHalfW)) * (h * 0.5);
+          const sunVis = Math.max(0, Math.min(1, (sunFwd + 0.35) / 1.15));
+          const dayLit = Math.max(0, Math.min(1, (this._lastNad[0] * this.sunDir[0] + this._lastNad[1] * this.sunDir[1] + this._lastNad[2] * this.sunDir[2] + 0.28) / 0.68));
+          const flashBoost = Math.min(1.0, blastFlashHud * 1.15 + heat * 0.45);
+          const lx = blastFlashHud > 0.12 ? (sunScrX * 0.35 + cx * 0.65) : sunScrX;
+          const ly = blastFlashHud > 0.12 ? (sunScrY * 0.35 + cy * 0.65) : sunScrY;
+          const diag = Math.hypot(w, h);
+
+          // 1) Faint light-reactive micro-dust flecks
+          const dustAlpha = Math.min(0.16, 0.036 + Math.pow(Math.max(0, sunFwd), 2.2) * 0.085 + dayLit * 0.020 + flashBoost * 0.065);
           ctx.save();
           ctx.globalCompositeOperation = 'screen';
-          ctx.globalAlpha = Math.min(0.18, glassGlint);
-          ctx.drawImage(this._windshieldCanvas, 0, 0, w, h);
+          ctx.globalAlpha = dustAlpha;
+          ctx.drawImage(this._windshieldDustCanvas, 0, 0, w, h);
           ctx.restore();
+
+          // 2) Tiny anisotropic beveled micro-scratches (shadow groove opposite light + sunlit specular lip toward light!)
+          const scratches = this._windshieldScratches;
+          if (scratches && (dayLit > 0.04 || sunVis > 0.06 || flashBoost > 0.04)) {
+            const warmTint = Math.min(1, Math.pow(Math.max(0, sunFwd), 2.0) * 0.65 + flashBoost * 0.85);
+            const hiR = Math.round(224 + warmTint * 31);
+            const hiG = Math.round(238 + warmTint * 6 - flashBoost * 22);
+            const hiB = Math.round(255 - warmTint * 52 - flashBoost * 40);
+            const baseDrive = 0.042 * dayLit + 0.135 * Math.pow(sunVis, 1.8) + 0.16 * flashBoost;
+            ctx.save();
+            ctx.lineCap = 'round';
+            for (let i = 0; i < scratches.length; i++) {
+              const sc = scratches[i];
+              const sx = sc.nx * w;
+              const sy = sc.ny * h;
+              const toLx = lx - sx, toLy = ly - sy;
+              const dL = Math.hypot(toLx, toLy) || 1;
+              const uLx = toLx / dL, uLy = toLy / dL;
+              // Spatial glare around projected light source + anisotropic groove catch perpendicular to light ray!
+              const spatial = 0.24 + 0.76 * Math.exp(-dL / (diag * 0.56));
+              const perpCatch = Math.abs(sc.cosA * uLy - sc.sinA * uLx);
+              const aniso = 0.28 + 0.72 * Math.pow(perpCatch, 1.7);
+              const alpha = Math.min(0.24, baseDrive * spatial * aniso * sc.depth);
+              if (alpha < 0.012) continue;
+
+              const halfL = sc.len * 0.5 * dpr;
+              const x0 = sx - sc.cosA * halfL, y0 = sy - sc.sinA * halfL;
+              const x1 = sx + sc.cosA * halfL, y1 = sy + sc.sinA * halfL;
+              const bPx = sc.bend * dpr;
+              const mx = sx - sc.sinA * bPx, my = sy + sc.cosA * bPx;
+              const lw = sc.w * dpr;
+
+              // Subtle dark micro-bevel underside (offset away from light source)
+              const shOff = 0.65 * dpr;
+              ctx.globalCompositeOperation = 'source-over';
+              ctx.strokeStyle = `rgba(3, 8, 16, ${(alpha * 0.58).toFixed(3)})`;
+              ctx.lineWidth = lw * 1.15;
+              ctx.beginPath();
+              ctx.moveTo(x0 - uLx * shOff, y0 - uLy * shOff);
+              ctx.quadraticCurveTo(mx - uLx * shOff, my - uLy * shOff, x1 - uLx * shOff, y1 - uLy * shOff);
+              ctx.stroke();
+
+              // Razor-fine sunlit bevel highlight edge (offset slightly toward light source)
+              const hiOff = 0.45 * dpr;
+              ctx.globalCompositeOperation = 'screen';
+              ctx.strokeStyle = `rgba(${hiR}, ${hiG}, ${hiB}, ${alpha.toFixed(3)})`;
+              ctx.lineWidth = lw;
+              ctx.beginPath();
+              ctx.moveTo(x0 + uLx * hiOff, y0 + uLy * hiOff);
+              ctx.quadraticCurveTo(mx + uLx * hiOff, my + uLy * hiOff, x1 + uLx * hiOff, y1 + uLy * hiOff);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         }
       }
 
