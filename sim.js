@@ -1190,34 +1190,34 @@
         shaper.curve = curve;
         shaper.oversample = '2x';
 
-        // Tight 48 Hz high-pass blocker directly after WaveShaper (removes nauseating sub-45 Hz ear-pressure mud!)
+        // Gentle 34 Hz sub-DC blocker (preserves rich deep sub-bass while blocking sub-30 Hz DC offset!)
         const dcBlock = ctx.createBiquadFilter();
         dcBlock.type = 'highpass';
-        dcBlock.frequency.value = 48;
+        dcBlock.frequency.value = 34;
         dcBlock.Q.value = 0.707;
 
-        // Balanced sporty exhaust sculpting (115 Hz tight punch + 285 Hz throaty bark + 520 Hz boxiness scoop + 3.4 kHz silk rolloff)
+        // Warm deep luxury-sport exhaust sculpting (76 Hz deep chest warmth + 185 Hz velvety purr + 420 Hz nasal/propeller scoop + 2.4 kHz silk rolloff)
         const bodyEQ = ctx.createBiquadFilter();
         bodyEQ.type = 'peaking';
-        bodyEQ.frequency.value = 115;
+        bodyEQ.frequency.value = 76;
         bodyEQ.Q.value = 0.85;
-        bodyEQ.gain.value = 1.4;
+        bodyEQ.gain.value = 2.4;
 
         const growlEQ = ctx.createBiquadFilter();
         growlEQ.type = 'peaking';
-        growlEQ.frequency.value = 285;
-        growlEQ.Q.value = 0.90;
-        growlEQ.gain.value = 1.6;
+        growlEQ.frequency.value = 185;
+        growlEQ.Q.value = 0.85;
+        growlEQ.gain.value = 1.4;
 
         const scoopEQ = ctx.createBiquadFilter();
         scoopEQ.type = 'peaking';
-        scoopEQ.frequency.value = 520;
-        scoopEQ.Q.value = 1.15;
-        scoopEQ.gain.value = -2.4;
+        scoopEQ.frequency.value = 420;
+        scoopEQ.Q.value = 1.05;
+        scoopEQ.gain.value = -3.6;
 
         const highCut = ctx.createBiquadFilter();
         highCut.type = 'lowpass';
-        highCut.frequency.value = 3400;
+        highCut.frequency.value = 2400;
         highCut.Q.value = 0.707;
 
         const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -1247,72 +1247,82 @@
         chugVca.gain.value = 0.86;
         engineMix.connect(shaper).connect(dcBlock).connect(engineLP1).connect(engineLP2).connect(chugVca).connect(flightBus);
 
-        // Clean Tight Exhaust Body Bus (BYPASSES WaveShaper, high-passed at 46 Hz -> punchy sports-car resonance, zero woozy infrasonic hum!)
+        // Rich Clean Deep-Bass Foundation Bus (BYPASSES WaveShaper -> warm deep chest bass without mud or clipping!)
         const subHP = ctx.createBiquadFilter();
         subHP.type = 'highpass';
-        subHP.frequency.value = 46;
+        subHP.frequency.value = 30;
         subHP.Q.value = 0.707;
         const subLP = ctx.createBiquadFilter();
         subLP.type = 'lowpass';
-        subLP.frequency.value = 210;
+        subLP.frequency.value = 155;
         subLP.Q.value = 0.707;
         const subBus = ctx.createGain();
-        subBus.gain.value = 0.56;
+        subBus.gain.value = 0.84;
         subHP.connect(subLP).connect(subBus).connect(chugVca);
 
         const oscSub = ctx.createOscillator();
         oscSub.type = 'triangle';
-        oscSub.frequency.value = 68;
-        const gSub = ctx.createGain(); gSub.gain.value = 0.16;
+        oscSub.frequency.value = 52;
+        const gSub = ctx.createGain(); gSub.gain.value = 0.22;
         oscSub.connect(gSub).connect(subHP);
 
         const oscDeepSub = ctx.createOscillator();
         oscDeepSub.type = 'sine';
-        oscDeepSub.frequency.value = 44;
-        const gDeepSub = ctx.createGain(); gDeepSub.gain.value = 0.085;
+        oscDeepSub.frequency.value = 34;
+        const gDeepSub = ctx.createGain(); gDeepSub.gain.value = 0.26;
         oscDeepSub.connect(gDeepSub).connect(subHP);
 
-        // Warm Tight Firing-Order Sub-Saw (high-passed at 78 Hz so it adds dry exhaust bite without mud!)
+        // Custom Velvety Sport-Exhaust Harmonic Wave (warm 1st/2nd/3rd/5th partials, ZERO harsh buzzing propeller/sawtooth upper harmonics!)
+        const warmEngineWave = ctx.createPeriodicWave
+          ? ctx.createPeriodicWave(
+              new Float32Array([0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+              new Float32Array([0, 1.0, 0.56, 0.28, 0.14, 0.08, 0.035])
+            )
+          : null;
+
+        // Warm Analog Sub-Purr ("Igor's Theme" lush low warmth, smoothed triangle -> zero harsh buzz!)
         const oscIgorSaw = ctx.createOscillator();
-        oscIgorSaw.type = 'sawtooth';
-        oscIgorSaw.frequency.value = 68 * 0.50;
+        if (warmEngineWave) oscIgorSaw.setPeriodicWave(warmEngineWave);
+        else oscIgorSaw.type = 'triangle';
+        oscIgorSaw.frequency.value = 52 * 0.50;
         const igorHP = ctx.createBiquadFilter();
         igorHP.type = 'highpass';
-        igorHP.frequency.value = 78;
+        igorHP.frequency.value = 52;
         igorHP.Q.value = 0.707;
-        const gIgorSaw = ctx.createGain(); gIgorSaw.gain.value = 0.095;
+        const gIgorSaw = ctx.createGain(); gIgorSaw.gain.value = 0.11;
         oscIgorSaw.connect(igorHP).connect(gIgorSaw).connect(engineMix);
 
-        // Exotic Upper-Rev Harmonic Snarl (Porsche flat-6 / Audi TT RS 2.5L / Aston coupe rev bite!)
+        // Subtle Exotic Upper-Rev Silk Overtone (only opens softly at high throttle/RPM!)
         const oscExoticHi = ctx.createOscillator();
-        oscExoticHi.type = 'sawtooth';
-        oscExoticHi.frequency.value = 68 * 2.003;
+        oscExoticHi.type = 'triangle';
+        oscExoticHi.frequency.value = 52 * 2.002;
         const gExoticHi = ctx.createGain(); gExoticHi.gain.value = 0.0001;
         oscExoticHi.connect(gExoticHi).connect(engineMix);
 
-        // Core Sporty Exhaust Fundamental + Tight Twin-Pipe Detune + Inline-5 1.25x Growl + Clean Fifth
+        // Velvety Sporty-Car Primary Exhaust Bank (smooth custom waves & triangles -> ZERO airplane-propeller buzz!)
         const oscRoot = ctx.createOscillator();
-        oscRoot.type = 'sawtooth';
-        oscRoot.frequency.value = 68;
-        const gRoot = ctx.createGain(); gRoot.gain.value = 0.24;
+        if (warmEngineWave) oscRoot.setPeriodicWave(warmEngineWave);
+        else oscRoot.type = 'triangle';
+        oscRoot.frequency.value = 52;
+        const gRoot = ctx.createGain(); gRoot.gain.value = 0.26;
         oscRoot.connect(gRoot).connect(engineMix);
 
         const oscDetune = ctx.createOscillator();
-        oscDetune.type = 'sawtooth';
-        oscDetune.frequency.value = 68 * 1.0028; // Tight sporty twin-exhaust purr (zero seasick slow beating!)
+        oscDetune.type = 'triangle';
+        oscDetune.frequency.value = 52 * 1.0024;
         const gDetune = ctx.createGain(); gDetune.gain.value = 0.16;
         oscDetune.connect(gDetune).connect(engineMix);
 
         const oscFiveCyl = ctx.createOscillator();
-        oscFiveCyl.type = 'sawtooth';
-        oscFiveCyl.frequency.value = 68 * 1.25; // Signature 2.5-order Audi TT RS inline-5 throatiness!
-        const gFiveCyl = ctx.createGain(); gFiveCyl.gain.value = 0.15;
+        oscFiveCyl.type = 'triangle';
+        oscFiveCyl.frequency.value = 52 * 1.25; // Smooth Audi TT RS inline-5 vocal warmth (triangle, not buzzy saw!)
+        const gFiveCyl = ctx.createGain(); gFiveCyl.gain.value = 0.13;
         oscFiveCyl.connect(gFiveCyl).connect(engineMix);
 
         const oscFifth = ctx.createOscillator();
-        oscFifth.type = 'triangle';
-        oscFifth.frequency.value = 68 * 1.50;
-        const gFifth = ctx.createGain(); gFifth.gain.value = 0.14;
+        oscFifth.type = 'sine';
+        oscFifth.frequency.value = 52 * 1.50;
+        const gFifth = ctx.createGain(); gFifth.gain.value = 0.13;
         oscFifth.connect(gFifth).connect(engineMix);
 
         // Post-Shaper Glassy Deep-Space Hull Chords (bypasses shaper & 180 Hz LP so vacuum hull harmonics stay pure & lush!)
@@ -1357,33 +1367,34 @@
         } else {
           chugLfo.type = 'triangle';
         }
-        chugLfo.frequency.value = 7.4;
-        const lfoFilterGain = ctx.createGain(); lfoFilterGain.gain.value = 58;
-        const lfoAmpGain = ctx.createGain(); lfoAmpGain.gain.value = 0.12;
-        const lfoGritGain = ctx.createGain(); lfoGritGain.gain.value = 0.11;
-        const lfoPitchGain = ctx.createGain(); lfoPitchGain.gain.value = 1.8; // Crisp micro combustion bite only (zero seasick pitch vibrato!)
+        // Soft Low-Frequency Organic Exhaust Chug LFO (3.6-8.4 Hz velvety cam pulse — NEVER fast 15-22 Hz airplane-propeller flutter!)
+        chugLfo.frequency.value = 3.8;
+        const lfoFilterGain = ctx.createGain(); lfoFilterGain.gain.value = 26;
+        const lfoAmpGain = ctx.createGain(); lfoAmpGain.gain.value = 0.042;
+        const lfoGritGain = ctx.createGain(); lfoGritGain.gain.value = 0.042;
+        const lfoPitchGain = ctx.createGain(); lfoPitchGain.gain.value = 0.8; // Practically zero pitch vibrato!
         chugLfo.connect(lfoFilterGain).connect(engineLP1.frequency);
         chugLfo.connect(lfoAmpGain).connect(chugVca.gain);
         chugLfo.connect(lfoGritGain).connect(gritVca.gain);
         chugLfo.connect(lfoPitchGain).connect(oscRoot.detune);
 
-        // Uneven Performance Cam Lope (incommensurate 2.37 Hz rhythm creates organic imperfect cylinder accents!)
+        // Uneven Performance Cam Lope (incommensurate 1.57 Hz breathing rhythm for natural imperfect chug cadence!)
         const lopeLfo = ctx.createOscillator();
-        lopeLfo.type = 'triangle';
-        lopeLfo.frequency.value = 2.37;
-        const lopeFilterGain = ctx.createGain(); lopeFilterGain.gain.value = 26;
-        const lopeAmpGain = ctx.createGain(); lopeAmpGain.gain.value = 0.055;
+        lopeLfo.type = 'sine';
+        lopeLfo.frequency.value = 1.57;
+        const lopeFilterGain = ctx.createGain(); lopeFilterGain.gain.value = 18;
+        const lopeAmpGain = ctx.createGain(); lopeAmpGain.gain.value = 0.032;
         lopeLfo.connect(lopeFilterGain).connect(engineLP1.frequency);
         lopeLfo.connect(lopeAmpGain).connect(chugVca.gain);
 
-        // Irrational-Ratio Timing-Jitter LFO (0.61 Hz) nudging chug cadence & filter (tiny ±1.5c detune -> zero warped-tape wobble!)
+        // Irrational-Ratio Timing-Jitter LFO (0.53 Hz) giving organic non-looping chug timing & subtle warmth
         const driftLfo = ctx.createOscillator();
         driftLfo.type = 'sine';
-        driftLfo.frequency.value = 0.61;
-        const driftChugGain = ctx.createGain(); driftChugGain.gain.value = 1.05;
-        const driftDetuneGain = ctx.createGain(); driftDetuneGain.gain.value = 1.5;
-        const driftIgorGain = ctx.createGain(); driftIgorGain.gain.value = 2.0;
-        const driftFiltGain = ctx.createGain(); driftFiltGain.gain.value = 22.0;
+        driftLfo.frequency.value = 0.53;
+        const driftChugGain = ctx.createGain(); driftChugGain.gain.value = 0.65;
+        const driftDetuneGain = ctx.createGain(); driftDetuneGain.gain.value = 1.2;
+        const driftIgorGain = ctx.createGain(); driftIgorGain.gain.value = 1.5;
+        const driftFiltGain = ctx.createGain(); driftFiltGain.gain.value = 14.0;
         driftLfo.connect(driftChugGain).connect(chugLfo.frequency);
         driftLfo.connect(driftDetuneGain).connect(oscDetune.detune);
         driftLfo.connect(driftIgorGain).connect(oscIgorSaw.detune);
@@ -1813,78 +1824,78 @@
         // Progressive sporty intensity curve across speed regimes (keeps building as you rev up!)
         const speedIntensity = Math.min(1.0, Math.max(0, (logSpd - 2.0) / 14.0));
 
-        // Sporty Car / Audi TT RS 2.5L Inline-5 / Flat-6 fundamental (64 Hz tight sporty idle -> 175 Hz crisp redline snarl, zero nauseating sub-drone!)
-        const gearBase = 64 + gear * 7.2;
+        // Deep Velvety Sporty-Coupe / Audi TT RS / Aston Fundamental (48 Hz warm bass idle -> 132 Hz silky rev purr — ZERO propeller buzz!)
+        const gearBase = 48 + gear * 5.6;
         const bankLoad = Math.abs(st.bankRad || 0) * Math.min(1, spd / 260) * inAtmo;
         const strain = Math.min(1.15, Math.max(0, accelNorm * 0.65) + thUp * 0.38 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.28);
         const decelDrop = 1.0 - (thDown > 0.15 && spd > 12 ? thDown * 0.085 : 0);
-        const pitchBend = (1.0 + pitchUp * 0.028 - pitchDown * 0.012) * decelDrop;
-        const f0 = Math.max(58, (gearBase + rpm * 46 + strain * 12 + speedIntensity * 16) * (1 + this.shiftEnv) * pitchBend);
+        const pitchBend = (1.0 + pitchUp * 0.025 - pitchDown * 0.012) * decelDrop;
+        const f0 = Math.max(44, (gearBase + rpm * 36 + strain * 9.5 + speedIntensity * 12) * (1 + this.shiftEnv) * pitchBend);
 
-        // Clean Harmonic Sport-Exhaust Voicing (1.0x tight body + restrained 0.5x firing warmth + 1.25x inline-5 + 1.5x fifth + 2.0x rev snarl!)
-        n.oscSub.frequency.setTargetAtTime(f0, now, 0.042);
-        n.oscDeepSub.frequency.setTargetAtTime(Math.max(42, f0 * 0.50), now, 0.055);
-        n.oscIgorSaw.frequency.setTargetAtTime(Math.max(34, f0 * 0.50), now, 0.050);
-        n.gIgorSaw.gain.setTargetAtTime(0.085 + Math.min(0.06, thUp * 0.045 + strain * 0.03 + inSpace * 0.025), now, 0.075);
-        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.003 + thUp * 0.002), now, 0.040);
-        const exoticLvl = Math.min(0.13, Math.pow(rpm, 1.45) * (0.38 + 0.62 * thUp) * 0.14 * (0.35 + inAtmo * 0.65));
-        n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.048);
+        // Rich Deep-Bass Foundation + Silky Custom-Wave Sport-Coupe Purr (ZERO raw sawtooth/propeller harshness!)
+        n.oscSub.frequency.setTargetAtTime(f0, now, 0.044);
+        n.oscDeepSub.frequency.setTargetAtTime(Math.max(30, f0 * 0.50), now, 0.058);
+        n.oscIgorSaw.frequency.setTargetAtTime(Math.max(30, f0 * 0.50), now, 0.052);
+        n.gIgorSaw.gain.setTargetAtTime(0.10 + Math.min(0.06, thUp * 0.045 + strain * 0.03 + inSpace * 0.03), now, 0.075);
+        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.002 + thUp * 0.002), now, 0.042);
+        const exoticLvl = Math.min(0.085, Math.pow(rpm, 1.7) * (0.32 + 0.68 * thUp) * 0.095 * (0.35 + inAtmo * 0.65));
+        n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.050);
 
-        n.oscRoot.frequency.setTargetAtTime(f0, now, 0.038);
-        n.oscDetune.frequency.setTargetAtTime(f0 * (1.0028 + strain * 0.0018 + pitchUp * 0.002), now, 0.045);
-        n.oscFiveCyl.frequency.setTargetAtTime(f0 * (1.25 + turnMag * 0.002), now, 0.045);
-        n.gFiveCyl.gain.setTargetAtTime(0.15 * (0.50 + inAtmo * 0.50), now, 0.085);
-        n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.0025 + pitchUp * 0.002), now, 0.045);
+        n.oscRoot.frequency.setTargetAtTime(f0, now, 0.040);
+        n.oscDetune.frequency.setTargetAtTime(f0 * (1.0024 + strain * 0.0014 + pitchUp * 0.0016), now, 0.046);
+        n.oscFiveCyl.frequency.setTargetAtTime(f0 * (1.25 + turnMag * 0.0018), now, 0.046);
+        n.gFiveCyl.gain.setTargetAtTime(0.125 * (0.50 + inAtmo * 0.50), now, 0.085);
+        n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.002 + pitchUp * 0.0018), now, 0.046);
 
-        // Glassy post-shaper starship hull chords (whisper-subtle in atmo -> clean harmonic bed in vacuum!)
+        // Glassy post-shaper starship hull chords (whisper-subtle in atmo -> clean lush harmonic bed in vacuum!)
         n.oscChordA.frequency.setTargetAtTime(f0 * (1.50 + inSpace * 0.50 + pitchDown * 0.02), now, 0.10);
         n.oscChordB.frequency.setTargetAtTime(f0 * (2.00 + inSpace * 0.25 + pitchDown * 0.015), now, 0.11);
-        n.gChordA.gain.setTargetAtTime(0.022 + inSpace * 0.085 + bankLoad * 0.02 + pitchDown * 0.02, now, 0.09);
-        n.gChordB.gain.setTargetAtTime(0.015 + inSpace * 0.055 + turnMag * 0.015 + pitchDown * 0.015, now, 0.09);
+        n.gChordA.gain.setTargetAtTime(0.020 + inSpace * 0.085 + bankLoad * 0.02 + pitchDown * 0.02, now, 0.09);
+        n.gChordB.gain.setTargetAtTime(0.014 + inSpace * 0.055 + turnMag * 0.015 + pitchDown * 0.015, now, 0.09);
 
-        // Balanced Sporty Exhaust Body & Midrange Bark EQ
-        n.bodyEQ.gain.setTargetAtTime(1.4 + pitchUp * 0.8 - pitchDown * 0.6 + inSpace * 0.5, now, 0.065);
-        n.growlEQ.gain.setTargetAtTime(1.6 + thUp * 1.5 - thDown * 0.7, now, 0.055);
+        // Deep Chest Bass & Warm Velvety Midrange Sculpting
+        n.bodyEQ.gain.setTargetAtTime(2.4 + pitchUp * 0.7 - pitchDown * 0.5 + inSpace * 0.6, now, 0.065);
+        n.growlEQ.gain.setTargetAtTime(1.4 + thUp * 1.2 - thDown * 0.6, now, 0.055);
 
-        // Crisp Sporty Exhaust Filter Sweep (brighter & punchier than murky sub-drone!)
-        const throttleCutBias = thUp * 220 - thDown * 120;
+        // Velvety Low-Pass Purr Sweep (155..820 Hz -> warm luxury coupe exhaust, never harsh buzzing mid-highs!)
+        const throttleCutBias = thUp * 155 - thDown * 75;
         const denseDark = isDenseWorld ? 0.88 : 1.0;
-        const spaceCut = 240 + speedIntensity * 135 + thUp * 85 - thDown * 35;
-        const atmoCut  = 255 + rpm * 420 + strain * 250 + speedIntensity * 220 + turnMag * 85 + throttleCutBias;
+        const spaceCut = 170 + speedIntensity * 95 + thUp * 55 - thDown * 25;
+        const atmoCut  = 175 + rpm * 245 + strain * 165 + speedIntensity * 135 + turnMag * 55 + throttleCutBias;
         const cut1 = (inSpace * spaceCut + inAtmo * atmoCut) * denseDark;
-        const safeCut = Math.max(175, Math.min(1650, cut1));
-        n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.042);
-        n.engineLP1.Q.setTargetAtTime(0.76 + thUp * 0.30 + turnMag * 0.18 + bankLoad * 0.14, now, 0.062);
-        n.engineLP2.frequency.setTargetAtTime(safeCut * 1.70, now, 0.052);
+        const safeCut = Math.max(145, Math.min(860, cut1));
+        n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.048);
+        n.engineLP1.Q.setTargetAtTime(0.68 + thUp * 0.22 + turnMag * 0.14 + bankLoad * 0.10, now, 0.065);
+        n.engineLP2.frequency.setTargetAtTime(safeCut * 1.65, now, 0.055);
 
-        // Rhythmic-but-Imperfect Performance Cam Chug (tactile cylinder pulse via filter + exhaust puff + VCA, ZERO seasick pitch wobble!)
-        const chugHz = 7.4 + rpm * 12.5 + gear * 1.4;
-        n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.048);
-        const lowSpdChug = 0.62 + (1.0 - Math.min(1.0, spd / 1200)) * 0.52;
-        const chugDepth = (1.0 - inSpace * 0.45) * lowSpdChug;
+        // Subtle, Deep, Imperfect Rhythmic Exhaust Chug (3.6..8.4 Hz velvety cam lope — ZERO fast propeller chopping!)
+        const chugHz = 3.6 + rpm * 3.4 + gear * 0.42;
+        n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.055);
+        const lowSpdChug = 0.48 + (1.0 - Math.min(1.0, spd / 1600)) * 0.52;
+        const chugDepth = (1.0 - inSpace * 0.52) * lowSpdChug;
         const chugDepthClamped = Math.min(1.0, chugDepth);
-        const chugFiltMod = Math.min(safeCut * 0.30, 88 * chugDepthClamped * (0.65 + rpm * 0.35));
-        n.lfoFilterGain.gain.setTargetAtTime(chugFiltMod, now, 0.050);
-        n.lfoAmpGain.gain.setTargetAtTime(0.13 * chugDepthClamped, now, 0.050);
-        n.lfoPitchGain.gain.setTargetAtTime(1.8 * chugDepthClamped * (0.65 + thUp * 0.35), now, 0.055);
-        // Organic imperfect timing jitter (~14% non-repeating sway in cylinder cadence!)
-        n.driftChugGain.gain.setTargetAtTime(chugHz * 0.14, now, 0.075);
-        n.driftFiltGain.gain.setTargetAtTime(Math.min(safeCut * 0.12, 26.0), now, 0.075);
-        n.chugVca.gain.setTargetAtTime(Math.max(0.32, (0.86 + speedIntensity * 0.08) * (1 - this.shiftCut)), now, 0.024);
+        const chugFiltMod = Math.min(safeCut * 0.17, 34 * chugDepthClamped * (0.65 + rpm * 0.35));
+        n.lfoFilterGain.gain.setTargetAtTime(chugFiltMod, now, 0.055);
+        n.lfoAmpGain.gain.setTargetAtTime(0.048 * chugDepthClamped, now, 0.055);
+        n.lfoPitchGain.gain.setTargetAtTime(0.8 * chugDepthClamped, now, 0.060);
+        // Organic non-repeating timing imperfection (~18% gentle cadence sway so it breathes like a real performance cam!)
+        n.driftChugGain.gain.setTargetAtTime(chugHz * 0.18, now, 0.080);
+        n.driftFiltGain.gain.setTargetAtTime(Math.min(safeCut * 0.09, 16.0), now, 0.080);
+        n.chugVca.gain.setTargetAtTime(Math.max(0.32, (0.88 + speedIntensity * 0.06) * (1 - this.shiftCut)), now, 0.024);
 
-        // Uneven Performance Cam Lope (incommensurate 2.37+ Hz rhythm adds subtle irregular off-beat chug accents!)
-        const lopeAmt = (1.0 - inSpace * 0.58) * (1.0 - Math.min(0.68, speedIntensity * 0.85));
-        n.lopeLfo.frequency.setTargetAtTime(2.37 + rpm * 1.85 + gear * 0.32, now, 0.075);
-        const lopeFiltMod = Math.min(safeCut * 0.14, 34 * lopeAmt);
-        n.lopeFilterGain.gain.setTargetAtTime(lopeFiltMod, now, 0.075);
-        n.lopeAmpGain.gain.setTargetAtTime(0.062 * lopeAmt, now, 0.075);
+        // Uneven Performance Cam Lope (incommensurate 1.57+ Hz breathing adds subtle irregular off-beat depth!)
+        const lopeAmt = (1.0 - inSpace * 0.60) * (1.0 - Math.min(0.65, speedIntensity * 0.85));
+        n.lopeLfo.frequency.setTargetAtTime(1.57 + rpm * 1.15 + gear * 0.18, now, 0.080);
+        const lopeFiltMod = Math.min(safeCut * 0.10, 20 * lopeAmt);
+        n.lopeFilterGain.gain.setTargetAtTime(lopeFiltMod, now, 0.080);
+        n.lopeAmpGain.gain.setTargetAtTime(0.036 * lopeAmt, now, 0.080);
 
-        // Calibrated pre-shaper headroom + punchy rhythmic exhaust rasp/puff
-        n.engineMix.gain.setTargetAtTime(0.52 + rpm * 0.10 + strain * 0.09 + thUp * 0.07 + speedIntensity * 0.06, now, 0.055);
-        n.gritFilter.frequency.setTargetAtTime(240 + rpm * 340 + strain * 210 + speedIntensity * 145, now, 0.052);
-        const gritBase = (0.12 + rpm * 0.075 + strain * 0.085 + speedIntensity * 0.04) * (0.34 + inAtmo * 0.66);
-        n.gritVca.gain.setTargetAtTime(gritBase, now, 0.052);
-        n.lfoGritGain.gain.setTargetAtTime(gritBase * 0.78 * chugDepthClamped, now, 0.050);
+        // Calibrated pre-shaper headroom + soft low-frequency exhaust rumble (trimmed so it NEVER sounds like propeller wind-chop!)
+        n.engineMix.gain.setTargetAtTime(0.50 + rpm * 0.09 + strain * 0.08 + thUp * 0.06 + speedIntensity * 0.05, now, 0.055);
+        n.gritFilter.frequency.setTargetAtTime(145 + rpm * 155 + strain * 115 + speedIntensity * 75, now, 0.055);
+        const gritBase = (0.058 + rpm * 0.038 + strain * 0.045 + speedIntensity * 0.02) * (0.34 + inAtmo * 0.66);
+        n.gritVca.gain.setTargetAtTime(gritBase, now, 0.055);
+        n.lfoGritGain.gain.setTargetAtTime(gritBase * 0.68 * chugDepthClamped, now, 0.055);
 
         // Centered Stereo Turn Imaging on Main Engine Bus (±0.14 keeps sub-bass anchored!)
         if (n.panner) {
