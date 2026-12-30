@@ -2986,3 +2986,410 @@ body.bright-world .touch-roll-cluster {
   background: rgba(255, 92, 102, 0.24);
   border-color: rgba(255, 172, 180, 0.44);
 }
+
+
+/* ==========================================================================
+   LAUNCH SPLASH SCREEN, GUIDED TUTORIALS, LEGAL MODAL & DUAL-TAB SOUND LAB
+   ========================================================================== */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 42%, rgba(8, 16, 30, 0.42), rgba(3, 6, 12, 0.80));
+  backdrop-filter: blur(8px) saturate(120%);
+  -webkit-backdrop-filter: blur(8px) saturate(120%);
+  opacity: 1;
+  transition: opacity 0.28s ease;
+}
+
+.splash-overlay.hidden {
+  display: none !important;
+}
+
+.splash-card {
+  width: min(420px, 100%);
+  border-radius: 22px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+}
+
+.splash-inner {
+  padding: 26px 24px 20px;
+  gap: 20px;
+  align-items: center;
+  text-align: center;
+}
+
+.splash-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+
+.splash-logo {
+  height: 22px;
+  width: auto;
+  filter: drop-shadow(0 2px 16px rgba(140, 212, 255, 0.28));
+  opacity: 0.96;
+}
+
+.splash-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.splash-cta-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.splash-play-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 11px 18px;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  border-radius: 13px;
+  color: #f4fbff;
+  background: linear-gradient(180deg, rgba(96, 198, 255, 0.42), rgba(44, 134, 218, 0.36));
+  border: 1px solid rgba(176, 232, 255, 0.56);
+  box-shadow: 0 10px 28px rgba(32, 120, 210, 0.28), inset 0 1px 0 rgba(242, 252, 255, 0.42);
+}
+
+.splash-play-btn:hover {
+  background: linear-gradient(180deg, rgba(114, 208, 255, 0.54), rgba(54, 148, 232, 0.48));
+  border-color: rgba(208, 242, 255, 0.75);
+  color: #ffffff;
+}
+
+.splash-tut-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.splash-tut-btn {
+  justify-content: center;
+  padding: 9px 10px;
+  font-size: 11.5px;
+  font-weight: 580;
+  border-radius: 11px;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(220, 240, 255, 0.16);
+}
+
+.splash-tut-btn:hover {
+  background: rgba(140, 212, 255, 0.18);
+  border-color: rgba(182, 232, 255, 0.38);
+  color: #ffffff;
+}
+
+.splash-credits {
+  width: 100%;
+  padding-top: 14px;
+  border-top: 1px solid rgba(220, 240, 255, 0.10);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.splash-copy {
+  font-size: 10.5px;
+  font-weight: 540;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.splash-meta {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.splash-legal-btn {
+  margin-top: 2px;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #9ad8ff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 560;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.splash-legal-btn:hover {
+  color: #d6f1ff;
+}
+
+.legal-overlay {
+  z-index: 96;
+}
+
+.legal-card {
+  width: min(460px, 100%);
+  max-height: min(82dvh, 560px);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.legal-inner {
+  padding: 0;
+  gap: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.legal-body {
+  padding: 12px 16px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.legal-sec h4 {
+  margin: 0 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #bce4ff;
+}
+
+.legal-sec p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.pause-footer-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pause-legal-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 560;
+  color: #9ad8ff;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pause-legal-link:hover {
+  color: #dcf4ff;
+}
+
+.pref-tut-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* Guided Interactive Tutorial Pill (Non-blocking floating coach) */
+.tutorial-pill {
+  position: fixed;
+  top: calc(62px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(340px, calc(100vw - 28px));
+  z-index: 44;
+  border-radius: 16px;
+  border-color: rgba(154, 218, 255, 0.36);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.48);
+}
+
+.tutorial-pill.hidden {
+  display: none !important;
+}
+
+.tutorial-inner {
+  padding: 10px 13px 11px;
+  gap: 5px;
+}
+
+.tut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tut-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #9ad8ff;
+}
+
+.tut-title {
+  font-size: 12.5px;
+  font-weight: 640;
+  color: var(--text-primary);
+}
+
+.tut-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.tut-foot {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tut-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tut-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(220, 240, 255, 0.22);
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.tut-dot.is-done {
+  background: rgba(124, 232, 184, 0.72);
+}
+
+.tut-dot.is-active {
+  background: #9ad8ff;
+  transform: scale(1.25);
+}
+
+.tut-next-btn {
+  padding: 4.5px 11px;
+  font-size: 10.5px;
+  font-weight: 620;
+  color: #eef9ff;
+  background: rgba(112, 208, 255, 0.24);
+  border-color: rgba(164, 228, 255, 0.44);
+}
+
+.tut-next-btn:hover {
+  background: rgba(128, 220, 255, 0.36);
+  color: #ffffff;
+}
+
+/* Dual-Tab Sound Lab (Engine | Strike) */
+.sl-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(220, 240, 255, 0.10);
+}
+
+.sl-mode-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 620;
+  padding: 4.5px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.sl-mode-tab:hover {
+  color: var(--text-primary);
+}
+
+.sl-mode-tab.is-active {
+  color: #f0faff;
+  background: rgba(132, 210, 255, 0.24);
+  border-color: rgba(176, 232, 255, 0.44);
+}
+
+.sl-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.sl-tab-pane.hidden {
+  display: none !important;
+}
+
+.sl-strike-presets {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.sl-imp-chip {
+  appearance: none;
+  border: 1px solid rgba(220, 240, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 550;
+  padding: 4.5px 5px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.sl-imp-chip:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.sl-imp-chip.is-active {
+  color: #ffefe2;
+  background: rgba(255, 152, 88, 0.24);
+  border-color: rgba(255, 188, 134, 0.46);
+}
+
+@media (max-width: 540px) {
+  .splash-inner {
+    padding: 22px 18px 16px;
+  }
+
+  .splash-tut-row {
+    grid-template-columns: 1fr;
+  }
+}

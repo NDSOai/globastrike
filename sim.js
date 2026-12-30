@@ -968,6 +968,8 @@
       this._prevPitchMag = 0;
       this._lastImpactT = -1;
       this._lastWhooshT = -1;
+      this._lastUiSfxT = 0;
+      this._lastSliderTickT = 0;
       this._flightSilenced = true;
       this._warpActive = false;
       this._isSuspended = false;
@@ -975,6 +977,21 @@
       this.revBlip = 0;
       this.revRelease = 0;
       this.nodes = null;
+      this.impactTune = {
+        subStart: 62,
+        subEnd: 24,
+        subLvl: 85,
+        bodyLvl: 85,
+        bodyCut: 160,
+        crack: 24,
+        quakeDur: 100,
+        quakeCut: 108,
+        quakeLvl: 85,
+        quakeSwell: 60,
+        echoes: 3,
+        echoLvl: 75,
+        vol: 90
+      };
       this.tune = {
         wave: 'velvet',
         baseHz: 48,
@@ -2654,7 +2671,134 @@
       } catch (_) {}
     }
 
-    // Deep Cinema Planetary Impact + Undulating Earthquake & Distant-Fireworks Acoustics (max <= 14.5s, pure sub-bass & rolling rumble!)
+    // Subtle, sci-fi, slightly organic UI clicks, pops, toggles & slider micro-detents (zero-GC, organic ±5% pitch variation!)
+    playUiSound(kind = 'click') {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        if (kind === 'tick') {
+          if (now - this._lastSliderTickT < 0.068) return;
+          this._lastSliderTickT = now;
+        } else {
+          if (now - this._lastUiSfxT < 0.028) return;
+          this._lastUiSfxT = now;
+        }
+        const jitter = 0.95 + Math.random() * 0.10; // organic imperfection so taps never feel robotic!
+        const dest = this.nodes.master;
+
+        if (kind === 'tick') {
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(590 * jitter, now);
+          o.frequency.exponentialRampToValueAtTime(410 * jitter, now + 0.010);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0005, now);
+          g.gain.linearRampToValueAtTime(0.016, now + 0.002);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 0.013);
+          o.connect(g).connect(dest);
+          o.start(now); o.stop(now + 0.016);
+          this._autoDisconnect(o, g);
+          return;
+        }
+
+        if (kind === 'confirm') {
+          // Warm organic glass-chime pop + soft low tactile thump
+          const o1 = ctx.createOscillator();
+          o1.type = 'sine';
+          o1.frequency.setValueAtTime(340 * jitter, now);
+          o1.frequency.exponentialRampToValueAtTime(520 * jitter, now + 0.048);
+          const g1 = ctx.createGain();
+          g1.gain.setValueAtTime(0.0005, now);
+          g1.gain.linearRampToValueAtTime(0.044, now + 0.006);
+          g1.gain.exponentialRampToValueAtTime(0.0005, now + 0.085);
+          o1.connect(g1).connect(dest);
+          g1.connect(this.nodes.cabinReverb);
+          o1.start(now); o1.stop(now + 0.095);
+          this._autoDisconnect(o1, g1);
+
+          const th = ctx.createOscillator();
+          th.type = 'sine';
+          th.frequency.setValueAtTime(112 * jitter, now);
+          th.frequency.exponentialRampToValueAtTime(56, now + 0.042);
+          const tg = ctx.createGain();
+          tg.gain.setValueAtTime(0.0005, now);
+          tg.gain.linearRampToValueAtTime(0.042, now + 0.004);
+          tg.gain.exponentialRampToValueAtTime(0.0005, now + 0.052);
+          th.connect(tg).connect(dest);
+          th.start(now); th.stop(now + 0.058);
+          this._autoDisconnect(th, tg);
+          return;
+        }
+
+        if (kind === 'cancel') {
+          // Soft descending hollow ceramic-wood tap
+          const o = ctx.createOscillator();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(415 * jitter, now);
+          o.frequency.exponentialRampToValueAtTime(225 * jitter, now + 0.024);
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 920;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0005, now);
+          g.gain.linearRampToValueAtTime(0.032, now + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 0.032);
+          o.connect(lp).connect(g).connect(dest);
+          o.start(now); o.stop(now + 0.038);
+          this._autoDisconnect(o, lp, g);
+          return;
+        }
+
+        if (kind === 'toggleOn' || kind === 'toggleOff') {
+          // Subtle magnetic glass switch detent (warm rise ON / gentle settle OFF)
+          const isOn = kind === 'toggleOn';
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime((isOn ? 385 : 510) * jitter, now);
+          o.frequency.exponentialRampToValueAtTime((isOn ? 595 : 335) * jitter, now + 0.028);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0005, now);
+          g.gain.linearRampToValueAtTime(0.036, now + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 0.038);
+          o.connect(g).connect(dest);
+          g.connect(this.nodes.cabinReverb);
+          o.start(now); o.stop(now + 0.044);
+          this._autoDisconnect(o, g);
+          return;
+        }
+
+        // Default 'click': organic-glass micro-pop + tiny warm wooden-ceramic transient
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(485 * jitter, now);
+        o.frequency.exponentialRampToValueAtTime(275 * jitter, now + 0.017);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0005, now);
+        g.gain.linearRampToValueAtTime(0.034, now + 0.0025);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.024);
+        o.connect(g).connect(dest);
+        o.start(now); o.stop(now + 0.028);
+        this._autoDisconnect(o, g);
+
+        if (this.hissBuf) {
+          const ns = ctx.createBufferSource();
+          ns.buffer = this.hissBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 1750 * jitter;
+          bp.Q.value = 2.4;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(0.0004, now);
+          ng.gain.linearRampToValueAtTime(0.016, now + 0.0015);
+          ng.gain.exponentialRampToValueAtTime(0.0004, now + 0.011);
+          ns.connect(bp).connect(ng).connect(dest);
+          ns.start(now); ns.stop(now + 0.015);
+          this._autoDisconnect(ns, bp, ng);
+        }
+      } catch (_) {}
+    }
+
+    // Deep Cinema Planetary Impact + Undulating Earthquake & Distant-Fireworks Acoustics (live-tunable via impactTune!)
     playImpact(val, opts = null) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
@@ -2675,122 +2819,163 @@
         const distScale = Math.max(0.08, Math.min(1.0, o.distScale !== undefined ? o.distScale : 1.0));
         const vacScale = isVacuum ? 0.70 : 1.0;
 
-        // Continuous energy scale [0 = small meteorite .. 1 = planetary cataclysm] — total audio capped strictly <= 14.5 s!
+        const it = this.impactTune;
+        const masterScale = (it.vol / 90.0) * distScale * vacScale;
+        const subScale    = it.subLvl / 85.0;
+        const bodyScale   = it.bodyLvl / 85.0;
+        const crackScale  = it.crack / 100.0;
+        const quakeScale  = it.quakeLvl / 85.0;
+        const swellScale  = it.quakeSwell / 60.0;
+        const echoScale   = it.echoLvl / 75.0;
+
+        // Continuous energy scale [0 = small meteorite .. 1 = planetary cataclysm] — total audio capped <= 15 s!
         const eNorm = Math.max(0, Math.min(1, (logE - 7.5) / 17.5));
         const boomDur  = 0.95 + eNorm * 1.85;
-        const quakeDur = Math.min(14.5, 3.0 + Math.pow(eNorm, 0.85) * 11.4);
-        const atk = 0.022 + eNorm * 0.036;
+        const quakeDur = Math.min(15.0, Math.max(1.2, (3.0 + Math.pow(eNorm, 0.85) * 11.2) * (it.quakeDur / 100.0)));
+        const atk = 0.020 + eNorm * 0.036;
         if (eNorm > 0.15) this._duckFlightForImpact(0.16 + eNorm * 0.18, 0.10 + eNorm * 0.10, 0.35 + eNorm * 0.30);
 
-        // Layer 1: Deep Distant-Fireworks Sub-Bass Pressure Boom (66->22 Hz pure sine, zero synth chirp!)
-        const sub = ctx.createOscillator();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(66 - eNorm * 22, now);
-        sub.frequency.exponentialRampToValueAtTime(Math.max(19, 30 - eNorm * 11), now + boomDur * 0.90);
-        const sg = ctx.createGain();
-        sg.gain.setValueAtTime(0.0005, now);
-        sg.gain.linearRampToValueAtTime((0.14 + eNorm * 0.15) * distScale * vacScale, now + atk);
-        sg.gain.exponentialRampToValueAtTime(0.0005, now + boomDur + 0.35);
-        sub.connect(sg).connect(this.nodes.master);
-        sg.connect(this.nodes.cabinReverb);
-        sub.start(now); sub.stop(now + boomDur + 0.40);
-        this._autoDisconnect(sub, sg);
+        // Layer 1: Deep Distant-Fireworks Sub-Bass Pressure Boom (pure sine pitch drop, zero synth chirp!)
+        if (subScale > 0.01) {
+          const sub = ctx.createOscillator();
+          sub.type = 'sine';
+          const fStart = Math.max(24, it.subStart - eNorm * (it.subStart * 0.32));
+          const fEnd = Math.max(14, Math.min(fStart - 4, it.subEnd - eNorm * 5));
+          sub.frequency.setValueAtTime(fStart, now);
+          sub.frequency.exponentialRampToValueAtTime(fEnd, now + boomDur * 0.90);
+          const sg = ctx.createGain();
+          sg.gain.setValueAtTime(0.0005, now);
+          sg.gain.linearRampToValueAtTime((0.14 + eNorm * 0.15) * subScale * masterScale, now + atk);
+          sg.gain.exponentialRampToValueAtTime(0.0005, now + boomDur + 0.35);
+          sub.connect(sg).connect(this.nodes.master);
+          sg.connect(this.nodes.cabinReverb);
+          sub.start(now); sub.stop(now + boomDur + 0.40);
+          this._autoDisconnect(sub, sg);
+        }
 
-        // Layer 2: Warm Cascaded 24 dB/oct Distant-Thunder / Shockwave Thump (strictly low-passed <= 165 Hz!)
+        // Layer 1B: Optional Organic Crust Fracture Crack / Shock Punch (tunable via Crust Crack slider!)
+        if (crackScale > 0.01 && this.hissBuf) {
+          const cSrc = ctx.createBufferSource();
+          cSrc.buffer = this.hissBuf;
+          const cBp = ctx.createBiquadFilter();
+          cBp.type = 'bandpass';
+          cBp.frequency.setValueAtTime(isAirburst ? 520 : (isOcean ? 380 : 320 + crackScale * 260), now);
+          cBp.frequency.exponentialRampToValueAtTime(115, now + 0.28 + eNorm * 0.25);
+          cBp.Q.value = 1.15;
+          const cG = ctx.createGain();
+          cG.gain.setValueAtTime(0.0005, now);
+          cG.gain.linearRampToValueAtTime((0.08 + eNorm * 0.11) * crackScale * masterScale, now + 0.007);
+          cG.gain.exponentialRampToValueAtTime(0.0005, now + 0.30 + eNorm * 0.32);
+          cSrc.connect(cBp).connect(cG).connect(this.nodes.master);
+          cG.connect(this.nodes.cabinReverb);
+          cSrc.start(now); cSrc.stop(now + 0.36 + eNorm * 0.34);
+          this._autoDisconnect(cSrc, cBp, cG);
+        }
+
+        // Layer 2: Warm Cascaded 24 dB/oct Distant-Thunder / Shockwave Thump
         if (this.noiseBuf) {
-          const nSrc = ctx.createBufferSource();
-          nSrc.buffer = this.noiseBuf;
-          nSrc.loop = true;
-          const lp1 = ctx.createBiquadFilter();
-          lp1.type = 'lowpass';
-          lp1.frequency.setValueAtTime(isVacuum ? 115 : (isOcean ? 150 : (168 - eNorm * 35)), now);
-          lp1.frequency.exponentialRampToValueAtTime(34 + (1 - eNorm) * 16, now + boomDur * 1.15);
-          lp1.Q.value = 0.72;
-          const lp2 = ctx.createBiquadFilter();
-          lp2.type = 'lowpass';
-          lp2.frequency.setValueAtTime(isVacuum ? 98 : (138 - eNorm * 24), now);
-          lp2.frequency.exponentialRampToValueAtTime(30 + (1 - eNorm) * 14, now + boomDur * 1.15);
-          lp2.Q.value = 0.707;
-          const ng = ctx.createGain();
-          ng.gain.setValueAtTime(0.0005, now);
-          ng.gain.linearRampToValueAtTime((0.16 + eNorm * 0.14) * distScale * vacScale, now + atk * 1.25);
-          ng.gain.exponentialRampToValueAtTime(0.0005, now + boomDur * 1.25 + 0.30);
-          nSrc.connect(lp1).connect(lp2).connect(ng).connect(this.nodes.master);
-          ng.connect(this.nodes.cabinReverb);
-          nSrc.start(now); nSrc.stop(now + boomDur * 1.25 + 0.36);
-          this._autoDisconnect(nSrc, lp1, lp2, ng);
+          if (bodyScale > 0.01) {
+            const nSrc = ctx.createBufferSource();
+            nSrc.buffer = this.noiseBuf;
+            nSrc.loop = true;
+            const bCut = Math.max(60, it.bodyCut * (isVacuum ? 0.72 : (isOcean ? 0.94 : 1.0)) - eNorm * 28);
+            const lp1 = ctx.createBiquadFilter();
+            lp1.type = 'lowpass';
+            lp1.frequency.setValueAtTime(bCut, now);
+            lp1.frequency.exponentialRampToValueAtTime(34 + (1 - eNorm) * 16, now + boomDur * 1.15);
+            lp1.Q.value = 0.75;
+            const lp2 = ctx.createBiquadFilter();
+            lp2.type = 'lowpass';
+            lp2.frequency.setValueAtTime(bCut * 0.86, now);
+            lp2.frequency.exponentialRampToValueAtTime(30 + (1 - eNorm) * 14, now + boomDur * 1.15);
+            lp2.Q.value = 0.707;
+            const ng = ctx.createGain();
+            ng.gain.setValueAtTime(0.0005, now);
+            ng.gain.linearRampToValueAtTime((0.16 + eNorm * 0.14) * bodyScale * masterScale, now + atk * 1.25);
+            ng.gain.exponentialRampToValueAtTime(0.0005, now + boomDur * 1.25 + 0.30);
+            nSrc.connect(lp1).connect(lp2).connect(ng).connect(this.nodes.master);
+            ng.connect(this.nodes.cabinReverb);
+            nSrc.start(now); nSrc.stop(now + boomDur * 1.25 + 0.36);
+            this._autoDisconnect(nSrc, lp1, lp2, ng);
+          }
 
-          // Layer 3: Rolling Seismic Earthquake Rumble (undulating LFO-modulated sub-seismic waves dying out smoothly <= 14.5 s!)
-          const qStart = now + 0.22;
-          const qEnd = now + quakeDur;
-          const qSrc = ctx.createBufferSource();
-          qSrc.buffer = this.noiseBuf;
-          qSrc.loop = true;
-          const qLp1 = ctx.createBiquadFilter();
-          qLp1.type = 'lowpass';
-          qLp1.frequency.setValueAtTime(isAirburst ? 120 : (102 + eNorm * 24), qStart);
-          qLp1.frequency.exponentialRampToValueAtTime(36, qEnd);
-          qLp1.Q.value = 0.85;
-          const qLp2 = ctx.createBiquadFilter();
-          qLp2.type = 'lowpass';
-          qLp2.frequency.setValueAtTime(84 + eNorm * 18, qStart);
-          qLp2.frequency.exponentialRampToValueAtTime(30, qEnd);
-          qLp2.Q.value = 0.707;
-          const qMod = ctx.createGain();
-          qMod.gain.setValueAtTime(0.76, qStart);
-          const lfo1 = ctx.createOscillator();
-          lfo1.type = 'sine';
-          lfo1.frequency.setValueAtTime(0.42 + (1 - eNorm) * 0.26, qStart);
-          const lfo1G = ctx.createGain();
-          lfo1G.gain.setValueAtTime(0.24, qStart);
-          lfo1.connect(lfo1G).connect(qMod.gain);
-          const lfo2 = ctx.createOscillator();
-          lfo2.type = 'sine';
-          lfo2.frequency.setValueAtTime(1.11 + (1 - eNorm) * 0.45, qStart);
-          const lfo2G = ctx.createGain();
-          lfo2G.gain.setValueAtTime(0.14, qStart);
-          lfo2.connect(lfo2G).connect(qMod.gain);
+          // Layer 3: Rolling Seismic Earthquake Rumble (undulating LFO-modulated sub-seismic waves!)
+          if (quakeScale > 0.01) {
+            const qStart = now + 0.22;
+            const qEnd = now + quakeDur;
+            const qSrc = ctx.createBufferSource();
+            qSrc.buffer = this.noiseBuf;
+            qSrc.loop = true;
+            const qCut = Math.max(42, (isAirburst ? it.quakeCut * 1.12 : it.quakeCut) + eNorm * 20);
+            const qLp1 = ctx.createBiquadFilter();
+            qLp1.type = 'lowpass';
+            qLp1.frequency.setValueAtTime(qCut, qStart);
+            qLp1.frequency.exponentialRampToValueAtTime(34, qEnd);
+            qLp1.Q.value = 0.85;
+            const qLp2 = ctx.createBiquadFilter();
+            qLp2.type = 'lowpass';
+            qLp2.frequency.setValueAtTime(qCut * 0.82, qStart);
+            qLp2.frequency.exponentialRampToValueAtTime(28, qEnd);
+            qLp2.Q.value = 0.707;
+            const qMod = ctx.createGain();
+            qMod.gain.setValueAtTime(0.76, qStart);
+            const lfo1 = ctx.createOscillator();
+            lfo1.type = 'sine';
+            lfo1.frequency.setValueAtTime(0.42 + (1 - eNorm) * 0.26, qStart);
+            const lfo1G = ctx.createGain();
+            lfo1G.gain.setValueAtTime(0.24 * swellScale, qStart);
+            lfo1.connect(lfo1G).connect(qMod.gain);
+            const lfo2 = ctx.createOscillator();
+            lfo2.type = 'sine';
+            lfo2.frequency.setValueAtTime(1.11 + (1 - eNorm) * 0.45, qStart);
+            const lfo2G = ctx.createGain();
+            lfo2G.gain.setValueAtTime(0.14 * swellScale, qStart);
+            lfo2.connect(lfo2G).connect(qMod.gain);
 
-          const qEnv = ctx.createGain();
-          const qPeak = (0.095 + eNorm * 0.135) * distScale * vacScale * (isAirburst ? 0.78 : 1.0);
-          const qPeakT = qStart + 0.45 + eNorm * 0.45;
-          const qMidT = Math.min(qEnd - 0.15, qStart + Math.max(0.85, quakeDur * 0.48));
-          qEnv.gain.setValueAtTime(0.0005, qStart);
-          qEnv.gain.linearRampToValueAtTime(qPeak, qPeakT);
-          if (qMidT > qPeakT + 0.05) qEnv.gain.exponentialRampToValueAtTime(Math.max(0.001, qPeak * 0.48), qMidT);
-          qEnv.gain.exponentialRampToValueAtTime(0.0005, qEnd);
+            const qEnv = ctx.createGain();
+            const qPeak = (0.095 + eNorm * 0.135) * quakeScale * masterScale * (isAirburst ? 0.78 : 1.0);
+            const qPeakT = qStart + 0.45 + eNorm * 0.45;
+            const qMidT = Math.min(qEnd - 0.15, qStart + Math.max(0.85, quakeDur * 0.48));
+            qEnv.gain.setValueAtTime(0.0005, qStart);
+            qEnv.gain.linearRampToValueAtTime(qPeak, qPeakT);
+            if (qMidT > qPeakT + 0.05) qEnv.gain.exponentialRampToValueAtTime(Math.max(0.001, qPeak * 0.48), qMidT);
+            qEnv.gain.exponentialRampToValueAtTime(0.0005, qEnd);
 
-          qSrc.connect(qLp1).connect(qLp2).connect(qMod).connect(qEnv).connect(this.nodes.master);
-          qEnv.connect(this.nodes.cabinReverb);
-          qSrc.start(qStart); qSrc.stop(qEnd + 0.08);
-          lfo1.start(qStart); lfo1.stop(qEnd + 0.08);
-          lfo2.start(qStart); lfo2.stop(qEnd + 0.08);
-          this._autoDisconnect(qSrc, qLp1, qLp2, qMod, qEnv, lfo1, lfo1G, lfo2, lfo2G);
+            qSrc.connect(qLp1).connect(qLp2).connect(qMod).connect(qEnv).connect(this.nodes.master);
+            qEnv.connect(this.nodes.cabinReverb);
+            qSrc.start(qStart); qSrc.stop(qEnd + 0.08);
+            lfo1.start(qStart); lfo1.stop(qEnd + 0.08);
+            lfo2.start(qStart); lfo2.stop(qEnd + 0.08);
+            this._autoDisconnect(qSrc, qLp1, qLp2, qMod, qEnv, lfo1, lfo1G, lfo2, lfo2G);
+          }
 
           // Layer 4: Staggered Distant Fireworks / Mountain Thunder Echo Rolls (strictly <= quakeDur!)
-          const nEchoes = eNorm > 0.65 ? 3 : (eNorm > 0.25 ? 2 : 1);
-          for (let ei = 0; ei < nEchoes; ei++) {
-            const eOff = 0.75 + ei * (1.25 + eNorm * 1.45);
-            const eLen = Math.min(quakeDur - eOff - 0.15, 1.35 + eNorm * 1.65);
-            if (eLen < 0.45) continue;
-            const tE = now + eOff;
-            const eSrc = ctx.createBufferSource();
-            eSrc.buffer = this.noiseBuf;
-            eSrc.loop = true;
-            const eLp = ctx.createBiquadFilter();
-            eLp.type = 'lowpass';
-            eLp.frequency.setValueAtTime(128 - ei * 18, tE);
-            eLp.frequency.exponentialRampToValueAtTime(38, tE + eLen);
-            eLp.Q.value = 0.75;
-            const eG = ctx.createGain();
-            const eGain = (0.068 + eNorm * 0.055) * Math.pow(0.64, ei) * distScale * vacScale;
-            eG.gain.setValueAtTime(0.0005, tE);
-            eG.gain.linearRampToValueAtTime(eGain, tE + 0.18 + ei * 0.08);
-            eG.gain.exponentialRampToValueAtTime(0.0005, tE + eLen);
-            eSrc.connect(eLp).connect(eG).connect(this.nodes.master);
-            eG.connect(this.nodes.cabinReverb);
-            eSrc.start(tE); eSrc.stop(tE + eLen + 0.06);
-            this._autoDisconnect(eSrc, eLp, eG);
+          const maxEchoes = Math.max(0, Math.min(4, Math.round(it.echoes)));
+          const nEchoes = Math.min(maxEchoes, eNorm > 0.65 ? maxEchoes : (eNorm > 0.25 ? Math.min(2, maxEchoes) : Math.min(1, maxEchoes)));
+          if (echoScale > 0.01) {
+            for (let ei = 0; ei < nEchoes; ei++) {
+              const eOff = 0.75 + ei * (1.25 + eNorm * 1.45);
+              const eLen = Math.min(quakeDur - eOff - 0.15, 1.35 + eNorm * 1.65);
+              if (eLen < 0.45) continue;
+              const tE = now + eOff;
+              const eSrc = ctx.createBufferSource();
+              eSrc.buffer = this.noiseBuf;
+              eSrc.loop = true;
+              const eLp = ctx.createBiquadFilter();
+              eLp.type = 'lowpass';
+              eLp.frequency.setValueAtTime(Math.max(48, (it.bodyCut * 0.80) - ei * 18), tE);
+              eLp.frequency.exponentialRampToValueAtTime(36, tE + eLen);
+              eLp.Q.value = 0.75;
+              const eG = ctx.createGain();
+              const eGain = (0.068 + eNorm * 0.055) * Math.pow(0.64, ei) * echoScale * masterScale;
+              eG.gain.setValueAtTime(0.0005, tE);
+              eG.gain.linearRampToValueAtTime(eGain, tE + 0.18 + ei * 0.08);
+              eG.gain.exponentialRampToValueAtTime(0.0005, tE + eLen);
+              eSrc.connect(eLp).connect(eG).connect(this.nodes.master);
+              eG.connect(this.nodes.cabinReverb);
+              eSrc.start(tE); eSrc.stop(tE + eLen + 0.06);
+              this._autoDisconnect(eSrc, eLp, eG);
+            }
           }
         }
 
@@ -21234,7 +21419,7 @@
 
     document.body.classList.toggle('strike-panel-open', showOptions);
     document.body.classList.toggle('strike-targeting', showOptions);
-    if (leftPanelTitle) leftPanelTitle.textContent = showOptions ? 'Strike Payload' : 'Strike';
+    if (leftPanelTitle) leftPanelTitle.textContent = 'Details';
     if (isTargeting && prevStrikeState === 'idle') {
       // On narrow/touch screens keep drawer collapsed initially so pilot can steer to look at the planet, with FAB right at top-left!
       if (window.innerWidth > 768 && !IS_MOBILE) {
@@ -21656,14 +21841,20 @@
   });
 
   btnResetSoundLab?.addEventListener('click', () => {
-    Object.assign(sim.sound.tune, SOUND_LAB_PRESETS.audi);
-    sim.sound.applyTuneSettings();
-    syncSoundLabUI();
-    soundLabPanel?.querySelectorAll('.sl-chip').forEach(c => c.classList.toggle('is-active', c.dataset.slPreset === 'audi'));
+    if (activeSoundLabTab === 'strike') {
+      Object.assign(sim.sound.impactTune, IMPACT_LAB_PRESETS.seismic);
+      syncImpactLabUI();
+      soundLabPanel?.querySelectorAll('.sl-imp-chip').forEach(c => c.classList.toggle('is-active', c.dataset.impPreset === 'seismic'));
+    } else {
+      Object.assign(sim.sound.tune, SOUND_LAB_PRESETS.audi);
+      sim.sound.applyTuneSettings();
+      syncSoundLabUI();
+      soundLabPanel?.querySelectorAll('.sl-chip').forEach(c => c.classList.toggle('is-active', c.dataset.slPreset === 'audi'));
+    }
   });
 
   btnCopySoundRecipe?.addEventListener('click', () => {
-    const json = JSON.stringify(sim.sound.tune);
+    const json = JSON.stringify({ engine: sim.sound.tune, strike: sim.sound.impactTune });
     const done = () => {
       btnCopySoundRecipe.textContent = 'Copied!';
       btnCopySoundRecipe.classList.add('is-copied');
@@ -21673,9 +21864,319 @@
       }, 1800);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(json).then(done).catch(() => { window.prompt('Copy your engine recipe:', json); });
+      navigator.clipboard.writeText(json).then(done).catch(() => { window.prompt('Copy your sound recipe:', json); });
     } else {
-      window.prompt('Copy your engine recipe:', json);
+      window.prompt('Copy your sound recipe:', json);
+    }
+  });
+
+  // ---- Dev-Only Host Gate + Strike Sound Lab Tab (Hidden on live www.globastrike.com / ndsoai.github.io!) ----
+  const isDevSoundLabHost = (
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname === '' ||
+    window.location.protocol === 'file:' ||
+    new URLSearchParams(window.location.search).get('soundlab') === '1'
+  );
+  const prefSoundLabRow = document.getElementById('prefSoundLabRow');
+  if (prefSoundLabRow) prefSoundLabRow.classList.toggle('hidden', !isDevSoundLabHost);
+  if (!isDevSoundLabHost && soundLabPanel) soundLabPanel.classList.add('hidden');
+
+  let activeSoundLabTab = 'engine';
+  const IMPACT_LAB_PRESETS = {
+    seismic:   { subStart: 62, subEnd: 24, subLvl: 85,  bodyLvl: 85,  bodyCut: 160, crack: 24, quakeDur: 100, quakeCut: 108, quakeLvl: 85,  quakeSwell: 60, echoes: 3, echoLvl: 75,  vol: 90 },
+    subcannon: { subStart: 54, subEnd: 18, subLvl: 125, bodyLvl: 70,  bodyCut: 120, crack: 12, quakeDur: 115, quakeCut: 86,  quakeLvl: 105, quakeSwell: 74, echoes: 2, echoLvl: 60,  vol: 95 },
+    thunder:   { subStart: 68, subEnd: 26, subLvl: 78,  bodyLvl: 112, bodyCut: 240, crack: 42, quakeDur: 95,  quakeCut: 148, quakeLvl: 90,  quakeSwell: 78, echoes: 4, echoLvl: 112, vol: 92 },
+    crack:     { subStart: 76, subEnd: 28, subLvl: 82,  bodyLvl: 105, bodyCut: 360, crack: 88, quakeDur: 65,  quakeCut: 175, quakeLvl: 62,  quakeSwell: 45, echoes: 2, echoLvl: 65,  vol: 90 }
+  };
+  const IMP_FIELDS = [
+    ['subStart',   'impSubStart',   'impValSubStart',   v => `${Math.round(v)} Hz`],
+    ['subEnd',     'impSubEnd',     'impValSubEnd',     v => `${Math.round(v)} Hz`],
+    ['subLvl',     'impSubLvl',     'impValSubLvl',     v => `${Math.round(v)}%`],
+    ['bodyLvl',    'impBodyLvl',    'impValBodyLvl',    v => `${Math.round(v)}%`],
+    ['bodyCut',    'impBodyCut',    'impValBodyCut',    v => `${Math.round(v)} Hz`],
+    ['crack',      'impCrack',      'impValCrack',      v => `${Math.round(v)}%`],
+    ['quakeDur',   'impQuakeDur',   'impValQuakeDur',   v => `${Math.round(v)}%`],
+    ['quakeCut',   'impQuakeCut',   'impValQuakeCut',   v => `${Math.round(v)} Hz`],
+    ['quakeLvl',   'impQuakeLvl',   'impValQuakeLvl',   v => `${Math.round(v)}%`],
+    ['quakeSwell', 'impQuakeSwell', 'impValQuakeSwell', v => `${Math.round(v)}%`],
+    ['echoes',     'impEchoes',     'impValEchoes',     v => `${Math.round(v)}`],
+    ['echoLvl',    'impEchoLvl',    'impValEchoLvl',    v => `${Math.round(v)}%`],
+    ['vol',        'impVol',        'impValVol',        v => `${Math.round(v)}%`]
+  ];
+
+  function syncImpactLabUI() {
+    const it = sim.sound.impactTune;
+    for (let i = 0; i < IMP_FIELDS.length; i++) {
+      const [key, inId, valId, fmt] = IMP_FIELDS[i];
+      const inp = document.getElementById(inId);
+      const out = document.getElementById(valId);
+      if (inp) inp.value = String(it[key]);
+      if (out) out.textContent = fmt(it[key]);
+    }
+  }
+
+  for (let i = 0; i < IMP_FIELDS.length; i++) {
+    const [key, inId, valId, fmt] = IMP_FIELDS[i];
+    const inp = document.getElementById(inId);
+    const out = document.getElementById(valId);
+    inp?.addEventListener('input', () => {
+      const val = parseFloat(inp.value);
+      sim.sound.impactTune[key] = val;
+      if (out) out.textContent = fmt(val);
+      soundLabPanel?.querySelectorAll('.sl-imp-chip').forEach(c => c.classList.remove('is-active'));
+    });
+  }
+
+  soundLabPanel?.querySelectorAll('.sl-mode-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      activeSoundLabTab = tab.dataset.slTab || 'engine';
+      soundLabPanel.querySelectorAll('.sl-mode-tab').forEach(b => {
+        const on = b === tab;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      soundLabPanel.querySelectorAll('.sl-tab-pane').forEach(p => {
+        p.classList.toggle('hidden', p.dataset.slPane !== activeSoundLabTab);
+      });
+      if (activeSoundLabTab === 'strike') syncImpactLabUI();
+      else syncSoundLabUI();
+    });
+  });
+
+  soundLabPanel?.querySelectorAll('.sl-imp-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pre = IMPACT_LAB_PRESETS[btn.dataset.impPreset];
+      if (!pre) return;
+      Object.assign(sim.sound.impactTune, pre);
+      syncImpactLabUI();
+      soundLabPanel.querySelectorAll('.sl-imp-chip').forEach(c => c.classList.toggle('is-active', c === btn));
+    });
+  });
+
+  const IMP_TEST_SPECS = {
+    small: { logE: 10.2, opts: { distScale: 0.92 } },
+    med:   { logE: 14.8, opts: { distScale: 0.96 } },
+    chicx: { logE: 19.6, opts: { distScale: 1.0 } },
+    moon:  { logE: 24.5, opts: { distScale: 1.0 } },
+    air:   { logE: 13.8, opts: { isAirburst: true, distScale: 0.96 } },
+    ocean: { logE: 17.5, opts: { isOcean: true, distScale: 1.0 } }
+  };
+  soundLabPanel?.querySelectorAll('.sl-test-btn[data-imp-test]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!sim.sound.enabled) toggleAudio();
+      const spec = IMP_TEST_SPECS[btn.dataset.impTest];
+      if (spec) sim.sound.playImpact(spec.logE, spec.opts);
+    });
+  });
+
+  // ---- Launch Splash Screen, Credits & Legal Modal, and Interactive Guided Tutorials ----
+  const splashOverlay      = document.getElementById('splashOverlay');
+  const legalOverlay       = document.getElementById('legalOverlay');
+  const tutorialOverlay    = document.getElementById('tutorialOverlay');
+  const tutBadgeEl         = document.getElementById('tutBadge');
+  const tutTitleEl         = document.getElementById('tutTitle');
+  const tutDescEl          = document.getElementById('tutDesc');
+  const tutDotsEl          = document.getElementById('tutDots');
+  const btnTutNext         = document.getElementById('btnTutNext');
+  const btnTutSkip         = document.getElementById('btnTutSkip');
+
+  let splashVisible = !!(splashOverlay && !splashOverlay.classList.contains('hidden'));
+  let legalVisible = false;
+
+  function dismissSplash(enableAudio = true) {
+    if (!splashVisible) return;
+    splashVisible = false;
+    splashOverlay?.classList.add('hidden');
+    if (enableAudio && !sim.sound.enabled) toggleAudio();
+    sim.sound.playUiSound('confirm');
+    sim.needsRender = true;
+  }
+
+  function openLegalModal() {
+    legalVisible = true;
+    legalOverlay?.classList.remove('hidden');
+  }
+  function closeLegalModal() {
+    legalVisible = false;
+    legalOverlay?.classList.add('hidden');
+  }
+
+  document.getElementById('btnSplashLegal')?.addEventListener('click', openLegalModal);
+  document.getElementById('btnPauseLegal')?.addEventListener('click', openLegalModal);
+  document.getElementById('btnLegalClose')?.addEventListener('click', closeLegalModal);
+  document.getElementById('btnLegalDone')?.addEventListener('click', closeLegalModal);
+  legalOverlay?.addEventListener('click', (e) => { if (e.target === legalOverlay) closeLegalModal(); });
+
+  const TUTORIALS = {
+    strike: {
+      label: 'STRIKE TUTORIAL',
+      steps: [
+        { title: 'Orbit & Inspect', desc: 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
+        { title: 'Adjust Details', desc: 'Use the Details card on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
+        { title: 'Trigger a Strike', desc: 'Click any spot on the planet—or press the Strike button in Details—to launch an impactor.' },
+        { title: 'Cutaway & Worlds', desc: 'Switch to Cutaway or Slice at the top to watch interior shockwaves, or choose another planet in Menu.' }
+      ]
+    },
+    survey: {
+      label: 'SURVEY TUTORIAL',
+      steps: [
+        { title: 'Choose a Drop Zone', desc: 'Click any point (or crater pin) on the globe, then press Fly to deploy your ship.' },
+        { title: 'Throttle & 5-Gear Drive', desc: 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
+        { title: 'Steer, Roll & Level', desc: 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
+        { title: 'Call a Ground Strike', desc: 'Press Strike (or F), click the terrain to lock your target, and confirm to watch an impact from the cockpit.' }
+      ]
+    }
+  };
+
+  let activeTutorial = null; // { kind: 'strike'|'survey', idx: 0, startImpacts: 0 }
+  let tutAdvanceTimer = null;
+
+  function renderTutorialStep() {
+    if (!activeTutorial || !tutorialOverlay) return;
+    const def = TUTORIALS[activeTutorial.kind];
+    const step = def.steps[activeTutorial.idx];
+    if (!step) { stopTutorial(); return; }
+    if (tutBadgeEl) tutBadgeEl.textContent = `${def.label} · ${activeTutorial.idx + 1}/${def.steps.length}`;
+    if (tutTitleEl) tutTitleEl.textContent = step.title;
+    if (tutDescEl) tutDescEl.textContent = step.desc;
+    if (tutDotsEl) {
+      tutDotsEl.innerHTML = def.steps.map((_, i) =>
+        `<span class="tut-dot${i < activeTutorial.idx ? ' is-done' : (i === activeTutorial.idx ? ' is-active' : '')}"></span>`
+      ).join('');
+    }
+    if (btnTutNext) btnTutNext.textContent = activeTutorial.idx >= def.steps.length - 1 ? 'Done' : 'Next';
+    tutorialOverlay.classList.remove('hidden');
+  }
+
+  function advanceTutorialStep(fromIdx) {
+    if (!activeTutorial) return;
+    if (fromIdx !== undefined && activeTutorial.idx !== fromIdx) return;
+    const def = TUTORIALS[activeTutorial.kind];
+    if (activeTutorial.idx + 1 >= def.steps.length) {
+      stopTutorial();
+      sim.sound.playUiSound('confirm');
+      return;
+    }
+    activeTutorial.idx++;
+    if (activeTutorial.kind === 'strike' && activeTutorial.idx === 1) {
+      leftPanel?.classList.remove('collapsed');
+      syncPanelFabs();
+    }
+    sim.sound.playUiSound('toggleOn');
+    renderTutorialStep();
+  }
+
+  function scheduleTutAdvance(fromIdx, delayMs = 650) {
+    if (!activeTutorial || activeTutorial.idx !== fromIdx || tutAdvanceTimer) return;
+    tutAdvanceTimer = setTimeout(() => {
+      tutAdvanceTimer = null;
+      advanceTutorialStep(fromIdx);
+    }, delayMs);
+  }
+
+  function stopTutorial() {
+    if (tutAdvanceTimer) { clearTimeout(tutAdvanceTimer); tutAdvanceTimer = null; }
+    activeTutorial = null;
+    tutorialOverlay?.classList.add('hidden');
+  }
+
+  function startTutorial(kind) {
+    dismissSplash(true);
+    if (pauseMenuOpen) closePauseMenu(true);
+    activeTutorial = { kind, idx: 0, startImpacts: (sim.impacts?.length || 0) + (sim.projectiles?.length || 0) };
+    if (kind === 'strike') {
+      if (sim.mode === 'survey') {
+        sim.setMode('globe');
+        setModePills('globe');
+      }
+      if (sim.surveyPickMode) cancelSurveyPickMode();
+      leftPanel?.classList.remove('collapsed');
+      syncPanelFabs();
+    } else if (kind === 'survey') {
+      if (sim.mode !== 'survey') {
+        enterSurveyPickMode();
+      } else {
+        activeTutorial.idx = 1;
+      }
+    }
+    renderTutorialStep();
+  }
+
+  document.getElementById('btnSplashPlay')?.addEventListener('click', () => dismissSplash(true));
+  document.getElementById('btnSplashTutStrike')?.addEventListener('click', () => startTutorial('strike'));
+  document.getElementById('btnSplashTutSurvey')?.addEventListener('click', () => startTutorial('survey'));
+  document.getElementById('btnMenuTutStrike')?.addEventListener('click', () => startTutorial('strike'));
+  document.getElementById('btnMenuTutSurvey')?.addEventListener('click', () => startTutorial('survey'));
+  btnTutNext?.addEventListener('click', () => advanceTutorialStep());
+  btnTutSkip?.addEventListener('click', () => { stopTutorial(); sim.sound.playUiSound('cancel'); });
+
+  // Lightweight hook to auto-advance Strike/Survey tutorials on real user actions
+  function pollTutorialAutoAdvance() {
+    if (!activeTutorial) return;
+    const { kind, idx } = activeTutorial;
+    if (kind === 'strike') {
+      const totalHits = (sim.impacts?.length || 0) + (sim.projectiles?.length || 0);
+      if (idx === 2 && totalHits > activeTutorial.startImpacts) {
+        activeTutorial.startImpacts = totalHits;
+        scheduleTutAdvance(2, 950);
+      } else if (idx === 3 && (sim.mode === 'cutaway' || sim.mode === 'hemi' || sim.mode === 'horizon')) {
+        scheduleTutAdvance(3, 1800);
+      }
+    } else if (kind === 'survey') {
+      if (idx === 0 && sim.mode === 'survey') {
+        scheduleTutAdvance(0, 450);
+      } else if (idx === 1 && sim.mode === 'survey' && sim.shipGear >= 1 && sim.shipSpeedMph > 15) {
+        scheduleTutAdvance(1, 900);
+      } else if (idx === 2 && sim.mode === 'survey' && (Math.abs(sim.shipRollRate || 0) > 0.15 || Math.abs(sim.shipYawRate || 0) > 0.12 || Math.abs(sim.shipPitchRate || 0) > 0.12)) {
+        scheduleTutAdvance(2, 1100);
+      } else if (idx === 3 && sim.mode === 'survey' && (sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown' || sim.surveyStrikeState === 'inbound')) {
+        scheduleTutAdvance(3, 1400);
+      }
+    }
+  }
+
+  // Global Delegated Subtle Organic Sci-Fi Button Clicks, Toggles & Slider Ticks
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+    const id = btn.id || '';
+    // Skip buttons with dedicated audio (throttle +/-, audio mute, gear shift test, impact test, splash play already triggers confirm)
+    if (id === 'btnSound' || id === 'prefSound' || id === 'btnSpeedUp' || id === 'btnSpeedDown' ||
+        id === 'btnSlShift' || id === 'btnSlRev' || id === 'btnSplashPlay' ||
+        btn.hasAttribute('data-imp-test')) return;
+    if (id === 'btnPauseClose' || id === 'btnLegalClose' || id === 'btnLegalDone' ||
+        id === 'btnCloseSoundLab' || id === 'btnCloseCraterPin' || id === 'btnSurveyStrikeCancel' ||
+        id === 'btnSpawnCancel' || id === 'btnResetOtherCancel' || id === 'btnTutSkip') {
+      sim.sound.playUiSound('cancel');
+    } else if (id === 'btnSpawnConfirm' || id === 'btnPauseResume' || id === 'btnLaunch' ||
+        id === 'btnCopySoundRecipe' || id === 'btnResetOtherConfirm') {
+      sim.sound.playUiSound('confirm');
+    } else if (btn.getAttribute('role') === 'switch' || btn.hasAttribute('aria-pressed')) {
+      const pressed = btn.getAttribute('aria-checked') === 'true' || btn.getAttribute('aria-pressed') === 'true' || btn.classList.contains('is-active');
+      sim.sound.playUiSound(pressed ? 'toggleOn' : 'toggleOff');
+    } else {
+      sim.sound.playUiSound('click');
+    }
+    // Auto-advance Strike tutorial Step 1 (Details customization) on preset/material/shape click
+    if (activeTutorial && activeTutorial.kind === 'strike' && activeTutorial.idx === 1 && btn.closest('#leftPanel')) {
+      scheduleTutAdvance(1, 700);
+    }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.type === 'range') {
+      sim.sound.playUiSound('tick');
+      if (activeTutorial && activeTutorial.kind === 'strike' && activeTutorial.idx === 1 && e.target.closest('#leftPanel')) {
+        scheduleTutAdvance(1, 750);
+      }
+    }
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.tagName === 'SELECT') {
+      sim.sound.playUiSound('click');
+      if (activeTutorial && activeTutorial.kind === 'strike' && activeTutorial.idx === 1 && e.target.closest('#leftPanel')) {
+        scheduleTutAdvance(1, 650);
+      }
     }
   });
   prefCinema?.addEventListener('click', () => {
@@ -21825,17 +22326,20 @@
   window.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select')) return;
 
-    // Global P key toggles Pause Menu in all modes
+    // Global P key toggles Pause Menu in all modes (blocked while Splash or Legal modal is open)
     if (e.code === 'KeyP') {
+      if (splashVisible || legalVisible) return;
       e.preventDefault();
       if (pauseMenuOpen) closePauseMenu(true);
       else openPauseMenu();
       return;
     }
 
-    // Escape key priority: Close Pause -> Dismiss Reset-Other Confirm -> Cancel Spawn Picker / Armed Strike -> Open Pause Menu!
+    // Escape key priority: Close Legal -> Dismiss Splash -> Close Pause -> Dismiss Reset-Other Confirm -> Cancel Spawn Picker / Armed Strike -> Open Pause Menu!
     if (e.key === 'Escape') {
       e.preventDefault();
+      if (legalVisible) { closeLegalModal(); return; }
+      if (splashVisible) { dismissSplash(false); return; }
       if (pauseMenuOpen) { closePauseMenu(false); return; }
       if (resetOtherConfirmEl && !resetOtherConfirmEl.classList.contains('hidden')) { hideResetOtherConfirm(); return; }
       if (sim.surveyPickMode) { cancelSurveyPickMode(); return; }
@@ -21849,8 +22353,8 @@
       return;
     }
 
-    // Block flight/launch keys while Pause Menu modal is open
-    if (pauseMenuOpen) return;
+    // Block flight/launch keys while Splash, Legal, or Pause Menu modal is open
+    if (splashVisible || legalVisible || pauseMenuOpen) return;
 
     // Hybrid Aerospace Flight Controls in Survey Mode (Space = Takeoff/VTOL/Boost, W/S = Continuous Throttle, X = Airbrake/Hover!)
     if (sim.mode === 'survey') {
@@ -22333,6 +22837,9 @@
     const wasSurvey = surveyDragging;
     const wasTouchStrike = strikeTouchAiming;
     const wasMulti = hadMultiTouch;
+    if (!wasSurvey && dragMoved > 18 && activeTutorial && activeTutorial.kind === 'strike' && activeTutorial.idx === 0) {
+      scheduleTutAdvance(0, 480);
+    }
     isDragging = false;
     primaryPointerId = null;
     sunDragging = false;
@@ -22585,6 +23092,7 @@
 
     sim.step(dt);
     sim.render();
+    pollTutorialAutoAdvance();
 
     // Sync live Survey speed readout, 5-gear bead string & contextual [- / Stop] [+] buttons smoothly every frame (only touches DOM when changed!)
     if (sim.mode === 'survey' && fltSpeedEl) {
