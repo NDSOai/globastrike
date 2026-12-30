@@ -11304,6 +11304,7 @@
       this.saveCurrentBodyState();
       this.bodyKey = key;
       this.body = def;
+      window.gsTrack?.('world_changed', { world: key, mode: this.mode });
       this._horizonSavedState = null;
       this._navBeaconsKey = '';
       this._frameSil = null;
@@ -12484,6 +12485,14 @@
         return null;
       }
       const { diam, speed, angle, mat, shape = 'sphere', orient = 'headon', shapePitch = 0, shapeTumble = false } = this.cfg;
+      window.gsTrack?.('strike_launched', {
+        world: this.bodyKey,
+        mode: fromSurveyCountdown ? 'survey' : this.mode,
+        material: mat,
+        shape,
+        diam_m: Math.round(diam),
+        speed_kms: Math.round(speed)
+      });
       const pitchRad = (shapePitch * Math.PI) / 180;
       const orientArg = { pitchDeg: shapePitch, tumble: !!shapeTumble };
       // Enforce single damaged world at a time: clear any prior damaged world's saved state
@@ -12630,6 +12639,7 @@
     triggerPlanetaryDisintegration(hitX, hitY, hitZ) {
       if (this.disintegrated) return;
       this.disintegrated = true;
+      window.gsTrack?.('planet_disintegrated', { world: this.bodyKey, mode: this.mode });
       this.embeddedRemnants.length = 0;
       this.cancelSurveyStrike(true);
       if (this.surveyPickMode) {
@@ -21954,6 +21964,7 @@
     document.body.classList.remove('survey-pick-mode');
     surveySpawnBar?.classList.add('hidden');
     sim.setMode('survey', dropDir, sim.spawnAltMiles, selSite);
+    window.gsTrack?.('enter_survey', { world: sim.bodyKey, alt_mi: Math.round(sim.spawnAltMiles || 0) });
     setModePills('survey');
     updateHUD();
   }
@@ -22507,6 +22518,7 @@
   function dismissSplash(enableAudio = true) {
     if (!splashVisible) return;
     splashVisible = false;
+    window.gsTrack?.('play_start', { world: sim.bodyKey });
     sim.exitSplashSkyline();
     setModePills(sim.mode);
     document.body.classList.remove('splash-open');
