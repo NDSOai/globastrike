@@ -633,6 +633,103 @@
     .slider-item.jets input[type="range"]::-webkit-slider-thumb { background: #dfd1ff; }
     .slider-item.warm input[type="range"]::-webkit-slider-thumb { background: #ffd4b3; }
 
+    /* Dual-Handle Range Slider (Min..Max Hz Variance) */
+    .dual-range-wrap {
+      position: relative;
+      height: 18px;
+      display: flex;
+      align-items: center;
+    }
+    .dual-range-track {
+      position: absolute;
+      left: 0; right: 0;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(195, 225, 255, 0.14);
+      pointer-events: none;
+    }
+    .dual-range-fill {
+      position: absolute;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(122, 212, 255, 0.55), rgba(107, 232, 184, 0.80));
+      pointer-events: none;
+    }
+    .dual-range-wrap input[type="range"] {
+      position: absolute;
+      left: 0; right: 0;
+      width: 100%;
+      margin: 0;
+      background: transparent;
+      pointer-events: none;
+    }
+    .dual-range-wrap input[type="range"]::-webkit-slider-thumb {
+      pointer-events: auto;
+      cursor: ew-resize;
+    }
+    .dual-range-wrap input[type="range"]::-moz-range-thumb {
+      pointer-events: auto;
+      cursor: ew-resize;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #dff4ff;
+      border: 2px solid #0a1422;
+    }
+
+    /* Per-Gear Shaping Deck */
+    .gear-deck {
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(195, 225, 255, 0.11);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .gear-deck-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .gear-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(195, 225, 255, 0.16);
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .gear-badge.is-custom {
+      color: var(--ok);
+      border-color: rgba(107, 232, 184, 0.45);
+      background: rgba(107, 232, 184, 0.12);
+    }
+    .pill.has-custom {
+      position: relative;
+      padding-right: 17px;
+    }
+    .pill.has-custom::after {
+      content: '';
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      transform: translateY(-50%);
+      background: var(--ok);
+      box-shadow: 0 0 6px rgba(107, 232, 184, 0.85);
+    }
+    .gear-deck-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     /* Collapsed Fine Tune Drawer */
     details.fine-tune {
       border-radius: 11px;
@@ -734,6 +831,7 @@
         </div>
         <div class="viz-readout" id="vizReadout">
           <span>Pitch <b id="roF0">48 Hz</b></span>
+          <span>Chug <b id="roChug">4.4 Hz</b></span>
           <span>Filter <b id="roVcf">400 Hz</b></span>
           <span>Wind <b id="roWind">Idle</b></span>
           <span>Mode <b id="roMode">Earth · G2</b></span>
@@ -842,10 +940,25 @@
         <section class="card" id="panelEngine">
           <div class="section-block">
             <div class="section-head">
-              <h3 class="section-title">Engine Core</h3>
+              <h3 class="section-title">Engine Core &amp; Organic Variance</h3>
               <div id="wavePills" class="pill-row"></div>
             </div>
             <div class="sliders-grid" id="enginePrimarySliders"></div>
+          </div>
+
+          <div class="gear-deck" id="gearDeck">
+            <div class="gear-deck-head">
+              <div class="pill-row">
+                <h3 class="section-title" style="margin-right:4px;">Per-Gear Shaping</h3>
+                <span class="gear-badge" id="gearModeBadge">Auto Curve</span>
+              </div>
+              <div class="gear-deck-actions">
+                <button id="btnGearReset" class="btn btn-sm" type="button" title="Return this gear to automatic curve">Reset Gear</button>
+                <button id="btnGearResetAll" class="btn btn-sm" type="button" title="Return all 6 gears to automatic curve">Reset All</button>
+              </div>
+            </div>
+            <div class="pill-row" id="gearEditPills"></div>
+            <div class="sliders-grid" id="gearSliders"></div>
           </div>
 
           <div class="section-block">
@@ -910,12 +1023,12 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="sound-engine.js?v=3"></script>
+  <script src="sound-engine.js?v=4"></script>
   <script>
   (function () {
     'use strict';
 
-    const { SoundEngine, SoundPresetStore, normalizeEngineTune, normalizeStrikeTune } = window.GlobaStrikeSound;
+    const { SoundEngine, SoundPresetStore, normalizeEngineTune, normalizeStrikeTune, computeAutoGearProfile } = window.GlobaStrikeSound;
     const engine = new SoundEngine();
     SoundPresetStore.applyToEngine(engine);
 
@@ -949,12 +1062,24 @@
 
     // ---- Lean Plain-English Slider Definitions ----
     const ENGINE_PRIMARY = [
-      { key: 'baseHz',  label: 'Base Pitch',     min: 26,  max: 90,   step: 1,   unit: ' Hz' },
-      { key: 'subBass', label: 'Sub Bass',       min: 0,   max: 140,  step: 1,   unit: '%' },
-      { key: 'cutoff',  label: 'Tone Warmth',    min: 120, max: 1600, step: 10,  unit: ' Hz' },
-      { key: 'drive',   label: 'Drive & Rasp',   min: 0,   max: 100,  step: 1,   unit: '%' },
-      { key: 'fiveCyl', label: 'Harmonic Snarl', min: 0,   max: 120,  step: 1,   unit: '%' },
-      { key: 'chugAmt', label: 'Chug Depth',     min: 0,   max: 100,  step: 1,   unit: '%' }
+      { key: 'baseHz',   label: 'Base Pitch',       min: 26,  max: 90,   step: 1,   unit: ' Hz' },
+      { key: 'subBass',  label: 'Sub Bass',         min: 0,   max: 140,  step: 1,   unit: '%' },
+      { key: 'cutoff',   label: 'Tone Warmth',      min: 120, max: 1600, step: 10,  unit: ' Hz' },
+      { key: 'drive',    label: 'Drive & Rasp',     min: 0,   max: 100,  step: 1,   unit: '%' },
+      { key: 'fiveCyl',  label: 'Harmonic Snarl',   min: 0,   max: 120,  step: 1,   unit: '%' },
+      { key: 'chugAmt',  label: 'Chug Depth',       min: 0,   max: 100,  step: 1,   unit: '%' },
+      { type: 'range', minKey: 'chugMinHz', maxKey: 'chugMaxHz', label: 'Chug Rate Range', min: 0.8, max: 16.0, step: 0.1, unit: ' Hz' },
+      { key: 'chugVar',  label: 'Chug Wander',      min: 0,   max: 100,  step: 1,   unit: '%' }
+    ];
+
+    const GEAR_SLIDER_DEFS = [
+      { type: 'range', minKey: 'chugMinHz', maxKey: 'chugMaxHz', label: 'Gear Chug Range', min: 0.8, max: 18.0, step: 0.1, unit: ' Hz' },
+      { key: 'pitchHz', label: 'Gear Pitch',    min: 24,  max: 160,  step: 1,  unit: ' Hz' },
+      { key: 'chugAmt', label: 'Gear Chug %',   min: 0,   max: 100,  step: 1,  unit: '%' },
+      { key: 'cutoff',  label: 'Gear Tone',     min: 90,  max: 2400, step: 10, unit: ' Hz' },
+      { key: 'subBass', label: 'Gear Sub Bass', min: 0,   max: 140,  step: 1,  unit: '%' },
+      { key: 'rasp',    label: 'Gear Rasp',     min: 0,   max: 120,  step: 1,  unit: '%' },
+      { key: 'turbine', label: 'Gear Turbine',  min: 0,   max: 120,  step: 1,  unit: '%' }
     ];
 
     const WIND_PRIMARY = [
@@ -964,8 +1089,9 @@
     ];
 
     const ENGINE_FINE = [
-      { key: 'chugHz',     label: 'Chug Speed',      min: 1.5, max: 10.0, step: 0.1, unit: ' Hz' },
       { key: 'lope',       label: 'Cam Lope',        min: 0,   max: 100,  step: 1,   unit: '%' },
+      { key: 'pitchVar',   label: 'Pitch Variance',  min: 0,   max: 100,  step: 1,   unit: '%' },
+      { key: 'cutVar',     label: 'Tone Variance',   min: 0,   max: 100,  step: 1,   unit: '%' },
       { key: 'reso',       label: 'Filter Bite',     min: 0,   max: 100,  step: 1,   unit: '%' },
       { key: 'revSpan',    label: 'Rev Pitch Span',  min: 10,  max: 80,   step: 1,   unit: ' Hz' },
       { key: 'rasp',       label: 'Exhaust Rasp',    min: 0,   max: 120,  step: 1,   unit: '%' },
@@ -1075,6 +1201,18 @@
       return Math.round(n) + def.unit;
     }
 
+    function formatRangeVal(def, lo, hi) {
+      return `${Number(lo).toFixed(1)}–${Number(hi).toFixed(1)}${def.unit}`;
+    }
+
+    function updateDualFill(fillEl, def, lo, hi) {
+      const span = Math.max(1e-5, def.max - def.min);
+      const p1 = Math.max(0, Math.min(100, ((lo - def.min) / span) * 100));
+      const p2 = Math.max(0, Math.min(100, ((hi - def.min) / span) * 100));
+      fillEl.style.left = Math.min(p1, p2) + '%';
+      fillEl.style.width = Math.max(1.5, Math.abs(p2 - p1)) + '%';
+    }
+
     function buildSliderGroup(container, defs, targetKind) {
       container.innerHTML = '';
       for (const def of defs) {
@@ -1087,6 +1225,54 @@
         lbl.textContent = def.label;
         const valEl = document.createElement('span');
         valEl.className = 'slider-val';
+
+        if (def.type === 'range') {
+          const src = engine.tune;
+          const lo0 = src[def.minKey] !== undefined ? src[def.minKey] : def.min;
+          const hi0 = src[def.maxKey] !== undefined ? src[def.maxKey] : def.max;
+          valEl.textContent = formatRangeVal(def, lo0, hi0);
+
+          const dual = document.createElement('div');
+          dual.className = 'dual-range-wrap';
+          const track = document.createElement('div');
+          track.className = 'dual-range-track';
+          const fill = document.createElement('div');
+          fill.className = 'dual-range-fill';
+          const inpMin = document.createElement('input');
+          const inpMax = document.createElement('input');
+          for (const inp of [inpMin, inpMax]) {
+            inp.type = 'range'; inp.min = def.min; inp.max = def.max; inp.step = def.step;
+          }
+          inpMin.setAttribute('aria-label', def.label + ' Min');
+          inpMax.setAttribute('aria-label', def.label + ' Max');
+          inpMin.value = lo0; inpMax.value = hi0;
+          updateDualFill(fill, def, lo0, hi0);
+
+          const onDualInput = (changed) => {
+            let lo = parseFloat(inpMin.value);
+            let hi = parseFloat(inpMax.value);
+            if (changed === 'min' && lo > hi) { hi = lo; inpMax.value = hi; }
+            if (changed === 'max' && hi < lo) { lo = hi; inpMin.value = lo; }
+            engine.tune[def.minKey] = +lo.toFixed(1);
+            engine.tune[def.maxKey] = +hi.toFixed(1);
+            engine.tune.chugHz = +((lo + hi) * 0.5).toFixed(2);
+            valEl.textContent = formatRangeVal(def, lo, hi);
+            updateDualFill(fill, def, lo, hi);
+            engine.applyTuneSettings();
+            engineDirty = true;
+            syncGearDeckUI();
+            renderPresetHeader();
+          };
+          inpMin.addEventListener('input', () => onDualInput('min'));
+          inpMax.addEventListener('input', () => onDualInput('max'));
+          dual.append(track, fill, inpMin, inpMax);
+          top.append(lbl, valEl);
+          wrap.append(top, dual);
+          container.appendChild(wrap);
+          sliderInputs.set(targetKind + ':' + def.minKey + '_' + def.maxKey, { isRange: true, inpMin, inpMax, fill, valEl, def });
+          continue;
+        }
+
         const inp = document.createElement('input');
         inp.type = 'range';
         inp.min = def.min;
@@ -1107,6 +1293,7 @@
             engine.tune[def.key] = v;
             engine.applyTuneSettings();
             engineDirty = true;
+            syncGearDeckUI();
           }
           renderPresetHeader();
         });
@@ -1118,16 +1305,176 @@
       }
     }
 
+    // ---- Per-Gear Shaping Deck (N / G1..G5 Auto Curve <-> Full Custom Override!) ----
+    const gearSliderRefs = new Map();
+    function ensureGearMap() {
+      if (!Array.isArray(engine.tune.gearMap) || engine.tune.gearMap.length !== 6) {
+        engine.tune = normalizeEngineTune(engine.tune);
+      }
+      return engine.tune.gearMap;
+    }
+
+    function getDisplayGearSlot(g) {
+      const gm = ensureGearMap();
+      return (gm[g] && gm[g].custom) ? gm[g] : computeAutoGearProfile(engine.tune, g);
+    }
+
+    function promoteGearToCustom(g) {
+      const gm = ensureGearMap();
+      if (!gm[g] || !gm[g].custom) {
+        gm[g] = Object.assign({}, computeAutoGearProfile(engine.tune, g), { custom: true });
+      }
+      return gm[g];
+    }
+
+    function buildGearSliders() {
+      const box = $('gearSliders');
+      box.innerHTML = '';
+      gearSliderRefs.clear();
+      for (const def of GEAR_SLIDER_DEFS) {
+        const wrap = document.createElement('div');
+        wrap.className = 'slider-item';
+        const top = document.createElement('div');
+        top.className = 'slider-top';
+        const lbl = document.createElement('span');
+        lbl.className = 'slider-label';
+        lbl.textContent = def.label;
+        const valEl = document.createElement('span');
+        valEl.className = 'slider-val';
+
+        if (def.type === 'range') {
+          const dual = document.createElement('div');
+          dual.className = 'dual-range-wrap';
+          const track = document.createElement('div'); track.className = 'dual-range-track';
+          const fill = document.createElement('div'); fill.className = 'dual-range-fill';
+          const inpMin = document.createElement('input');
+          const inpMax = document.createElement('input');
+          for (const inp of [inpMin, inpMax]) {
+            inp.type = 'range'; inp.min = def.min; inp.max = def.max; inp.step = def.step;
+          }
+          inpMin.setAttribute('aria-label', def.label + ' Min');
+          inpMax.setAttribute('aria-label', def.label + ' Max');
+          const onGearRange = (changed) => {
+            const slot = promoteGearToCustom(activeGear);
+            let lo = parseFloat(inpMin.value);
+            let hi = parseFloat(inpMax.value);
+            if (changed === 'min' && lo > hi) { hi = lo; inpMax.value = hi; }
+            if (changed === 'max' && hi < lo) { lo = hi; inpMin.value = lo; }
+            slot.chugMinHz = +lo.toFixed(1);
+            slot.chugMaxHz = +hi.toFixed(1);
+            valEl.textContent = formatRangeVal(def, lo, hi);
+            updateDualFill(fill, def, lo, hi);
+            engine.applyTuneSettings();
+            engineDirty = true;
+            renderGearPills();
+            updateGearBadge();
+            renderPresetHeader();
+          };
+          inpMin.addEventListener('input', () => onGearRange('min'));
+          inpMax.addEventListener('input', () => onGearRange('max'));
+          dual.append(track, fill, inpMin, inpMax);
+          top.append(lbl, valEl);
+          wrap.append(top, dual);
+          box.appendChild(wrap);
+          gearSliderRefs.set('range', { isRange: true, inpMin, inpMax, fill, valEl, def });
+          continue;
+        }
+
+        const inp = document.createElement('input');
+        inp.type = 'range'; inp.min = def.min; inp.max = def.max; inp.step = def.step;
+        inp.setAttribute('aria-label', def.label);
+        inp.addEventListener('input', () => {
+          const slot = promoteGearToCustom(activeGear);
+          const v = parseFloat(inp.value);
+          slot[def.key] = v;
+          valEl.textContent = formatVal(def, v);
+          engine.applyTuneSettings();
+          engineDirty = true;
+          renderGearPills();
+          updateGearBadge();
+          renderPresetHeader();
+        });
+        top.append(lbl, valEl);
+        wrap.append(top, inp);
+        box.appendChild(wrap);
+        gearSliderRefs.set(def.key, { inp, valEl, def });
+      }
+    }
+
+    function updateGearBadge() {
+      const gm = ensureGearMap();
+      const isCust = !!(gm[activeGear] && gm[activeGear].custom);
+      const gName = activeGear === 0 ? 'Neutral' : ('Gear ' + activeGear);
+      const badge = $('gearModeBadge');
+      if (badge) {
+        badge.textContent = isCust ? `${gName} · Custom` : `${gName} · Auto Curve`;
+        badge.classList.toggle('is-custom', isCust);
+      }
+      const btnReset = $('btnGearReset');
+      if (btnReset) btnReset.disabled = !isCust;
+    }
+
+    function syncGearDeckUI() {
+      const slot = getDisplayGearSlot(activeGear);
+      for (const [k, ref] of gearSliderRefs) {
+        if (ref.isRange) {
+          ref.inpMin.value = slot.chugMinHz;
+          ref.inpMax.value = slot.chugMaxHz;
+          ref.valEl.textContent = formatRangeVal(ref.def, slot.chugMinHz, slot.chugMaxHz);
+          updateDualFill(ref.fill, ref.def, slot.chugMinHz, slot.chugMaxHz);
+        } else {
+          const v = slot[k] !== undefined ? slot[k] : ref.def.min;
+          ref.inp.value = v;
+          ref.valEl.textContent = formatVal(ref.def, v);
+        }
+      }
+      updateGearBadge();
+    }
+
+    $('btnGearReset').addEventListener('click', () => {
+      const gm = ensureGearMap();
+      gm[activeGear] = computeAutoGearProfile(engine.tune, activeGear);
+      engine.applyTuneSettings();
+      engineDirty = true;
+      renderGearPills();
+      syncGearDeckUI();
+      renderPresetHeader();
+      showToast(`${activeGear === 0 ? 'Neutral' : 'Gear ' + activeGear} reset to Auto`);
+    });
+
+    $('btnGearResetAll').addEventListener('click', () => {
+      const gm = ensureGearMap();
+      for (let g = 0; g < 6; g++) gm[g] = computeAutoGearProfile(engine.tune, g);
+      engine.applyTuneSettings();
+      engineDirty = true;
+      renderGearPills();
+      syncGearDeckUI();
+      renderPresetHeader();
+      showToast('All gears reset to Auto Curve');
+    });
+
     function syncSlidersFromEngine() {
       for (const [key, item] of sliderInputs) {
-        const [kind, prop] = key.split(':');
+        const kind = key.split(':')[0];
         const src = kind === 'strike' ? engine.impactTune : engine.tune;
-        if (src[prop] !== undefined) {
-          item.inp.value = src[prop];
-          item.valEl.textContent = formatVal(item.def, src[prop]);
+        if (item.isRange) {
+          const lo = src[item.def.minKey] !== undefined ? src[item.def.minKey] : item.def.min;
+          const hi = src[item.def.maxKey] !== undefined ? src[item.def.maxKey] : item.def.max;
+          item.inpMin.value = lo;
+          item.inpMax.value = hi;
+          item.valEl.textContent = formatRangeVal(item.def, lo, hi);
+          updateDualFill(item.fill, item.def, lo, hi);
+        } else {
+          const prop = key.split(':')[1];
+          if (src[prop] !== undefined) {
+            item.inp.value = src[prop];
+            item.valEl.textContent = formatVal(item.def, src[prop]);
+          }
         }
       }
       renderWavePills();
+      renderGearPills();
+      syncGearDeckUI();
     }
 
     // ---- Build Pills (Waves, Environments, Gears) ----
@@ -1183,21 +1530,28 @@
     }
 
     function renderGearPills() {
-      const box = $('gearPills');
-      box.innerHTML = '';
-      for (const g of GEARS) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'pill' + (activeGear === g.id ? ' is-active' : '');
-        b.textContent = g.label;
-        b.addEventListener('click', () => {
-          activeGear = g.id;
-          audSpeedMph = g.speed;
-          $('audSpeed').value = sliderFromSpeed(audSpeedMph);
-          renderGearPills();
-          updateSpeedReadout();
-        });
-        box.appendChild(b);
+      const gm = ensureGearMap();
+      for (const id of ['gearPills', 'gearEditPills']) {
+        const box = $(id);
+        if (!box) continue;
+        box.innerHTML = '';
+        for (const g of GEARS) {
+          const isCust = !!(gm[g.id] && gm[g.id].custom);
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pill' + (activeGear === g.id ? ' is-active' : '') + (isCust ? ' has-custom' : '');
+          b.textContent = g.label;
+          b.title = isCust ? `${g.label} (Custom override active)` : `${g.label} (Auto curve)`;
+          b.addEventListener('click', () => {
+            activeGear = g.id;
+            audSpeedMph = g.speed;
+            $('audSpeed').value = sliderFromSpeed(audSpeedMph);
+            renderGearPills();
+            syncGearDeckUI();
+            updateSpeedReadout();
+          });
+          box.appendChild(b);
+        }
       }
     }
 
@@ -1220,6 +1574,7 @@
       else if (audSpeedMph <= 1000000) activeGear = 4;
       else activeGear = 5;
       renderGearPills();
+      syncGearDeckUI();
       updateSpeedReadout();
     });
 
@@ -1683,6 +2038,7 @@
 
       // Update compact DSP readout
       $('roF0').textContent = Math.round(vis.f0 || engine.tune.baseHz) + ' Hz';
+      if ($('roChug')) $('roChug').textContent = (vis.chugHz || engine.tune.chugHz || 4.4).toFixed(1) + ' Hz';
       $('roVcf').textContent = Math.round(vis.vcfHz || engine.tune.cutoff) + ' Hz';
       $('roWind').textContent = activeEnv.rho > 0.0004
         ? `${Math.round(vis.windHz || 1400)} Hz`
@@ -1946,6 +2302,7 @@
 
     // ---- Initial Render & Boot ----
     buildSliderGroup($('enginePrimarySliders'), ENGINE_PRIMARY, 'engine');
+    buildGearSliders();
     buildSliderGroup($('windPrimarySliders'), WIND_PRIMARY, 'engine');
     buildSliderGroup($('engineFineSliders'), ENGINE_FINE, 'engine');
     buildSliderGroup($('jetsPrimarySliders'), JETS_PRIMARY, 'engine');
@@ -1953,6 +2310,7 @@
     renderWavePills();
     renderEnvPills();
     renderGearPills();
+    syncGearDeckUI();
     updateSpeedReadout();
     updateVisualizerLegends();
     renderPresetBank();

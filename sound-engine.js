@@ -17,12 +17,52 @@
   const DEFAULT_ENGINE_TUNE = {
     wave: 'velvet', baseHz: 48, revSpan: 42, subBass: 78, cutoff: 380, reso: 36, drive: 48,
     fiveCyl: 62, fifth: 46, upper: 38, rasp: 36, turbine: 24, chords: 38,
-    chugHz: 4.4, chugAmt: 48, lope: 46, drift: 36, idleHz: 42, idleLvl: 34, vol: 78,
+    chugHz: 4.4, chugMinHz: 3.4, chugMaxHz: 5.6, chugVar: 45,
+    pitchVar: 22, cutVar: 26,
+    chugAmt: 48, lope: 46, drift: 36, idleHz: 42, idleLvl: 34, vol: 78,
     // Atmospheric Wind & Cabin Space
     windVol: 75, windTone: 52, windGust: 48, crackleLvl: 100, cabinSpace: 35,
     // Roll / Yaw / Pitch Jets & Flight FX
-    jetsVol: 95, jetsPunch: 68, jetsTone: 55, jetsWidth: 85, burbleLvl: 90, foleyLvl: 95
+    jetsVol: 95, jetsPunch: 68, jetsTone: 55, jetsWidth: 85, burbleLvl: 90, foleyLvl: 95,
+    // Per-Gear Profiles (0=N, 1=G1 .. 5=G5): custom=false follows automatic progression; custom=true overrides cleanly!
+    gearMap: null
   };
+
+  function computeAutoGearProfile(tn, gearIdx) {
+    const g = Math.max(0, Math.min(5, gearIdx | 0));
+    const baseHz = tn.baseHz !== undefined ? tn.baseHz : 48;
+    const idleHz = tn.idleHz !== undefined ? tn.idleHz : 42;
+    const cMin = tn.chugMinHz !== undefined ? tn.chugMinHz : Math.max(0.8, (tn.chugHz || 4.4) * 0.78);
+    const cMax = tn.chugMaxHz !== undefined ? tn.chugMaxHz : Math.min(18.0, (tn.chugHz || 4.4) * 1.24);
+    const lo = Math.min(cMin, cMax), hi = Math.max(cMin, cMax);
+    if (g === 0) {
+      return {
+        custom: false,
+        pitchHz: Math.round(idleHz),
+        chugMinHz: +(Math.max(0.8, lo * 0.52)).toFixed(1),
+        chugMaxHz: +(Math.max(1.2, hi * 0.58)).toFixed(1),
+        chugAmt: Math.round(Math.max(6, (tn.chugAmt || 48) * 0.28)),
+        cutoff: Math.round(Math.max(110, (tn.cutoff || 380) * 0.42)),
+        subBass: Math.round(Math.max(20, (tn.subBass || 78) * 0.82)),
+        rasp: Math.round(Math.max(0, (tn.rasp || 36) * 0.15)),
+        turbine: 0
+      };
+    }
+    const gScale = 0.78 + (g - 1) * 0.24; // G1=0.78x .. G5=1.74x chug speed progression
+    const cutScale = 0.82 + (g - 1) * 0.14;
+    const chugAmtScale = g >= 4 ? (1.0 - (g - 3) * 0.10) : 1.0;
+    return {
+      custom: false,
+      pitchHz: Math.round(Math.max(24, Math.min(160, baseHz + g * (baseHz * 0.135)))),
+      chugMinHz: +(Math.max(0.8, Math.min(18.0, lo * gScale))).toFixed(1),
+      chugMaxHz: +(Math.max(1.0, Math.min(18.0, hi * gScale * 1.08))).toFixed(1),
+      chugAmt: Math.round(Math.max(0, Math.min(100, (tn.chugAmt || 48) * chugAmtScale))),
+      cutoff: Math.round(Math.max(90, Math.min(2400, (tn.cutoff || 380) * cutScale))),
+      subBass: Math.round(Math.max(0, Math.min(140, tn.subBass !== undefined ? tn.subBass : 78))),
+      rasp: Math.round(Math.max(0, Math.min(120, (tn.rasp || 36) * (0.85 + g * 0.06)))),
+      turbine: Math.round(Math.max(0, Math.min(120, (tn.turbine || 24) * (0.55 + g * 0.18))))
+    };
+  }
 
   const DEFAULT_STRIKE_TUNE = {
     subWeight: 88,
@@ -35,7 +75,43 @@
   };
 
   function normalizeEngineTune(raw) {
-    return Object.assign({}, DEFAULT_ENGINE_TUNE, raw && typeof raw === 'object' ? raw : {});
+    const out = Object.assign({}, DEFAULT_ENGINE_TUNE, raw && typeof raw === 'object' ? raw : {});
+    // Seamless migration from single scalar chugHz -> [chugMinHz .. chugMaxHz] range
+    if (!raw || raw.chugMinHz === undefined || raw.chugMaxHz === undefined) {
+      const cBase = Number.isFinite(out.chugHz) ? out.chugHz : 4.4;
+      if (!raw || raw.chugMinHz === undefined) out.chugMinHz = +(Math.max(0.8, cBase * 0.78)).toFixed(1);
+      if (!raw || raw.chugMaxHz === undefined) out.chugMaxHz = +(Math.min(18.0, cBase * 1.26)).toFixed(1);
+    }
+    if (out.chugMinHz > out.chugMaxHz) {
+      const tmp = out.chugMinHz; out.chugMinHz = out.chugMaxHz; out.chugMaxHz = tmp;
+    }
+    out.chugHz = +((out.chugMinHz + out.chugMaxHz) * 0.5).toFixed(2);
+    // Deep-clone and normalize 6-slot per-gear map (0=N, 1=G1..5=G5)
+    const srcMap = Array.isArray(raw && raw.gearMap) ? raw.gearMap : [];
+    const gm = [];
+    for (let g = 0; g < 6; g++) {
+      const autoG = computeAutoGearProfile(out, g);
+      const sg = srcMap[g] && typeof srcMap[g] === 'object' ? srcMap[g] : null;
+      if (sg && sg.custom) {
+        const mn = Number.isFinite(sg.chugMinHz) ? Math.max(0.8, Math.min(18.0, sg.chugMinHz)) : autoG.chugMinHz;
+        const mx = Number.isFinite(sg.chugMaxHz) ? Math.max(0.8, Math.min(18.0, sg.chugMaxHz)) : autoG.chugMaxHz;
+        gm.push({
+          custom: true,
+          pitchHz: Number.isFinite(sg.pitchHz) ? Math.max(24, Math.min(160, sg.pitchHz)) : autoG.pitchHz,
+          chugMinHz: +Math.min(mn, mx).toFixed(1),
+          chugMaxHz: +Math.max(mn, mx).toFixed(1),
+          chugAmt: Number.isFinite(sg.chugAmt) ? Math.max(0, Math.min(100, sg.chugAmt)) : autoG.chugAmt,
+          cutoff: Number.isFinite(sg.cutoff) ? Math.max(90, Math.min(2400, sg.cutoff)) : autoG.cutoff,
+          subBass: Number.isFinite(sg.subBass) ? Math.max(0, Math.min(140, sg.subBass)) : autoG.subBass,
+          rasp: Number.isFinite(sg.rasp) ? Math.max(0, Math.min(120, sg.rasp)) : autoG.rasp,
+          turbine: Number.isFinite(sg.turbine) ? Math.max(0, Math.min(120, sg.turbine)) : autoG.turbine
+        });
+      } else {
+        gm.push(autoG);
+      }
+    }
+    out.gearMap = gm;
+    return out;
   }
 
   function normalizeStrikeTune(raw) {
@@ -280,6 +356,7 @@
         chugHz: 4.4, chugDepth: 0, aeroLoad: 0,
         lastImpact: null
       };
+      this._varPhase = Math.random() * 100;
     }
 
     getAnalyser() {
@@ -1625,16 +1702,37 @@
         const activeMix = Math.max(0, Math.min(1, this._activeMix));
         const idleOnly = 1.0 - activeMix;
 
-        const gearBase = tn.baseHz + gear * (tn.baseHz * 0.135);
+        // Resolve Per-Gear Profile (Custom override if user tuned this gear, otherwise smooth automatic progression!)
+        const gearIdx = Math.max(0, Math.min(5, gear | 0));
+        const gSlot = (Array.isArray(tn.gearMap) && tn.gearMap[gearIdx] && tn.gearMap[gearIdx].custom)
+          ? tn.gearMap[gearIdx]
+          : computeAutoGearProfile(tn, gearIdx);
+        const nSlot = (Array.isArray(tn.gearMap) && tn.gearMap[0] && tn.gearMap[0].custom)
+          ? tn.gearMap[0]
+          : computeAutoGearProfile(tn, 0);
+
+        // Organic dual-oscillator wander phase for natural range-based chug, pitch & filter breathing!
+        this._varPhase = (this._varPhase || 0) + effDt;
+        const vp = this._varPhase;
+        const wanderA = 0.5 + 0.34 * Math.sin(vp * 1.47) + 0.16 * Math.sin(vp * 3.19 + 1.3);
+        const wanderB = 0.5 + 0.32 * Math.cos(vp * 1.13 + 0.7) + 0.18 * Math.sin(vp * 2.71 + 2.4);
+        const chugVarNorm  = Math.max(0, Math.min(1, (tn.chugVar  !== undefined ? tn.chugVar  : 45) / 100.0));
+        const pitchVarNorm = Math.max(0, Math.min(1, (tn.pitchVar !== undefined ? tn.pitchVar : 22) / 100.0));
+        const cutVarNorm   = Math.max(0, Math.min(1, (tn.cutVar   !== undefined ? tn.cutVar   : 26) / 100.0));
+
+        const gearBase = gSlot.pitchHz;
         const bankLoad = Math.abs(st.bankRad || 0) * Math.min(1, spd / 260) * inAtmo;
         const strain = activeMix * Math.min(1.20, Math.max(0, accelNorm * 0.65) + thUp * 0.42 + bankLoad * 0.72 + turnMag * 0.34 + Math.max(0, gLoad - 1.12) * 0.20 + (st.takeoffSpool || 0) * 0.62 + speedIntensity * 0.32);
         const decelDrop = 1.0 - (thDown > 0.15 && spd > 12 ? thDown * 0.085 : 0);
-        const pitchBend = (1.0 + pitchUp * 0.025 - pitchDown * 0.012) * decelDrop;
-        const activeF0 = Math.max(28, (gearBase + rpm * tn.revSpan + strain * 10.5 + speedIntensity * 14) * (1 + this.shiftEnv) * pitchBend);
-        const f0 = tn.idleHz * idleOnly + activeF0 * activeMix;
+        const pitchWanderMul = 1.0 + (wanderB - 0.5) * 0.095 * pitchVarNorm;
+        const pitchBend = (1.0 + pitchUp * 0.025 - pitchDown * 0.012) * decelDrop * pitchWanderMul;
+        const activeF0 = Math.max(24, (gearBase + rpm * tn.revSpan + strain * 10.5 + speedIntensity * 14) * (1 + this.shiftEnv) * pitchBend);
+        const neutralF0 = Math.max(22, nSlot.pitchHz * pitchWanderMul);
+        const f0 = neutralF0 * idleOnly + activeF0 * activeMix;
 
-        // Clean Deep Sub-Bass Bus (32 Hz floor stops 24 Hz compressor pumping; 65% dry anchor + 35% chugged!)
-        const subScale = tn.subBass / 100.0;
+        // Clean Deep Sub-Bass Bus (32 Hz floor stops 24 Hz compressor pumping; per-gear subBass override!)
+        const effSubPct = nSlot.subBass * idleOnly + gSlot.subBass * activeMix;
+        const subScale = effSubPct / 100.0;
         n.subBus.gain.setTargetAtTime(0.76 * subScale * (idleOnly * 0.74 + activeMix), now, 0.055);
         n.oscSub.frequency.setTargetAtTime(Math.max(32, f0), now, 0.040);
         n.gSub.gain.setTargetAtTime(0.18 * (idleOnly * 0.68 + activeMix), now, 0.055);
@@ -1672,35 +1770,45 @@
         const mixGain = (0.34 + driveNorm * 0.42) * (idleOnly * 0.62 + activeMix * (0.88 + rpm * 0.12 + thUp * 0.10));
         n.engineMix.gain.setTargetAtTime(Math.max(0.20, Math.min(0.84, mixGain)), now, 0.045);
 
-        // Skewed Combustion Chug + Coupled Firing-Order Cam Lope (retains 18% gentle idle lope + 100% drift in Neutral!)
-        const chugScale = Math.pow(tn.chugAmt / 100.0, 0.88);
+        // Per-Gear Range-Driven Skewed Combustion Chug + Coupled Firing-Order Cam Lope!
+        const effChugAmt = nSlot.chugAmt * idleOnly + gSlot.chugAmt * activeMix;
+        const chugScale = Math.pow(Math.max(0, effChugAmt) / 100.0, 0.88);
         const lopeScale = tn.lope / 100.0;
         const driftScale = tn.drift / 100.0;
         const fiveCylNorm = tn.fiveCyl / 100.0;
 
-        const lowSpdChug = 0.68 + (1.0 - Math.min(1.0, spd / 4200)) * 0.32;
-        const idleChugFloor = idleOnly * 0.18 * Math.max(0.25, chugScale);
+        const lowSpdChug = 0.72 + (1.0 - Math.min(1.0, spd / 4200)) * 0.28;
+        const idleChugFloor = idleOnly * (nSlot.custom ? chugScale : (0.18 * Math.max(0.25, chugScale)));
         const dChug = Math.min(1.0, idleChugFloor + activeMix * chugScale * (1.0 - inSpace * 0.22) * lowSpdChug);
         const dLope = Math.min(1.0, idleOnly * 0.18 * lopeScale + activeMix * lopeScale * (1.0 - inSpace * 0.26) * (1.0 - Math.min(0.35, speedIntensity * 0.45)));
 
-        // Realistic RPM-tracked chug speed (idle 2.4-3.2 Hz -> full rev acceleration!)
-        const idleChugHz = Math.max(2.2, Math.min(3.2, tn.chugHz * 0.58));
-        const activeChugHz = tn.chugHz * (0.75 + rpm * 1.40 + Math.min(4, gear) * 0.22);
-        const chugHz = idleChugHz * idleOnly + activeChugHz * activeMix;
+        // Range-driven chug rate: RPM/throttle sweeps across [min..max] while organic wander roams inside the range!
+        const gLo = Math.min(gSlot.chugMinHz, gSlot.chugMaxHz);
+        const gHi = Math.max(gSlot.chugMinHz, gSlot.chugMaxHz);
+        const nLo = Math.min(nSlot.chugMinHz, nSlot.chugMaxHz);
+        const nHi = Math.max(nSlot.chugMinHz, nSlot.chugMaxHz);
+        const rpmPos = Math.max(0, Math.min(1, rpm * 0.78 + thUp * 0.22 - thDown * 0.16));
+        const activeRangePos = Math.max(0, Math.min(1, rpmPos * (1.0 - chugVarNorm * 0.52) + wanderA * (chugVarNorm * 0.82)));
+        const neutralRangePos = Math.max(0, Math.min(1, 0.25 + wanderA * (0.35 + chugVarNorm * 0.65)));
+        const idleChugHz = nLo + (nHi - nLo) * neutralRangePos;
+        const activeChugHz = gLo + (gHi - gLo) * activeRangePos;
+        const chugHz = Math.max(0.6, idleChugHz * idleOnly + activeChugHz * activeMix);
         n.chugLfo.frequency.setTargetAtTime(chugHz, now, 0.045);
-        const lopeHz = Math.max(0.75, chugHz * (0.492 - fiveCylNorm * 0.085));
+        const lopeHz = Math.max(0.65, chugHz * (0.492 - fiveCylNorm * 0.085));
         n.lopeLfo.frequency.setTargetAtTime(lopeHz, now, 0.065);
         n.lopeFmGain.gain.setTargetAtTime(chugHz * 0.24 * dLope, now, 0.065);
         // Keep 100% organic drift alive even in Neutral!
-        n.driftChugGain.gain.setTargetAtTime(chugHz * 0.085 * driftScale, now, 0.075);
+        n.driftChugGain.gain.setTargetAtTime(chugHz * (0.085 * driftScale + 0.06 * chugVarNorm), now, 0.075);
 
-        // Single Post-Shaper Resonant Exhaust VCF (modulated in CENTS via .detune)
+        // Single Post-Shaper Resonant Exhaust VCF (per-gear cutoff + organic cutVar breathing!)
         const resoScale = (tn.reso !== undefined ? tn.reso : 36) / 100.0;
         const denseDark = isDenseWorld ? 0.88 : 1.0;
-        const activeCut = tn.cutoff * (0.76 + rpm * 0.58 + strain * 0.42 + thUp * 0.48 - thDown * 0.20) * (1.0 - inSpace * 0.22) * denseDark;
+        const cutWanderMul = 1.0 + (wanderA - 0.5) * 0.36 * cutVarNorm;
+        const activeCut = gSlot.cutoff * (0.76 + rpm * 0.58 + strain * 0.42 + thUp * 0.48 - thDown * 0.20) * (1.0 - inSpace * 0.22) * denseDark * cutWanderMul;
+        const neutralCut = nSlot.cutoff * cutWanderMul;
         const chugCutPull = 1.0 - dChug * 0.28;
-        const cut1 = 155 * idleOnly + activeCut * chugCutPull * activeMix;
-        const safeCut = Math.max(85, Math.min(3200, cut1));
+        const cut1 = neutralCut * idleOnly + activeCut * chugCutPull * activeMix;
+        const safeCut = Math.max(85, Math.min(3400, cut1));
         const vcfQ = 0.78 + activeMix * (resoScale * 2.45 + dChug * 0.85 + thUp * 0.42);
         n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.042);
         n.engineLP1.Q.setTargetAtTime(vcfQ, now, 0.050);
@@ -1721,11 +1829,12 @@
         // Unified Ignition Pitch-Bark across entire harmonic bank
         n.lfoPitchGain.gain.setTargetAtTime((16.0 + dLope * 7.5) * dChug, now, 0.048);
 
-        // Post-VCF Pink-White Exhaust Puff / Afterburner Rasp (direct to flightBus -> single clean chug pulse!)
-        const raspScale = tn.rasp / 100.0;
-        n.gritFilter.frequency.setTargetAtTime(340 + rpm * 420 + strain * 240 + (tn.cutoff / 1600) * 420, now, 0.045);
+        // Post-VCF Comb-Resonated Exhaust Rasp (per-gear rasp override!)
+        const effRaspPct = nSlot.rasp * idleOnly + gSlot.rasp * activeMix;
+        const raspScale = effRaspPct / 100.0;
+        n.gritFilter.frequency.setTargetAtTime(340 + rpm * 420 + strain * 240 + (gSlot.cutoff / 1600) * 420, now, 0.045);
         n.gritFilter.Q.setTargetAtTime(1.2 + resoScale * 0.85, now, 0.055);
-        const gritBase = activeMix * raspScale * (0.11 + rpm * 0.10 + thUp * 0.10) * (0.48 + inAtmo * 0.52);
+        const gritBase = (idleOnly * 0.35 + activeMix) * raspScale * (0.11 + rpm * 0.10 + thUp * 0.10) * (0.48 + inAtmo * 0.52);
         n.gritVca.gain.setTargetAtTime(Math.max(0.0001, gritBase), now, 0.045);
         n.lfoGritGain.gain.setTargetAtTime(Math.max(0.0001, gritBase * 0.84 * Math.min(1.0, 0.25 + dChug * 1.1)), now, 0.045);
 
@@ -1735,13 +1844,14 @@
           n.panner.pan.setTargetAtTime(pan, now, 0.08);
         }
 
-        // Tunable 3-Harmonic Turbine / Ion Spool Overtone (musical LP sing!)
-        const turbineScale = (tn.turbine !== undefined ? tn.turbine : 24) / 100.0;
+        // Tunable 3-Harmonic Turbine / Ion Spool Overtone (per-gear turbine override!)
+        const effTurbPct = nSlot.turbine * idleOnly + gSlot.turbine * activeMix;
+        const turbineScale = effTurbPct / 100.0;
         const strainFreq = f0 * (3.0 + gear * 0.58) + rpm * 165 + speedIntensity * 260 + (st.takeoffSpool || 0) * 120;
         n.strainOsc.frequency.setTargetAtTime(strainFreq, now, 0.055);
         n.strainLP.frequency.setTargetAtTime(Math.min(3400, strainFreq * 2.1), now, 0.055);
         n.strainLP.Q.setTargetAtTime(1.4 + turbineScale * 1.0, now, 0.065);
-        n.strainGain.gain.setTargetAtTime(Math.max(0.0001, activeMix * Math.min(0.18, (0.036 + rpm * 0.07 + strain * 0.05 + speedIntensity * 0.045) * turbineScale * 1.25)), now, 0.060);
+        n.strainGain.gain.setTargetAtTime(Math.max(0.0001, (idleOnly * 0.45 + activeMix) * Math.min(0.18, (0.036 + rpm * 0.07 + strain * 0.05 + speedIntensity * 0.045) * turbineScale * 1.25)), now, 0.060);
 
         // ---- Per-Maneuver Signature Buses ----
         // 1. Speed Up: Sporty Intake Valve & Induction / Turbo Spool
@@ -3186,6 +3296,7 @@
     DEFAULT_ENGINE_TUNE,
     DEFAULT_STRIKE_TUNE,
     normalizeEngineTune,
-    normalizeStrikeTune
+    normalizeStrikeTune,
+    computeAutoGearProfile
   };
 })(typeof window !== 'undefined' ? window : globalThis);
