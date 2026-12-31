@@ -26157,45 +26157,33 @@
       document.getElementById('btnSplashLegal')
     ];
     let splashReadyUnlocked = false;
-    const unlockSplashInteractive = () => {
+    const unlockSplashReady = () => {
       if (splashReadyUnlocked || !splashVisible) return;
       splashReadyUnlocked = true;
       for (const b of splashInteractiveBtns) { if (b) b.disabled = false; }
       splashOverlay?.classList.add('is-loaded', 'is-ready');
     };
-    // Stage 1: wait until WebGL has actually compiled & rendered live skyline frames, then dissolve veil & show subtitle.
-    // Stage 2: only unlock & fade in buttons once main thread proves 3 consecutive smooth frames (100% interactive immediately!).
-    const waitForLiveSkyline = () => {
-      if (!splashVisible) return;
-      if ((sim.splashRenderedFrames || 0) < 2) {
-        requestAnimationFrame(waitForLiveSkyline);
-        return;
+    // Keep ONLY the steady GlobaStrike logo over the opaque dark curtain until WebGL has rendered >=6 live skyline
+    // frames AND the main thread delivers 4 consecutive smooth frames (zero shader/compositor flicker!).
+    let lastT = performance.now();
+    let smoothFrames = 0;
+    const waitUntilSteady = (now) => {
+      if (!splashVisible || splashReadyUnlocked) return;
+      const dt = now - lastT;
+      lastT = now;
+      if ((sim.splashRenderedFrames || 0) >= 6 && dt < 90) {
+        smoothFrames++;
+        if (smoothFrames >= 4) {
+          unlockSplashReady();
+          return;
+        }
+      } else if (dt >= 90) {
+        smoothFrames = 0;
       }
-      setTimeout(() => {
-        if (!splashVisible) return;
-        splashOverlay?.classList.add('is-loaded');
-        const loadedAt = performance.now();
-        let lastT = loadedAt;
-        let smoothFrames = 0;
-        const waitForInteractiveFrames = (now) => {
-          if (!splashVisible || splashReadyUnlocked) return;
-          const dt = now - lastT;
-          lastT = now;
-          if (now - loadedAt >= 850) {
-            if (dt < 120) smoothFrames++;
-            else smoothFrames = 0;
-            if (smoothFrames >= 3) {
-              unlockSplashInteractive();
-              return;
-            }
-          }
-          requestAnimationFrame(waitForInteractiveFrames);
-        };
-        requestAnimationFrame(waitForInteractiveFrames);
-        setTimeout(unlockSplashInteractive, 2600);
-      }, 450);
+      requestAnimationFrame(waitUntilSteady);
     };
-    requestAnimationFrame(waitForLiveSkyline);
+    requestAnimationFrame(waitUntilSteady);
+    setTimeout(unlockSplashReady, 3200);
   }
 
   function dismissSplash(enableAudio = true) {

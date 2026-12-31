@@ -152,7 +152,12 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=61" />
+  <link rel="preload" as="image" href="globastrike-logo.png" fetchpriority="high" />
+  <style>
+    html, body { background: #04070e; margin: 0; overflow: hidden; }
+    body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
+  </style>
+  <link rel="stylesheet" href="style.css?v=62" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -175,7 +180,7 @@
     })();
   </script>
 </head>
-<body>
+<body class="splash-open">
   <div id="app">
     <canvas id="simCanvas"></canvas>
     <canvas id="hudCanvas"></canvas>
@@ -1060,7 +1065,7 @@
         <div class="splash-hero">
           <div class="splash-brand">
             <h1 class="sr-only">GlobaStrike — 3D Solar System Impact &amp; Flight Simulator</h1>
-            <img src="globastrike-logo.png" alt="GlobaStrike" class="splash-logo" draggable="false" />
+            <img src="globastrike-logo.png" alt="GlobaStrike" class="splash-logo" width="720" height="57" decoding="sync" fetchpriority="high" draggable="false" />
             <p class="splash-sub splash-reveal splash-r1" id="splashSubtitle">3D Solar System Impact &amp; Flight Simulator</p>
           </div>
 
@@ -1204,6 +1209,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=12"></script>
-  <script src="sim.js?v=146"></script>
+  <script src="sim.js?v=147"></script>
 </body>
 </html>

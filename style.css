@@ -3961,18 +3961,19 @@ body.splash-open .hud-el {
   transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Deep calm dark veil on initial boot so ONLY the GlobaStrike title appears first, then dissolves slowly into the live skyline */
+/* Solid dark boot curtain so ONLY the steady GlobaStrike logo shows while WebGL warms up, then fades out cleanly once ready */
 .splash-overlay::before {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: #04070e;
   opacity: 1;
   pointer-events: none;
-  transition: opacity 2.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 1.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.splash-overlay.is-loaded::before {
+.splash-overlay.is-ready::before {
   opacity: 0;
 }
 
@@ -4033,8 +4034,8 @@ body.splash-open .hud-el {
   height: auto;
   aspect-ratio: 720 / 57;
   object-fit: contain;
+  opacity: 0.98;
   filter: drop-shadow(0 4px 28px rgba(130, 204, 255, 0.24)) drop-shadow(0 1px 10px rgba(0, 0, 0, 0.65));
-  animation: splashLogoIn 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .splash-sub {
@@ -4065,16 +4066,14 @@ body.splash-open .hud-el {
   text-transform: uppercase;
   border-radius: 999px;
   color: rgba(246, 252, 255, 0.98);
-  background: linear-gradient(180deg, rgba(145, 214, 255, 0.22), rgba(56, 138, 212, 0.18));
-  backdrop-filter: blur(12px) saturate(130%);
-  -webkit-backdrop-filter: blur(12px) saturate(130%);
-  border: 1px solid rgba(196, 236, 255, 0.38);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, rgba(64, 142, 212, 0.52), rgba(26, 76, 134, 0.58));
+  border: 1px solid rgba(196, 236, 255, 0.42);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .splash-play-btn:hover {
-  background: linear-gradient(180deg, rgba(160, 224, 255, 0.34), rgba(66, 152, 228, 0.28));
-  border-color: rgba(220, 246, 255, 0.62);
+  background: linear-gradient(180deg, rgba(84, 164, 234, 0.64), rgba(38, 96, 164, 0.68));
+  border-color: rgba(220, 246, 255, 0.66);
   color: #ffffff;
 }
 
@@ -4092,12 +4091,10 @@ body.splash-open .hud-el {
   font-weight: 520;
   letter-spacing: 0.02em;
   border-radius: 999px;
-  color: rgba(232, 244, 255, 0.86);
-  background: rgba(8, 14, 24, 0.36);
-  backdrop-filter: blur(10px) saturate(120%);
-  -webkit-backdrop-filter: blur(10px) saturate(120%);
-  border: 1px solid rgba(220, 240, 255, 0.18);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  color: rgba(232, 244, 255, 0.90);
+  background: rgba(8, 15, 26, 0.62);
+  border: 1px solid rgba(220, 240, 255, 0.22);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 
 .splash-tut-btn:hover {
@@ -4148,34 +4145,24 @@ body.splash-open .hud-el {
   text-underline-offset: 3px;
 }
 
-/* Smooth, slow, unhurried staggered reveal: subtitle first, then interactive controls ONLY once ready & clickable */
+/* Clean single-stage reveal: steady logo while loading, then everything fades in smoothly together once WebGL & UI are ready */
 .splash-reveal {
   opacity: 0;
-  transform: translateY(10px);
   visibility: hidden;
   pointer-events: none;
-  transition-property: opacity, transform;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
+  transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.splash-overlay.is-loaded .splash-reveal:not(.splash-interactive) {
+.splash-overlay.is-ready .splash-reveal {
   opacity: 1;
-  transform: translateY(0);
-  visibility: visible;
-}
-
-.splash-overlay.is-ready .splash-interactive {
-  opacity: 1;
-  transform: translateY(0);
   visibility: visible;
   pointer-events: auto;
 }
 
-.splash-r1 { transition-duration: 1.4s; transition-delay: 0.35s; }
-.splash-r2 { transition-duration: 1.15s; transition-delay: 0s; }
-.splash-r3 { transition-duration: 1.15s; transition-delay: 0.22s; }
-.splash-r4 { transition-duration: 1.10s; transition-delay: 0.42s; }
+.splash-r1 { transition-delay: 0.05s; }
+.splash-r2 { transition-delay: 0.12s; }
+.splash-r3 { transition-delay: 0.20s; }
+.splash-r4 { transition-delay: 0.26s; }
 
 @media (prefers-reduced-motion: reduce) {
   .splash-overlay::before,
