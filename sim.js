@@ -24470,7 +24470,6 @@
     cm: { label: 'cm', sys: 'km', toM: 0.01,    minU: 1,    maxU: 500,  log: true  },
     m:  { label: 'm',  sys: 'km', toM: 1,       minU: 1,    maxU: 2000, log: true  },
     km: { label: 'km', sys: 'km', toM: 1000,    minU: 0.1,  maxU: 3500, log: true  },
-    in: { label: 'in', sys: 'mi', toM: 0.0254,  minU: 1,    maxU: 120,  log: true  },
     ft: { label: 'ft', sys: 'mi', toM: 0.3048,  minU: 1,    maxU: 5280, log: true  },
     yd: { label: 'yd', sys: 'mi', toM: 0.9144,  minU: 1,    maxU: 1760, log: true  },
     mi: { label: 'mi', sys: 'mi', toM: 1609.34, minU: 0.1,  maxU: 2200, log: true  }
@@ -24530,7 +24529,6 @@
 
   function pickBestDiamUnit(diamM) {
     if (unitSystem === 'mi') {
-      if (diamM < 0.3048 * 3) return 'in';
       if (diamM < 0.9144 * 50) return 'ft';
       if (diamM < 1609.34 * 0.25) return 'yd';
       return 'mi';
@@ -24546,10 +24544,10 @@
   }
 
   function renderUnitPillRows() {
-    const dKeys = unitSystem === 'mi' ? ['in', 'ft', 'yd', 'mi'] : ['cm', 'm', 'km'];
+    const dKeys = unitSystem === 'mi' ? ['ft', 'yd', 'mi'] : ['cm', 'm', 'km'];
     const sKeys = unitSystem === 'mi' ? ['mph', 'mis', 'mach', 'pctc'] : ['kmh', 'kms', 'mach', 'pctc'];
     if (!dKeys.includes(activeDiamUnit)) {
-      const mapD = { cm: 'in', m: 'ft', km: 'mi', in: 'cm', ft: 'm', yd: 'm', mi: 'km' };
+      const mapD = { cm: 'ft', m: 'ft', km: 'mi', ft: 'm', yd: 'm', mi: 'km' };
       activeDiamUnit = mapD[activeDiamUnit] || dKeys[dKeys.length - 1];
     }
     if (!sKeys.includes(activeSpeedUnit)) {
@@ -26446,7 +26444,10 @@
   prefThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
   prefSound?.addEventListener('click', () => { toggleAudio(); syncPausePrefs(); });
 
-  // Standalone Sound Studio Launcher + Live Cross-Tab Preset Sync (zero gameplay coupling!)
+  // Standalone Sound Studio Launcher (shown ONLY on local dev hosts where sound-studio.html exists)
+  const prefSoundLabRow = document.getElementById('prefSoundLabRow');
+  const isLocalHost = !location.hostname || location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '::1' || location.protocol === 'file:';
+  prefSoundLabRow?.classList.toggle('hidden', !isLocalHost);
   const btnOpenSoundLab = document.getElementById('btnOpenSoundLab');
   btnOpenSoundLab?.addEventListener('click', () => {
     window.open('sound-studio.html', '_blank', 'noopener');
