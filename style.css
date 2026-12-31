@@ -248,7 +248,6 @@ body.survey-mode .survey-rail-btn .icon-return-globe {
   color: #ffffff;
 }
 
-body.survey-mode:not(.strike-panel-open) .strike-rail-btn,
 body.survey-pick-mode .strike-rail-btn {
   display: none;
 }
@@ -624,37 +623,31 @@ body.hud-hidden .hud-el {
   transition: opacity 0.25s ease, transform 0.26s var(--ease-silk);
 }
 
-.cinema-restore {
+.cinema-hint {
   position: fixed;
-  top: calc(14px + env(safe-area-inset-top, 0px));
-  right: calc(var(--hud-edge) + env(safe-area-inset-right, 0px));
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 45;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(20, 30, 42, 0.56), rgba(11, 17, 26, 0.72));
+  background: linear-gradient(180deg, rgba(16, 24, 36, 0.56), rgba(9, 14, 22, 0.72));
   backdrop-filter: blur(12px) saturate(135%);
   -webkit-backdrop-filter: blur(12px) saturate(135%);
-  border: 1px solid rgba(220, 240, 255, 0.20);
-  color: var(--text-primary);
+  border: 1px solid rgba(220, 240, 255, 0.18);
+  color: rgba(236, 246, 255, 0.92);
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 560;
-  cursor: pointer;
-  opacity: 0.72;
-  transition: opacity 0.18s ease, transform 0.16s ease;
+  font-size: 11.5px;
+  font-weight: 520;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0.92;
+  transition: opacity 0.65s ease;
 }
 
-.cinema-restore:hover {
-  opacity: 1;
-  transform: translateY(-1px);
-}
-
-.cinema-restore .icon {
-  width: 13px;
-  height: 13px;
+.cinema-hint.is-faded {
+  opacity: 0;
 }
 
 /* ==========================================================================
@@ -784,7 +777,7 @@ body.survey-mode.strike-targeting .survey-dock-inner > :not(.strike-pill-btn):no
   transition: opacity 0.18s ease;
 }
 
-body.survey-mode .left-panel,
+body.survey-mode .left-panel.collapsed,
 body.survey-mode .right-panel.collapsed,
 body.survey-mode .menu-panel.collapsed,
 body.survey-mode .intent-dock,
@@ -805,6 +798,7 @@ body.survey-pick-mode .intent-dock {
   transform: translateY(14px);
 }
 
+body.survey-mode .left-panel:not(.collapsed),
 body.survey-mode .right-panel:not(.collapsed),
 body.survey-pick-mode .right-panel:not(.collapsed),
 body.survey-mode .menu-panel:not(.collapsed),
@@ -892,8 +886,102 @@ body.survey-mode.strike-panel-open .left-panel.collapsed {
   transform: translateX(-115%);
 }
 
-body.survey-mode #btnLaunch {
-  display: none;
+/* Custom Countdown Inputs inside Angle, Shape & Details */
+.countdown-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cd-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(220, 240, 255, 0.14);
+}
+
+.cd-field:focus-within {
+  border-color: rgba(154, 224, 255, 0.44);
+  background: rgba(120, 200, 255, 0.10);
+}
+
+.cd-field span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  font-weight: 560;
+}
+
+.cd-num {
+  width: 24px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.cd-num::-webkit-outer-spin-button,
+.cd-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cd-sep {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.launch-action-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.launch-action-row .g-btn-launch {
+  flex: 1 1 auto;
+}
+
+.launch-cancel-btn {
+  width: 34px;
+  flex: 0 0 34px;
+  padding: 0;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(220, 240, 255, 0.18);
+  color: var(--text-secondary);
+}
+
+.launch-cancel-btn:hover {
+  background: rgba(255, 110, 96, 0.22);
+  border-color: rgba(255, 160, 148, 0.42);
+  color: #ffffff;
+}
+
+.g-btn-launch.is-targeting {
+  background: linear-gradient(180deg, rgba(255, 184, 96, 0.22), rgba(206, 118, 42, 0.20));
+  border-color: rgba(255, 210, 146, 0.40);
+  color: #fff2de;
+}
+
+.g-btn-launch.is-locked {
+  background: linear-gradient(180deg, rgba(255, 112, 82, 0.28), rgba(180, 44, 34, 0.26));
+  border-color: rgba(255, 164, 140, 0.44);
+  color: #ffe8e0;
+  font-variant-numeric: tabular-nums;
+}
+
+.g-btn-launch:disabled {
+  cursor: default;
+  opacity: 0.90;
 }
 
 body.survey-mode #simCanvas {
@@ -1020,6 +1108,16 @@ body.survey-pick-mode #simCanvas {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
+.spawn-last-btn {
+  color: rgba(154, 244, 206, 0.92);
+}
+
+.spawn-last-btn.is-active {
+  color: #ecfff6;
+  background: rgba(58, 212, 146, 0.24);
+  border-color: rgba(120, 246, 192, 0.44);
+}
+
 .spawn-actions {
   display: inline-flex;
   align-items: center;
@@ -1027,16 +1125,19 @@ body.survey-pick-mode #simCanvas {
 }
 
 .confirm-btn {
-  background: linear-gradient(180deg, rgba(130, 220, 255, 0.32), rgba(55, 145, 220, 0.24));
-  border-color: rgba(175, 232, 255, 0.44);
-  color: #f4fbff;
+  background: linear-gradient(180deg, rgba(48, 208, 130, 0.38), rgba(18, 138, 84, 0.34));
+  border-color: rgba(120, 246, 184, 0.54);
+  color: #eefff6;
   font-weight: 600;
-  padding: 5.5px 13px;
+  padding: 5.5px 14px;
+  box-shadow: 0 4px 16px rgba(16, 136, 78, 0.26), inset 0 1px 0 rgba(212, 255, 232, 0.28);
 }
 
 .confirm-btn:hover {
-  background: linear-gradient(180deg, rgba(150, 232, 255, 0.46), rgba(65, 165, 240, 0.36));
+  background: linear-gradient(180deg, rgba(64, 224, 146, 0.50), rgba(24, 162, 100, 0.44));
+  border-color: rgba(156, 255, 204, 0.72);
   color: #ffffff;
+  box-shadow: 0 6px 20px rgba(22, 168, 96, 0.36), inset 0 1px 0 rgba(230, 255, 242, 0.36);
 }
 
 .spawn-cancel-btn {
@@ -1348,7 +1449,7 @@ body.bright-world .glass-pane {
 }
 
 body.bright-world .glass-pill-group,
-body.bright-world .cinema-restore,
+body.bright-world .cinema-hint,
 body.bright-world .menu-pill-btn,
 body.bright-world .panel-fab,
 body.bright-world #btnWarpLock.warp-lock-pill {
@@ -2721,7 +2822,7 @@ body.bright-world .touch-roll-cluster {
   .panel-fab,
   .glass-pill-group,
   .menu-pill-btn,
-  .cinema-restore {
+  .cinema-hint {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: linear-gradient(180deg, rgba(12, 19, 30, 0.86), rgba(7, 12, 20, 0.92));
