@@ -157,7 +157,7 @@
     html, body { background: #04070e; margin: 0; overflow: hidden; }
     body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
   </style>
-  <link rel="stylesheet" href="style.css?v=66" />
+  <link rel="stylesheet" href="style.css?v=67" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -353,20 +353,28 @@
                 </div>
 
                 <div class="control-group">
-                  <div class="pill-slider" data-slider="sliderSize">
+                  <div class="control-row unit-header-row">
+                    <label for="sliderSize">Diameter</label>
+                    <div id="diamUnitRow" class="unit-pill-row" role="group" aria-label="Diameter Unit"></div>
+                  </div>
+                  <div class="pill-slider" data-slider="sliderSize" tabindex="0">
                     <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
-                    <span class="pill-slider-label">Diameter</span>
+                    <span class="pill-slider-label">Size</span>
                     <span class="pill-slider-val val" id="valSize">12 km</span>
-                    <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" aria-label="Diameter" />
+                    <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Diameter" />
                   </div>
                 </div>
 
                 <div class="control-group">
-                  <div class="pill-slider" data-slider="sliderSpeed">
+                  <div class="control-row unit-header-row">
+                    <label for="sliderSpeed">Velocity</label>
+                    <div id="speedUnitRow" class="unit-pill-row" role="group" aria-label="Velocity Unit"></div>
+                  </div>
+                  <div class="pill-slider" data-slider="sliderSpeed" tabindex="0">
                     <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
-                    <span class="pill-slider-label">Velocity</span>
+                    <span class="pill-slider-label">Speed</span>
                     <span class="pill-slider-val val" id="valSpeed">20.0 km/s</span>
-                    <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" aria-label="Velocity" />
+                    <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Velocity" />
                   </div>
                 </div>
 
@@ -410,11 +418,11 @@
                             <label for="sliderShapePitch">Shape Rotation</label>
                             <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
                           </div>
-                          <div class="pill-slider is-compact" data-slider="sliderShapePitch">
+                          <div class="pill-slider is-compact" data-slider="sliderShapePitch" tabindex="0">
                             <span class="pill-slider-fill" style="width:50%" aria-hidden="true"></span>
                             <span class="pill-slider-label">Pitch</span>
                             <span class="pill-slider-val val" id="valShapePitch">Symmetric</span>
-                            <input type="range" id="sliderShapePitch" class="pill-range-input" min="-90" max="90" step="1" value="0" aria-label="Shape Rotation" />
+                            <input type="range" id="sliderShapePitch" class="pill-range-input" min="-90" max="90" step="1" value="0" tabindex="-1" aria-label="Shape Rotation" />
                           </div>
                         </div>
 
@@ -423,11 +431,11 @@
                         </div>
 
                         <div class="control-group">
-                          <div class="pill-slider" data-slider="sliderAngle">
+                          <div class="pill-slider" data-slider="sliderAngle" tabindex="0">
                             <span class="pill-slider-fill" style="width:58.8%" aria-hidden="true"></span>
                             <span class="pill-slider-label">Approach Angle</span>
                             <span class="pill-slider-val val" id="valAngle">55&deg; &middot; Oblique</span>
-                            <input type="range" id="sliderAngle" class="pill-range-input" min="5" max="90" step="1" value="55" aria-label="Approach Angle" />
+                            <input type="range" id="sliderAngle" class="pill-range-input" min="5" max="90" step="1" value="55" tabindex="-1" aria-label="Approach Angle" />
                           </div>
                         </div>
 
@@ -1230,6 +1238,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=12"></script>
-  <script src="sim.js?v=151"></script>
+  <script src="sim.js?v=152"></script>
 </body>
 </html>

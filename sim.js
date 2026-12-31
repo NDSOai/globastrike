@@ -24465,9 +24465,197 @@
     }
   }
 
+  // Per-slider Unit Definitions (filtered by Metric vs. Imperial setting)
+  const DIAM_UNITS = {
+    cm: { label: 'cm', sys: 'km', toM: 0.01,    minU: 1,    maxU: 500,  log: true  },
+    m:  { label: 'm',  sys: 'km', toM: 1,       minU: 1,    maxU: 2000, log: true  },
+    km: { label: 'km', sys: 'km', toM: 1000,    minU: 0.1,  maxU: 3500, log: true  },
+    in: { label: 'in', sys: 'mi', toM: 0.0254,  minU: 1,    maxU: 120,  log: true  },
+    ft: { label: 'ft', sys: 'mi', toM: 0.3048,  minU: 1,    maxU: 5280, log: true  },
+    yd: { label: 'yd', sys: 'mi', toM: 0.9144,  minU: 1,    maxU: 1760, log: true  },
+    mi: { label: 'mi', sys: 'mi', toM: 1609.34, minU: 0.1,  maxU: 2200, log: true  }
+  };
+  const SPEED_UNITS = {
+    kmh:  { label: 'km/h', sys: 'km', toKms: 1 / 3600,     minU: 100,  maxU: 400000, log: true },
+    kms:  { label: 'km/s', sys: 'km', toKms: 1,            minU: 1,    maxU: 296794, log: true },
+    mph:  { label: 'mph',  sys: 'mi', toKms: 0.00044704,   minU: 100,  maxU: 250000, log: true },
+    mis:  { label: 'mi/s', sys: 'mi', toKms: 1.609344,     minU: 0.5,  maxU: 184420, log: true },
+    mach: { label: 'Mach', sys: 'any', toKms: 0.34029,     minU: 1,    maxU: 250,    log: true },
+    pctc: { label: '%c',   sys: 'any', toKms: 2997.92458,  minU: 0.1,  maxU: 99,     log: true }
+  };
+  const diamUnitRow  = document.getElementById('diamUnitRow');
+  const speedUnitRow = document.getElementById('speedUnitRow');
+  let activeDiamUnit  = unitSystem === 'mi' ? 'mi' : 'km';
+  let activeSpeedUnit = unitSystem === 'mi' ? 'mis' : 'kms';
+
+  function unitSliderToDiam(v, uKey = activeDiamUnit) {
+    const u = DIAM_UNITS[uKey] || DIAM_UNITS.km;
+    const t = Math.max(0, Math.min(1, v / 100));
+    const valU = u.log ? u.minU * Math.pow(u.maxU / u.minU, t) : (u.minU + t * (u.maxU - u.minU));
+    return valU * u.toM;
+  }
+  function diamToUnitSlider(diamM, uKey = activeDiamUnit) {
+    const u = DIAM_UNITS[uKey] || DIAM_UNITS.km;
+    const valU = Math.max(u.minU, Math.min(u.maxU, diamM / u.toM));
+    const t = u.log ? (Math.log(valU / u.minU) / Math.log(u.maxU / u.minU)) : ((valU - u.minU) / (u.maxU - u.minU));
+    return Math.max(0, Math.min(100, t * 100));
+  }
+  function formatDiamInUnit(diamM, uKey = activeDiamUnit) {
+    const u = DIAM_UNITS[uKey] || DIAM_UNITS.km;
+    const val = diamM / u.toM;
+    const num = val >= 100 ? Math.round(val).toLocaleString() : (val >= 10 ? val.toFixed(1) : val.toFixed(2));
+    return `${num} ${u.label}`;
+  }
+
+  function unitSliderToSpeed(v, uKey = activeSpeedUnit) {
+    const u = SPEED_UNITS[uKey] || SPEED_UNITS.kms;
+    const t = Math.max(0, Math.min(1, v / 100));
+    const valU = u.log ? u.minU * Math.pow(u.maxU / u.minU, t) : (u.minU + t * (u.maxU - u.minU));
+    return valU * u.toKms;
+  }
+  function speedToUnitSlider(speedKms, uKey = activeSpeedUnit) {
+    const u = SPEED_UNITS[uKey] || SPEED_UNITS.kms;
+    const valU = Math.max(u.minU, Math.min(u.maxU, speedKms / u.toKms));
+    const t = u.log ? (Math.log(valU / u.minU) / Math.log(u.maxU / u.minU)) : ((valU - u.minU) / (u.maxU - u.minU));
+    return Math.max(0, Math.min(100, t * 100));
+  }
+  function formatSpeedInUnit(speedKms, uKey = activeSpeedUnit) {
+    const u = SPEED_UNITS[uKey] || SPEED_UNITS.kms;
+    const val = speedKms / u.toKms;
+    if (uKey === 'mach') return `M ${val >= 100 ? Math.round(val) : val.toFixed(1)}`;
+    if (uKey === 'pctc') return `${val >= 10 ? val.toFixed(1) : val.toFixed(2)}% c`;
+    const num = val >= 1000 ? Math.round(val).toLocaleString() : (val >= 10 ? val.toFixed(1) : val.toFixed(2));
+    return `${num} ${u.label}`;
+  }
+
+  function pickBestDiamUnit(diamM) {
+    if (unitSystem === 'mi') {
+      if (diamM < 0.3048 * 3) return 'in';
+      if (diamM < 0.9144 * 50) return 'ft';
+      if (diamM < 1609.34 * 0.25) return 'yd';
+      return 'mi';
+    }
+    if (diamM < 1.0) return 'cm';
+    if (diamM < 1000) return 'm';
+    return 'km';
+  }
+  function pickBestSpeedUnit(speedKms) {
+    if (speedKms >= 2997.9) return 'pctc';
+    if (unitSystem === 'mi') return speedKms < 0.8 ? 'mph' : 'mis';
+    return speedKms < 1.0 ? 'kmh' : 'kms';
+  }
+
+  function renderUnitPillRows() {
+    const dKeys = unitSystem === 'mi' ? ['in', 'ft', 'yd', 'mi'] : ['cm', 'm', 'km'];
+    const sKeys = unitSystem === 'mi' ? ['mph', 'mis', 'mach', 'pctc'] : ['kmh', 'kms', 'mach', 'pctc'];
+    if (!dKeys.includes(activeDiamUnit)) {
+      const mapD = { cm: 'in', m: 'ft', km: 'mi', in: 'cm', ft: 'm', yd: 'm', mi: 'km' };
+      activeDiamUnit = mapD[activeDiamUnit] || dKeys[dKeys.length - 1];
+    }
+    if (!sKeys.includes(activeSpeedUnit)) {
+      const mapS = { kmh: 'mph', kms: 'mis', mph: 'kmh', mis: 'kms' };
+      activeSpeedUnit = mapS[activeSpeedUnit] || sKeys[1];
+    }
+    if (diamUnitRow) {
+      diamUnitRow.innerHTML = dKeys.map(k =>
+        `<button type="button" class="unit-pill-btn${k === activeDiamUnit ? ' is-active' : ''}" data-dunit="${k}">${DIAM_UNITS[k].label}</button>`
+      ).join('');
+    }
+    if (speedUnitRow) {
+      speedUnitRow.innerHTML = sKeys.map(k =>
+        `<button type="button" class="unit-pill-btn${k === activeSpeedUnit ? ' is-active' : ''}" data-sunit="${k}">${SPEED_UNITS[k].label}</button>`
+      ).join('');
+    }
+  }
+
+  diamUnitRow?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dunit]');
+    if (!btn) return;
+    activeDiamUnit = btn.dataset.dunit;
+    const u = DIAM_UNITS[activeDiamUnit];
+    // Clamp current diameter smoothly into the newly chosen unit's range so user can immediately dial in that unit
+    sim.cfg.diam = Math.max(u.minU * u.toM, Math.min(u.maxU * u.toM, sim.cfg.diam));
+    sliderSize.value = diamToUnitSlider(sim.cfg.diam, activeDiamUnit);
+    renderUnitPillRows();
+    syncImpactorUI();
+  });
+  speedUnitRow?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sunit]');
+    if (!btn) return;
+    activeSpeedUnit = btn.dataset.sunit;
+    const u = SPEED_UNITS[activeSpeedUnit];
+    sim.cfg.speed = Math.max(u.minU * u.toKms, Math.min(u.maxU * u.toKms, sim.cfg.speed));
+    sliderSpeed.value = speedToUnitSlider(sim.cfg.speed, activeSpeedUnit);
+    renderUnitPillRows();
+    syncImpactorUI();
+  });
+  renderUnitPillRows();
+
+  // Wire Whootaloo-style direct pointer-capture scrubbing on EVERY .pill-slider (100% reliable on Safari, iOS & Chrome!)
+  document.querySelectorAll('.pill-slider').forEach((track) => {
+    const inputId = track.dataset.slider;
+    const inputEl = inputId ? document.getElementById(inputId) : track.querySelector('.pill-range-input');
+    if (!inputEl) return;
+    let dragging = false;
+    const applyFromClientX = (clientX) => {
+      const group = track.closest('.control-group');
+      if (group && group.classList.contains('is-disabled')) return;
+      const rect = track.getBoundingClientRect();
+      if (rect.width < 8) return;
+      const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const min = parseFloat(inputEl.min);
+      const max = parseFloat(inputEl.max);
+      const step = parseFloat(inputEl.step) || 1;
+      const raw = min + pct * (max - min);
+      const snapped = Math.max(min, Math.min(max, Math.round((raw - min) / step) * step + min));
+      if (parseFloat(inputEl.value) !== snapped) {
+        inputEl.value = String(snapped);
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+    track.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const group = track.closest('.control-group');
+      if (group && group.classList.contains('is-disabled')) return;
+      e.preventDefault();
+      dragging = true;
+      track.classList.add('is-dragging');
+      try { track.setPointerCapture(e.pointerId); } catch (_) {}
+      applyFromClientX(e.clientX);
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      applyFromClientX(e.clientX);
+    });
+    const endDragSlider = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      track.classList.remove('is-dragging');
+      if (e && e.clientX) applyFromClientX(e.clientX);
+    };
+    track.addEventListener('pointerup', endDragSlider);
+    track.addEventListener('pointercancel', endDragSlider);
+    track.addEventListener('keydown', (e) => {
+      const min = parseFloat(inputEl.min);
+      const max = parseFloat(inputEl.max);
+      const step = Math.max(parseFloat(inputEl.step) || 1, (max - min) / 40);
+      let next = null;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = Math.max(min, parseFloat(inputEl.value) - step);
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = Math.min(max, parseFloat(inputEl.value) + step);
+      else if (e.key === 'Home') next = min;
+      else if (e.key === 'End') next = max;
+      if (next !== null) {
+        e.preventDefault();
+        inputEl.value = String(next);
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+  });
+
   function syncImpactorUI() {
-    valSize.textContent  = formatDiam(sim.cfg.diam);
-    valSpeed.textContent = formatSpeed(sim.cfg.speed);
+    valSize.textContent  = formatDiamInUnit(sim.cfg.diam, activeDiamUnit);
+    valSpeed.textContent = formatSpeedInUnit(sim.cfg.speed, activeSpeedUnit);
     const zone = getApproachZone(sim.cfg.angle);
     valAngle.textContent = `${sim.cfg.angle}° · ${zone.label}`;
     const mat = IMPACTOR_MATS[sim.cfg.mat];
@@ -24557,11 +24745,14 @@
     const p = PRESETS[key];
     if (!p) return;
     cancelPresetAnim();
+    activeDiamUnit  = pickBestDiamUnit(p.diam);
+    activeSpeedUnit = pickBestSpeedUnit(p.speed);
+    renderUnitPillRows();
     const fromSize  = parseFloat(sliderSize.value);
     const fromSpeed = parseFloat(sliderSpeed.value);
     const fromAngle = parseFloat(sliderAngle.value);
-    const toSize  = diamToSlider(p.diam);
-    const toSpeed = speedToSlider(p.speed);
+    const toSize  = diamToUnitSlider(p.diam, activeDiamUnit);
+    const toSpeed = speedToUnitSlider(p.speed, activeSpeedUnit);
     const toAngle = p.angle;
 
     sim.cfg.mat    = p.mat;
@@ -24610,8 +24801,8 @@
       sliderSize.value  = curSize;
       sliderSpeed.value = curSpeed;
       sliderAngle.value = Math.round(curAngle);
-      sim.cfg.diam  = sliderToDiam(curSize);
-      sim.cfg.speed = sliderToSpeed(curSpeed);
+      sim.cfg.diam  = unitSliderToDiam(curSize, activeDiamUnit);
+      sim.cfg.speed = unitSliderToSpeed(curSpeed, activeSpeedUnit);
       sim.cfg.angle = Math.round(curAngle);
       syncImpactorUI();
       if (u < 1) {
@@ -24629,12 +24820,12 @@
   });
 
   sliderSize.addEventListener('input', () => {
-    sim.cfg.diam = sliderToDiam(parseFloat(sliderSize.value));
+    sim.cfg.diam = unitSliderToDiam(parseFloat(sliderSize.value), activeDiamUnit);
     setCustomPreset();
     syncImpactorUI();
   });
   sliderSpeed.addEventListener('input', () => {
-    sim.cfg.speed = sliderToSpeed(parseFloat(sliderSpeed.value));
+    sim.cfg.speed = unitSliderToSpeed(parseFloat(sliderSpeed.value), activeSpeedUnit);
     setCustomPreset();
     syncImpactorUI();
   });
@@ -25143,12 +25334,25 @@
 
   function positionTipNear(el) {
     const r = el.getBoundingClientRect();
+    const dock = el.closest('#sideDock');
+    const matRow = el.closest('#matSelector');
     const tw = elTooltipEl.offsetWidth || 232;
     const th = elTooltipEl.offsetHeight || 104;
-    let left = r.right + 10;
-    if (left + tw > window.innerWidth - 10) left = Math.max(10, r.left - tw - 10);
-    if (left < 10) left = Math.max(10, Math.min(window.innerWidth - tw - 10, r.left + r.width * 0.5 - tw * 0.5));
-    let top = r.top + r.height * 0.5 - th * 0.5;
+    let left, top;
+    // Prefer placing outside the entire side panel on desktop so we NEVER obscure neighboring material tiles or layers!
+    if (dock && dock.getBoundingClientRect().right + 12 + tw <= window.innerWidth - 10) {
+      left = dock.getBoundingClientRect().right + 12;
+      top = r.top + r.height * 0.5 - th * 0.5;
+    } else {
+      // Narrow mobile screen: anchor cleanly below (or above) the full material row / layer slice without covering it!
+      const anchor = matRow ? matRow.getBoundingClientRect() : r;
+      left = Math.max(10, Math.min(window.innerWidth - tw - 10, anchor.left + anchor.width * 0.5 - tw * 0.5));
+      if (anchor.bottom + 10 + th <= window.innerHeight - 10) {
+        top = anchor.bottom + 10;
+      } else {
+        top = Math.max(10, anchor.top - th - 10);
+      }
+    }
     if (top < 10) top = 10;
     if (top + th > window.innerHeight - 10) top = Math.max(10, window.innerHeight - th - 10);
     elTooltipEl.style.left = `${Math.round(left)}px`;
@@ -25976,6 +26180,9 @@
     const next = u === 'mi' ? 'mi' : 'km';
     unitSystem = next;
     try { localStorage.setItem('globastrike_units', next); } catch (_) {}
+    renderUnitPillRows();
+    sliderSize.value  = diamToUnitSlider(sim.cfg.diam, activeDiamUnit);
+    sliderSpeed.value = speedToUnitSlider(sim.cfg.speed, activeSpeedUnit);
     syncUnitsUI();
     syncPresetLabels();
     syncBodyUI(sim.body);
