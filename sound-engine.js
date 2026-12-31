@@ -317,7 +317,6 @@
       this.hissBuf = null;
       this.thunderBuf = null;
       this.fractureBuf = null;
-      this.bubbleBuf = null;
       this.nozzleBuf = null;
       this.windBuf = null;
       this.nWaveBuf = null;
@@ -681,56 +680,6 @@
         }
         normStereo(burbleBuf, 0.22, 0.88);
         this.burbleBuf = burbleBuf;
-
-        // 3. MINNAERT OCEAN WATER BUBBLE & HYDRO-SURF BUFFER (3.4s stereo circular loop: 900 upward-chirping water bubbles + wave swells!)
-        const bLen = Math.floor(sr * 3.4);
-        const bubbleBuf = ctx.createBuffer(2, bLen, sr);
-        const bL = bubbleBuf.getChannelData(0), bR = bubbleBuf.getChannelData(1);
-        const nBubbles = 900;
-        for (let k = 0; k < nBubbles; k++) {
-          const bStart = Math.floor(Math.random() * bLen);
-          const fStart = 230 + Math.pow(Math.random(), 1.55) * 1850; // physical Minnaert bubble radii
-          const chirpMul = 1.35 + Math.random() * 0.55;              // authentic upward pitch glide as bubble rises/pinches!
-          const bDur = 0.006 + Math.random() * 0.026;
-          const nS = Math.floor(sr * bDur);
-          const amp = (0.20 + Math.random() * 0.80) * (fStart < 600 ? 1.25 : 0.78);
-          const pan = (Math.random() - 0.5) * 1.65;
-          const gL = Math.cos((pan * 0.5 + 0.5) * halfPi);
-          const gR = Math.sin((pan * 0.5 + 0.5) * halfPi);
-          const invSr = 1 / sr;
-          let ph = Math.random() * 6.283185;
-          for (let i = 0; i < nS; i++) {
-            const u = i / nS;
-            const fCur = fStart * (1.0 + (chirpMul - 1.0) * u * u);
-            ph += 6.283185 * fCur * invSr;
-            const env = Math.sin(u * Math.PI) * Math.exp(-u * 2.8);
-            const val = Math.sin(ph) * env * amp;
-            const idx = (bStart + i) % bLen;
-            bL[idx] += val * gL;
-            bR[idx] += val * gR;
-          }
-        }
-        // Layer 22 rolling low-frequency hydro-surf troughs so ocean crashes have massive water weight!
-        for (let w = 0; w < 22; w++) {
-          const wStart = Math.floor(Math.random() * bLen);
-          const wDur = Math.floor(sr * (0.25 + Math.random() * 0.45));
-          const fW = 75 + Math.random() * 145;
-          const pan = (Math.random() - 0.5) * 1.2;
-          const gL = Math.cos((pan * 0.5 + 0.5) * halfPi);
-          const gR = Math.sin((pan * 0.5 + 0.5) * halfPi);
-          let lpW = 0;
-          for (let i = 0; i < wDur; i++) {
-            const u = i / wDur;
-            const env = Math.sin(u * Math.PI);
-            lpW = lpW * 0.88 + (Math.random() * 2 - 1) * 0.12;
-            const val = (lpW * 1.4 + Math.sin(6.283185 * fW * (i / sr)) * 0.18) * env * 0.42;
-            const idx = (wStart + i) % bLen;
-            bL[idx] += val * gL;
-            bR[idx] += val * gR;
-          }
-        }
-        normStereo(bubbleBuf, 0.25, 0.90);
-        this.bubbleBuf = bubbleBuf;
 
         // 4. WARM PRESSURIZED NOZZLE THRUSTER BUFFER (3.1s stereo seamless loop: damped low-Q gas chamber + 38 Hz flutter, ZERO metallic ring!)
         const zLen = Math.floor(sr * 3.1);
@@ -3404,7 +3353,7 @@
           this._autoDisconnect(pOsc, pLp, pG);
 
           // 1B. Crust Fracture / Hull Spall Shear (crackleBuf bandpass with random offset!)
-          if (this.crackleBuf && !isOcean) {
+          if (this.crackleBuf) {
             const spSrc = ctx.createBufferSource();
             spSrc.buffer = this.crackleBuf;
             spSrc.loop = true;
@@ -3642,48 +3591,6 @@
             rumblePeak: Math.min(1.0, (0.28 + eNorm * 0.55) * rumbleScale * rumbleEnvMul),
             echoCount, echoSpacing
           };
-        }
-
-        // ---- OCEANIC SIGNATURE: 60ms Cavitation Bubble Collapse + Wide-Stereo Steam / Spray Boil-Off! ----
-        if (isOcean && logE >= 8.0) {
-          // Cavitation bubble pulse (60ms after water-hammer!)
-          const tCav = now + 0.060;
-          const cavOsc = ctx.createOscillator();
-          cavOsc.type = 'sine';
-          cavOsc.frequency.setValueAtTime(92, tCav);
-          cavOsc.frequency.exponentialRampToValueAtTime(30, tCav + 0.42);
-          const cavG = ctx.createGain();
-          cavG.gain.setValueAtTime(0.0005, tCav);
-          cavG.gain.linearRampToValueAtTime(Math.min(0.18, (0.09 + eNorm * 0.09) * masterScale), tCav + 0.025);
-          cavG.gain.exponentialRampToValueAtTime(0.0005, tCav + 0.48);
-          cavOsc.connect(cavG).connect(impactOut);
-          cavOsc.start(tCav); cavOsc.stop(tCav + 0.52);
-          this._autoDisconnect(cavOsc, cavG);
-
-          // Wide-stereo Minnaert bubble froth & surging ocean splash roar (real chirping water bubbles, ZERO TV static!)
-          if (this.bubbleBuf) {
-            const wDur = 1.4 + Math.min(2.6, eNorm * 2.2);
-            const wSrc = ctx.createBufferSource();
-            wSrc.buffer = this.bubbleBuf;
-            wSrc.loop = true;
-            wSrc.playbackRate.value = Math.max(0.68, 1.08 - eNorm * 0.32); // massive ocean splashes sound heavier & deeper!
-            const wHp = ctx.createBiquadFilter();
-            wHp.type = 'highpass';
-            wHp.frequency.value = 120;
-            const wFlt = ctx.createBiquadFilter();
-            wFlt.type = 'lowpass';
-            wFlt.frequency.setValueAtTime(1450 + toneNorm * 1850, now + 0.03);
-            wFlt.frequency.exponentialRampToValueAtTime(340, now + 0.03 + wDur);
-            wFlt.Q.value = 0.78;
-            const wg = ctx.createGain();
-            wg.gain.setValueAtTime(0.0005, now + 0.03);
-            wg.gain.linearRampToValueAtTime(Math.min(0.24, (0.11 + eNorm * 0.12) * masterScale), now + 0.11);
-            wg.gain.exponentialRampToValueAtTime(0.0005, now + 0.03 + wDur + 0.12);
-            wSrc.connect(wHp).connect(wFlt).connect(wg).connect(impactOut);
-            wg.connect(this.nodes.cabinReverb);
-            wSrc.start(now + 0.03, Math.random() * 2.4); wSrc.stop(now + 0.03 + wDur + 0.16);
-            this._autoDisconnect(wSrc, wHp, wFlt, wg);
-          }
         }
       } catch (_) {}
     }
