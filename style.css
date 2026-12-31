@@ -1094,29 +1094,61 @@ body.survey-pick-mode #simCanvas {
 .dock-strike-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+}
+
+.dock-strike-split {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 186, 158, 0.50);
+  background: linear-gradient(180deg, rgba(255, 134, 88, 0.42), rgba(224, 68, 56, 0.38));
+  box-shadow: inset 0 1px 0.8px rgba(255, 230, 220, 0.32), 0 4px 14px rgba(210, 52, 42, 0.24);
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dock-strike-split.is-aiming {
+  border-color: rgba(220, 240, 255, 0.16);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .dock-confirm-strike-btn {
-  padding: 5px 11px;
+  height: 28px;
+  padding: 0 11px;
   font-size: 11px;
   font-weight: 600;
-  color: #fff2ec;
-  background: linear-gradient(180deg, rgba(255, 134, 88, 0.44), rgba(224, 68, 56, 0.40));
-  border-color: rgba(255, 186, 158, 0.50);
-  box-shadow: inset 0 1px 0.8px rgba(255, 230, 220, 0.34), 0 4px 14px rgba(210, 52, 42, 0.24);
+  color: #fff4ef;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
   font-variant-numeric: tabular-nums;
 }
 
 .dock-confirm-strike-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 148, 102, 0.56), rgba(236, 80, 66, 0.50));
-  border-color: rgba(255, 206, 182, 0.68);
+  background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
+}
+
+.dock-strike-split.is-aiming .dock-confirm-strike-btn,
+.dock-confirm-strike-btn.is-ghost {
+  color: rgba(224, 238, 255, 0.64);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: default;
+  pointer-events: none;
+  background: transparent;
+}
+
+.dock-strike-split.is-aiming .dock-confirm-strike-btn .dock-icon {
+  opacity: 0.62;
 }
 
 .dock-confirm-strike-btn:disabled {
   cursor: default;
-  opacity: 0.90;
+  opacity: 0.92;
 }
 
 .dock-cancel-strike-btn {
@@ -1124,15 +1156,37 @@ body.survey-pick-mode #simCanvas {
   height: 28px;
   padding: 0;
   justify-content: center;
-  color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(220, 240, 255, 0.14);
+  color: rgba(255, 232, 224, 0.88);
+  background: rgba(0, 0, 0, 0.14);
+  border: none;
+  border-left: 1px solid rgba(255, 210, 194, 0.28);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .dock-cancel-strike-btn:hover {
-  background: rgba(255, 102, 92, 0.22);
-  border-color: rgba(255, 156, 146, 0.38);
+  background: rgba(0, 0, 0, 0.28);
   color: #ffffff;
+}
+
+.dock-strike-split.is-aiming .dock-cancel-strike-btn {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border-left-color: rgba(220, 240, 255, 0.12);
+}
+
+.dock-strike-split.is-aiming .dock-cancel-strike-btn:hover {
+  background: rgba(255, 102, 92, 0.22);
+  color: #ffffff;
+}
+
+.g-btn-launch.is-ghost {
+  color: rgba(224, 238, 255, 0.62);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(220, 240, 255, 0.14);
+  box-shadow: none;
+  cursor: default;
+  pointer-events: none;
 }
 
 .panel-hint {

@@ -13466,7 +13466,7 @@
         if (this.onImpactEvent) this.onImpactEvent(`${bName} DISINTEGRATED · PRESS RESET (R) TO REBUILD`);
         return false;
       }
-      if (this.surveyStrikeState !== 'idle') return false;
+      if (this.surveyStrikeState !== 'idle' && this.surveyStrikeState !== 'armed') return false;
       this.resetTouchControls();
       this.lockedStrikeTarget = null;
       this.surveyAimTarget = null;
@@ -24697,7 +24697,9 @@
   const btnLaunchLabel = btnLaunchEl ? btnLaunchEl.querySelector('span') : null;
   const btnCancelSurveyStrike = document.getElementById('btnCancelSurveyStrike');
   const ovDockStrikeGroup = document.getElementById('ovDockStrikeGroup');
+  const ovDockStrikeSplit = document.getElementById('ovDockStrikeSplit');
   const btnOvDockConfirmStrike = document.getElementById('btnOvDockConfirmStrike');
+  const ovDockConfirmLabel = document.getElementById('ovDockConfirmStrikeLabel');
   const btnOvDockCancelStrike = document.getElementById('btnOvDockCancelStrike');
   const inputCountdownMin = document.getElementById('inputCountdownMin');
   const inputCountdownSec = document.getElementById('inputCountdownSec');
@@ -24730,30 +24732,46 @@
     }
     const isDisint = !!sim.disintegrated;
     const hasPin = !!sim.overviewLockedTarget && !isDisint;
-    const isTargeting = !!sim.overviewTargeting && !hasPin && !isDisint;
-    document.body.classList.toggle('overview-targeting', isTargeting || hasPin);
-    ovDockStrikeGroup?.classList.toggle('hidden', !hasPin);
-    btnLaunchEl.disabled = false;
-    btnLaunchEl.classList.toggle('is-armed', hasPin);
-    btnLaunchEl.classList.toggle('is-targeting', isTargeting);
-    btnLaunchEl.classList.remove('is-locked');
-    btnCancelSurveyStrike?.classList.toggle('hidden', !(hasPin || isTargeting));
+    const isAiming = !!sim.overviewTargeting && !hasPin && !isDisint;
+    document.body.classList.toggle('overview-targeting', isAiming || hasPin);
+
+    // Bottom pill left split-pill: hidden when idle, ghost "Aiming... | ×" while aiming, active "Strike | ×" once aimed!
+    ovDockStrikeGroup?.classList.toggle('hidden', !(isAiming || hasPin));
+    ovDockStrikeSplit?.classList.toggle('is-aiming', isAiming);
+    if (btnOvDockConfirmStrike) {
+      btnOvDockConfirmStrike.disabled = isAiming;
+      btnOvDockConfirmStrike.classList.toggle('is-ghost', isAiming);
+      btnOvDockConfirmStrike.title = isAiming ? 'Click anywhere on the body to aim' : 'Launch Strike on Aimed Target';
+    }
+    if (ovDockConfirmLabel) {
+      ovDockConfirmLabel.textContent = isAiming ? 'Aiming...' : 'Strike';
+    }
+    if (btnOvDockCancelStrike) {
+      btnOvDockCancelStrike.title = hasPin ? 'Re-Aim Target' : 'Cancel Aiming (Esc)';
+    }
+
+    // Side panel button: Choose Target (or non-clickable ghost "Aiming..."), NEVER a duplicate final Strike button!
+    btnLaunchEl.disabled = isAiming;
+    btnLaunchEl.classList.remove('is-armed', 'is-locked');
+    btnLaunchEl.classList.toggle('is-targeting', isAiming);
+    btnLaunchEl.classList.toggle('is-ghost', isAiming);
+    btnCancelSurveyStrike?.classList.add('hidden');
     if (btnLaunchLabel) {
       if (isDisint) btnLaunchLabel.textContent = 'Rebuild World';
-      else if (hasPin) btnLaunchLabel.textContent = 'Confirm Strike';
-      else btnLaunchLabel.textContent = 'Confirm and Aim';
+      else if (isAiming) btnLaunchLabel.textContent = 'Aiming...';
+      else btnLaunchLabel.textContent = 'Choose Target';
     }
   }
   sim.onOverviewTargetChange = () => syncOverviewLaunchUI();
 
-  function cancelOverviewStrike() {
+  function cancelOverviewStrike(reAim = false) {
     sim.overviewLockedTarget = null;
-    sim.overviewTargeting = false;
+    sim.overviewTargeting = !!reAim;
     syncOverviewLaunchUI();
     sim.needsRender = true;
   }
 
-  function launchOverviewOrPinned() {
+  function launchOverviewOrPinned(allowDirectFire = false) {
     if (sim.mode === 'survey') {
       if (sim.disintegrated) {
         sim.resetEarth();
@@ -24761,12 +24779,13 @@
         updateHUD();
         return;
       }
-      if (sim.surveyStrikeState === 'idle') {
+      if (allowDirectFire && sim.surveyStrikeState === 'armed') {
+        requestStrikeWithGuard(() => sim.confirmSurveyStrike());
+      } else if (sim.surveyStrikeState === 'idle' || sim.surveyStrikeState === 'armed') {
+        // Side panel Choose Target always closes panel and enters Aiming... state!
         sim.armSurveyStrike();
         setActiveLeftDrawer(null);
         syncSurveyStrikeUI();
-      } else if (sim.surveyStrikeState === 'armed') {
-        requestStrikeWithGuard(() => sim.confirmSurveyStrike());
       }
       return;
     }
@@ -24777,7 +24796,7 @@
       return;
     }
     const pinned = sim.overviewLockedTarget;
-    if (pinned) {
+    if (allowDirectFire && pinned) {
       requestStrikeWithGuard(() => {
         sim.overviewLockedTarget = null;
         sim.overviewTargeting = false;
@@ -24785,7 +24804,8 @@
         sim.launchImpactor([pinned.x, pinned.y, pinned.z], false, !!pinned.onCut, pinned.cutN || null);
       });
     } else {
-      // Never fire blindly without aiming — enter Overview aiming mode and collapse panel so user clicks their launch spot!
+      // Side panel Choose Target always clears any prior pin, closes the panel, and enters Aiming... state!
+      sim.overviewLockedTarget = null;
       sim.overviewTargeting = true;
       setActiveLeftDrawer(null);
       syncOverviewLaunchUI();
@@ -24793,14 +24813,18 @@
     }
   }
 
-  btnLaunchEl.addEventListener('click', launchOverviewOrPinned);
+  btnLaunchEl.addEventListener('click', () => launchOverviewOrPinned(false));
   btnOvDockConfirmStrike?.addEventListener('click', () => {
-    if (sim.mode !== 'survey' && sim.overviewLockedTarget) launchOverviewOrPinned();
+    if (sim.mode !== 'survey' && sim.overviewLockedTarget) launchOverviewOrPinned(true);
   });
-  btnOvDockCancelStrike?.addEventListener('click', cancelOverviewStrike);
+  btnOvDockCancelStrike?.addEventListener('click', () => {
+    // Hitting × after aiming lets the user aim again; hitting × while already aiming exits targeting!
+    if (sim.overviewLockedTarget) cancelOverviewStrike(true);
+    else cancelOverviewStrike(false);
+  });
   btnCancelSurveyStrike?.addEventListener('click', () => {
     if (sim.mode === 'survey') sim.cancelSurveyStrike();
-    else cancelOverviewStrike();
+    else cancelOverviewStrike(false);
   });
 
   btnMoreImpactor?.addEventListener('click', () => {
@@ -25475,30 +25499,37 @@
     prevStrikeState = state;
     syncPanelFabs();
 
-    // Bottom Pill Left Confirm Strike Group (shown once target is locked, or during countdown!)
-    const showDockConfirm = isSurveyNow && !isDisint && (isArmed || isCountdown);
-    dockStrikeGroup?.classList.toggle('hidden', !showDockConfirm);
+    // Bottom Pill Left Split Strike Pill: ghost "Aiming... | ×" while targeting, active "[Strike | ×]" once aimed (or countdown)!
+    const showDockStrike = isSurveyNow && !isDisint && (isTargeting || isArmed || isCountdown);
+    dockStrikeGroup?.classList.toggle('hidden', !showDockStrike);
+    const dockStrikeSplit = document.getElementById('dockStrikeSplit');
+    dockStrikeSplit?.classList.toggle('is-aiming', isTargeting);
     if (btnDockConfirm) {
-      btnDockConfirm.disabled = isCountdown;
+      btnDockConfirm.disabled = isTargeting || isCountdown;
+      btnDockConfirm.classList.toggle('is-ghost', isTargeting);
+      btnDockConfirm.title = isTargeting ? 'Click terrain to aim target' : (isCountdown ? 'Strike Countdown Active' : 'Launch Strike on Aimed Target');
       if (dockConfirmLabel) {
-        dockConfirmLabel.textContent = isCountdown ? formatCountdown(cd) : 'Confirm Strike';
+        dockConfirmLabel.textContent = isTargeting ? 'Aiming...' : (isCountdown ? formatCountdown(cd) : 'Strike');
       }
+    }
+    if (btnDockCancel) {
+      btnDockCancel.title = isArmed ? 'Re-Aim Target' : (isCountdown ? 'Cancel Countdown (Esc)' : 'Cancel Aiming (Esc)');
     }
 
     if (isSurveyNow && btnLaunchEl) {
       btnLaunchEl.classList.toggle('is-targeting', isTargeting);
-      btnLaunchEl.classList.toggle('is-armed', isArmed);
+      btnLaunchEl.classList.toggle('is-ghost', isTargeting);
+      btnLaunchEl.classList.remove('is-armed');
       btnLaunchEl.classList.toggle('is-locked', isLocked);
       btnLaunchEl.disabled = isTargeting || isLocked;
-      btnCancelSurveyStrike?.classList.toggle('hidden', !canCancel);
+      btnCancelSurveyStrike?.classList.add('hidden');
       if (btnLaunchLabel) {
         if (isDisint) btnLaunchLabel.textContent = 'Rebuild World';
-        else if (isTargeting) btnLaunchLabel.textContent = 'Confirm and Aim';
-        else if (isArmed) btnLaunchLabel.textContent = 'Confirm Strike';
+        else if (isTargeting) btnLaunchLabel.textContent = 'Aiming...';
         else if (isCountdown) btnLaunchLabel.textContent = `Strike in ${formatCountdown(cd)}`;
         else if (state === 'inbound') btnLaunchLabel.textContent = 'Strike Inbound';
         else if (state === 'cooldown') btnLaunchLabel.textContent = 'Cooling';
-        else btnLaunchLabel.textContent = 'Confirm and Aim';
+        else btnLaunchLabel.textContent = 'Choose Target';
       }
     }
   }
@@ -25510,7 +25541,9 @@
     }
   });
   btnDockCancel?.addEventListener('click', () => {
-    sim.cancelSurveyStrike();
+    // Hitting × after aiming lets the user aim again; hitting × while aiming or during countdown cancels cleanly!
+    if (sim.surveyStrikeState === 'armed') sim.armSurveyStrike();
+    else sim.cancelSurveyStrike();
   });
 
   // Top bar view toggles & Pause Screen Preferences
@@ -25988,7 +26021,7 @@
       steps: [
         { title: 'Orbit & Inspect', desc: isTouchCopy ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
         { title: 'Configure Strike', desc: 'Open Strike on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
-        { title: 'Trigger a Strike', desc: isTouchCopy ? 'Tap Confirm and Aim, tap any spot on the planet, then tap Confirm Strike.' : 'Click Confirm and Aim, click any spot on the planet, then click Confirm Strike on the bottom bar.' },
+        { title: 'Aim & Strike', desc: isTouchCopy ? 'Tap Choose Target, tap anywhere on the planet to aim, then tap Strike on the bottom bar.' : 'Click Choose Target, click anywhere on the planet to aim, then click Strike on the bottom bar.' },
         { title: 'Cutaway & Worlds', desc: 'Open Menu (☰) to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet.' }
       ]
     },
@@ -25996,9 +26029,9 @@
       label: 'SURVEY TUTORIAL',
       steps: [
         { title: 'Choose a Drop Zone', desc: isTouchCopy ? 'Tap any point (or crater pin) on the globe, then tap Fly to deploy.' : 'Click any point (or crater pin) on the globe, then press Fly to deploy your ship.' },
-        { title: 'Throttle & 5-Gear Drive', desc: isTouchCopy ? 'Tap + on the bottom dock to climb Gears 1–5. Tap − or Stop to slow down.' : 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
+        { title: 'Throttle & 5-Gear Drive', desc: isTouchCopy ? 'Tap + on the bottom dock to climb Gears 1–5. Tap − or × to slow down.' : 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
         { title: 'Steer, Roll & Level', desc: isTouchCopy ? 'Steer with the left thumbstick, roll with the right buttons, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
-        { title: 'Call a Ground Strike', desc: isTouchCopy ? 'Tap Strike, tap the terrain to lock your target, then tap Confirm.' : 'Press Strike (or F), click the terrain to lock your target, and confirm to watch an impact from the cockpit.' }
+        { title: 'Call a Ground Strike', desc: isTouchCopy ? 'Open Strike on the left, tap Choose Target, tap the terrain to aim, then tap Strike on the bottom bar.' : 'Open Strike on the left, click Choose Target, click the terrain to aim, then click Strike on the bottom bar.' }
       ]
     }
   };
@@ -26350,7 +26383,7 @@
         } else if (sim.surveyStrikeState === 'armed') {
           requestStrikeWithGuard(() => sim.confirmSurveyStrike());
         }
-      } else launchOverviewOrPinned();
+      } else launchOverviewOrPinned(true);
     }
     else if (e.key === 'r' || e.key === 'R') {
       if (sim.mode === 'survey' && !sim.disintegrated) {

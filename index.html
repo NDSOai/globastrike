@@ -152,7 +152,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=57" />
+  <link rel="stylesheet" href="style.css?v=58" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -442,9 +442,9 @@
                       <circle cx="12" cy="12" r="2.0" fill="currentColor" stroke="none" />
                       <path d="M12 2.2v3.0M12 18.8v3.0M2.2 12h3.0M18.8 12h3.0" />
                     </svg>
-                    <span>Confirm and Aim</span>
+                    <span>Choose Target</span>
                   </button>
-                  <button id="btnCancelSurveyStrike" class="g-btn launch-cancel-btn hidden" type="button" title="Cancel Armed Strike (Esc)" aria-label="Cancel Strike">
+                  <button id="btnCancelSurveyStrike" class="g-btn launch-cancel-btn hidden" type="button" title="Cancel Targeting (Esc)" aria-label="Cancel Targeting">
                     <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
                       <line x1="6" y1="6" x2="14" y2="14" />
                       <line x1="14" y1="6" x2="6" y2="14" />
@@ -701,22 +701,24 @@
       <div class="glass-pane survey-dock">
         <div class="pane-surface"></div>
         <div class="pane-content survey-dock-inner">
-          <!-- Contextual Confirm Strike Pill (Slides in on left once a target is selected in Survey Mode) -->
+          <!-- Contextual Split Strike Pill (Aiming... ghost -> [Strike | ×] once target is picked in Survey Mode) -->
           <div id="dockStrikeGroup" class="dock-strike-group hidden">
-            <button id="btnDockConfirmStrike" class="dock-btn dock-confirm-strike-btn" type="button" title="Confirm Strike on Locked Target">
-              <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
-                <circle cx="12" cy="12" r="7.5" />
-                <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-                <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
-              </svg>
-              <span id="dockConfirmStrikeLabel">Confirm Strike</span>
-            </button>
-            <button id="btnDockCancelStrike" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Cancel Armed Strike (Esc)" aria-label="Cancel Strike">
-              <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
-                <line x1="6" y1="6" x2="14" y2="14" />
-                <line x1="14" y1="6" x2="6" y2="14" />
-              </svg>
-            </button>
+            <div id="dockStrikeSplit" class="dock-strike-split">
+              <button id="btnDockConfirmStrike" class="dock-btn dock-confirm-strike-btn" type="button" title="Launch Strike on Aimed Target">
+                <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="7.5" />
+                  <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+                  <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
+                </svg>
+                <span id="dockConfirmStrikeLabel">Strike</span>
+              </button>
+              <button id="btnDockCancelStrike" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Re-Aim / Cancel (Esc)" aria-label="Re-Aim or Cancel">
+                <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
+                  <line x1="6" y1="6" x2="14" y2="14" />
+                  <line x1="14" y1="6" x2="6" y2="14" />
+                </svg>
+              </button>
+            </div>
             <span class="dock-divider" aria-hidden="true"></span>
           </div>
 
@@ -786,22 +788,24 @@
     <nav class="glass-pane intent-dock hud-el" aria-label="Playback and Camera Controls">
       <div class="pane-surface"></div>
       <div class="pane-content dock-inner">
-        <!-- Contextual Confirm Strike Pill (Slides in on left once a target is pinned in Overview Mode) -->
+        <!-- Contextual Split Strike Pill (Aiming... ghost -> [Strike | ×] once target is picked in Overview Mode) -->
         <div id="ovDockStrikeGroup" class="dock-strike-group hidden">
-          <button id="btnOvDockConfirmStrike" class="dock-btn dock-confirm-strike-btn" type="button" title="Confirm Strike on Locked Target">
-            <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
-              <circle cx="12" cy="12" r="7.5" />
-              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-              <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
-            </svg>
-            <span id="ovDockConfirmStrikeLabel">Confirm Strike</span>
-          </button>
-          <button id="btnOvDockCancelStrike" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Cancel Locked Target (Esc)" aria-label="Cancel Strike">
-            <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
-              <line x1="6" y1="6" x2="14" y2="14" />
-              <line x1="14" y1="6" x2="6" y2="14" />
-            </svg>
-          </button>
+          <div id="ovDockStrikeSplit" class="dock-strike-split">
+            <button id="btnOvDockConfirmStrike" class="dock-btn dock-confirm-strike-btn" type="button" title="Launch Strike on Aimed Target">
+              <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+                <circle cx="12" cy="12" r="7.5" />
+                <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+                <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
+              </svg>
+              <span id="ovDockConfirmStrikeLabel">Strike</span>
+            </button>
+            <button id="btnOvDockCancelStrike" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Re-Aim / Cancel (Esc)" aria-label="Re-Aim or Cancel">
+              <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
+                <line x1="6" y1="6" x2="14" y2="14" />
+                <line x1="14" y1="6" x2="6" y2="14" />
+              </svg>
+            </button>
+          </div>
           <span class="dock-divider" aria-hidden="true"></span>
         </div>
 
@@ -1265,6 +1269,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=12"></script>
-  <script src="sim.js?v=142"></script>
+  <script src="sim.js?v=143"></script>
 </body>
 </html>
