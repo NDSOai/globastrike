@@ -25023,7 +25023,7 @@
         return out;
       };
 
-      window._GS_LAYER_INFO = def.layers.map(([sw, name, meta]) => {
+      window._GS_LAYER_INFO = [...def.layers].reverse().map(([sw, name, meta]) => {
         const metaPlain = fmtLayerMetaPlain(meta);
         const els = extractElementKeys(`${name} ${meta}`);
         const d = describeLayer(name, meta);
