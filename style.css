@@ -879,6 +879,7 @@ body.survey-mode #simCanvas {
 }
 
 body.survey-mode.strike-targeting #simCanvas,
+body.overview-targeting #simCanvas,
 body.survey-pick-mode #simCanvas {
   cursor: crosshair;
 }
@@ -3811,26 +3812,34 @@ body.splash-open .hud-el {
   text-underline-offset: 3px;
 }
 
-/* Smooth, slow, unhurried staggered reveal after live skyline loads */
+/* Smooth, slow, unhurried staggered reveal: subtitle first, then interactive controls ONLY once ready & clickable */
 .splash-reveal {
   opacity: 0;
   transform: translateY(10px);
+  visibility: hidden;
   pointer-events: none;
   transition-property: opacity, transform;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity, transform;
 }
 
-.splash-overlay.is-loaded .splash-reveal {
+.splash-overlay.is-loaded .splash-reveal:not(.splash-interactive) {
   opacity: 1;
   transform: translateY(0);
+  visibility: visible;
+}
+
+.splash-overlay.is-ready .splash-interactive {
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
   pointer-events: auto;
 }
 
-.splash-r1 { transition-duration: 1.5s; transition-delay: 0.55s; }
-.splash-r2 { transition-duration: 1.5s; transition-delay: 1.15s; }
-.splash-r3 { transition-duration: 1.45s; transition-delay: 1.60s; }
-.splash-r4 { transition-duration: 1.45s; transition-delay: 2.05s; }
+.splash-r1 { transition-duration: 1.4s; transition-delay: 0.35s; }
+.splash-r2 { transition-duration: 1.15s; transition-delay: 0s; }
+.splash-r3 { transition-duration: 1.15s; transition-delay: 0.22s; }
+.splash-r4 { transition-duration: 1.10s; transition-delay: 0.42s; }
 
 @media (prefers-reduced-motion: reduce) {
   .splash-overlay::before,

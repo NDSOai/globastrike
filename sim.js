@@ -10420,6 +10420,7 @@
       this.spawnUseLastPose = false;
       this.hoverTarget = null; // { x, y, z } on Earth surface for live reticle + trajectory arc
       this.overviewLockedTarget = null; // Pinned Overview click target waiting for user Confirm Strike!
+      this.overviewTargeting = false;   // Active Confirm-and-Aim targeting state in Overview Mode!
 
       // Hybrid Aerospace Survey Craft State (Landed -> Takeoff -> VTOL/Hover -> Atmo Jet -> Orbital Space!)
       this.shipPos = [0.78, 0.42, 0.50]; // initialized properly in initSurveyShip()
@@ -11203,6 +11204,7 @@
     initSplashSkyline() {
       this._splashSavedSun = { az: this.sunAz, el: this.sunEl };
       this.splashBackdrop = true;
+      this.splashRenderedFrames = 0;
       this.mode = 'survey';
       const sc = this.findScenicCoastalSpawn();
       const baseDir = sc.dir;
@@ -12173,6 +12175,7 @@
       }
       this.cancelSurveyStrike(true);
       this.overviewLockedTarget = null;
+      this.overviewTargeting = false;
       if (this.onOverviewTargetChange) this.onOverviewTargetChange(null);
       this.needsRender = true;
     }
@@ -12277,6 +12280,7 @@
       this.shipBlastAlertText = '';
       this.hoverTarget = null;
       this.overviewLockedTarget = null;
+      this.overviewTargeting = false;
       if (this.onOverviewTargetChange) this.onOverviewTargetChange(null);
       this.companionHover = false;
       this.companionHoverKey = '';
@@ -13016,6 +13020,7 @@
       this.syncImpactUniforms();
       this.cancelSurveyStrike(true);
       this.overviewLockedTarget = null;
+      this.overviewTargeting = false;
       if (this.onOverviewTargetChange) this.onOverviewTargetChange(null);
       if (this.damagedBodyKey === this.bodyKey) this.damagedBodyKey = null;
       delete this.bodyStates[this.bodyKey];
@@ -13771,6 +13776,7 @@
       this.targetAtmoHealth = 0;
       this.hoverTarget = null;
       this.overviewLockedTarget = null;
+      this.overviewTargeting = false;
       if (this.onOverviewTargetChange) this.onOverviewTargetChange(null);
       this.peakTemp = Math.max(this.peakTemp, 68000);
       this.shake = 0.042;
@@ -20192,7 +20198,7 @@
             wallArmed = this.lockedStrikeTarget ? 1.0 : 0.0;
             tgtActive = 1.0;
           }
-        } else if ((this.overviewLockedTarget || (this.hoverTarget && this.showTrails)) && !this.surveyPickMode) {
+        } else if ((this.overviewLockedTarget || (this.hoverTarget && (this.showTrails || this.overviewTargeting))) && !this.surveyPickMode) {
           const ht = this.overviewLockedTarget || this.hoverTarget;
           const isLockedOv = !!this.overviewLockedTarget;
           const isCut = !!ht.onCut && !isHorizon;
@@ -21644,7 +21650,10 @@
 
       // 0B. Minimal Sci-Fi Cockpit Flight Reticle & Optical FX (Suppressed cleanly during Stratospheric Title Screen!)
       if (this.mode === 'survey') {
-        if (this.splashBackdrop) return;
+        if (this.splashBackdrop) {
+          this.splashRenderedFrames = (this.splashRenderedFrames || 0) + 1;
+          return;
+        }
         this.renderSurveyHUD(ctx, w, h, dpr, hudHidden);
         return;
       }
@@ -21933,7 +21942,7 @@
       }
 
       // 1. Live 3D Pre-Launch Trajectory Preview (Locked target stays pinned even when moving pointer to Details/Strike!)
-      const ovPreviewTgt = this.overviewLockedTarget || (this.showTrails ? this.hoverTarget : null);
+      const ovPreviewTgt = this.overviewLockedTarget || ((this.showTrails || this.overviewTargeting) ? this.hoverTarget : null);
       if (ovPreviewTgt && !this.disintegrated && this.projectiles.length === 0) {
         const ht = ovPreviewTgt;
         const isLockedOv = !!this.overviewLockedTarget;
@@ -24687,6 +24696,9 @@
   const btnLaunchEl = document.getElementById('btnLaunch');
   const btnLaunchLabel = btnLaunchEl ? btnLaunchEl.querySelector('span') : null;
   const btnCancelSurveyStrike = document.getElementById('btnCancelSurveyStrike');
+  const ovDockStrikeGroup = document.getElementById('ovDockStrikeGroup');
+  const btnOvDockConfirmStrike = document.getElementById('btnOvDockConfirmStrike');
+  const btnOvDockCancelStrike = document.getElementById('btnOvDockCancelStrike');
   const inputCountdownMin = document.getElementById('inputCountdownMin');
   const inputCountdownSec = document.getElementById('inputCountdownSec');
 
@@ -24711,17 +24723,35 @@
   function syncOverviewLaunchUI() {
     if (!btnLaunchEl) return;
     if (sim.mode === 'survey') {
+      document.body.classList.remove('overview-targeting');
+      ovDockStrikeGroup?.classList.add('hidden');
       syncSurveyStrikeUI();
       return;
     }
-    const hasPin = !!sim.overviewLockedTarget;
+    const isDisint = !!sim.disintegrated;
+    const hasPin = !!sim.overviewLockedTarget && !isDisint;
+    const isTargeting = !!sim.overviewTargeting && !hasPin && !isDisint;
+    document.body.classList.toggle('overview-targeting', isTargeting || hasPin);
+    ovDockStrikeGroup?.classList.toggle('hidden', !hasPin);
     btnLaunchEl.disabled = false;
     btnLaunchEl.classList.toggle('is-armed', hasPin);
-    btnLaunchEl.classList.remove('is-targeting', 'is-locked');
-    btnCancelSurveyStrike?.classList.add('hidden');
-    if (btnLaunchLabel) btnLaunchLabel.textContent = hasPin ? 'Confirm Strike' : 'Strike';
+    btnLaunchEl.classList.toggle('is-targeting', isTargeting);
+    btnLaunchEl.classList.remove('is-locked');
+    btnCancelSurveyStrike?.classList.toggle('hidden', !(hasPin || isTargeting));
+    if (btnLaunchLabel) {
+      if (isDisint) btnLaunchLabel.textContent = 'Rebuild World';
+      else if (hasPin) btnLaunchLabel.textContent = 'Confirm Strike';
+      else btnLaunchLabel.textContent = 'Confirm and Aim';
+    }
   }
   sim.onOverviewTargetChange = () => syncOverviewLaunchUI();
+
+  function cancelOverviewStrike() {
+    sim.overviewLockedTarget = null;
+    sim.overviewTargeting = false;
+    syncOverviewLaunchUI();
+    sim.needsRender = true;
+  }
 
   function launchOverviewOrPinned() {
     if (sim.mode === 'survey') {
@@ -24740,20 +24770,38 @@
       }
       return;
     }
+    if (sim.disintegrated) {
+      sim.resetEarth();
+      syncOverviewLaunchUI();
+      updateHUD();
+      return;
+    }
     const pinned = sim.overviewLockedTarget;
     if (pinned) {
       requestStrikeWithGuard(() => {
         sim.overviewLockedTarget = null;
+        sim.overviewTargeting = false;
         syncOverviewLaunchUI();
         sim.launchImpactor([pinned.x, pinned.y, pinned.z], false, !!pinned.onCut, pinned.cutN || null);
       });
     } else {
-      requestStrikeWithGuard(() => sim.launchImpactor());
+      // Never fire blindly without aiming — enter Overview aiming mode and collapse panel so user clicks their launch spot!
+      sim.overviewTargeting = true;
+      setActiveLeftDrawer(null);
+      syncOverviewLaunchUI();
+      sim.needsRender = true;
     }
   }
 
   btnLaunchEl.addEventListener('click', launchOverviewOrPinned);
-  btnCancelSurveyStrike?.addEventListener('click', () => { sim.cancelSurveyStrike(); });
+  btnOvDockConfirmStrike?.addEventListener('click', () => {
+    if (sim.mode !== 'survey' && sim.overviewLockedTarget) launchOverviewOrPinned();
+  });
+  btnOvDockCancelStrike?.addEventListener('click', cancelOverviewStrike);
+  btnCancelSurveyStrike?.addEventListener('click', () => {
+    if (sim.mode === 'survey') sim.cancelSurveyStrike();
+    else cancelOverviewStrike();
+  });
 
   btnMoreImpactor?.addEventListener('click', () => {
     const open = impactorDrawer ? impactorDrawer.classList.toggle('is-open') : (moreImpactorOpts?.classList.toggle('hidden') === false);
@@ -25850,14 +25898,52 @@
   if (splashVisible) {
     document.body.classList.add('splash-open');
     sim.initSplashSkyline();
-    // Show title first, then gently & unhurriedly dissolve into the live skyline and fade in the rest once rendered!
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        setTimeout(() => {
-          if (splashVisible) splashOverlay?.classList.add('is-loaded');
-        }, 550);
-      });
-    });
+    const splashInteractiveBtns = [
+      document.getElementById('btnSplashPlay'),
+      document.getElementById('btnSplashTutStrike'),
+      document.getElementById('btnSplashTutSurvey'),
+      document.getElementById('btnSplashLegal')
+    ];
+    let splashReadyUnlocked = false;
+    const unlockSplashInteractive = () => {
+      if (splashReadyUnlocked || !splashVisible) return;
+      splashReadyUnlocked = true;
+      for (const b of splashInteractiveBtns) { if (b) b.disabled = false; }
+      splashOverlay?.classList.add('is-loaded', 'is-ready');
+    };
+    // Stage 1: wait until WebGL has actually compiled & rendered live skyline frames, then dissolve veil & show subtitle.
+    // Stage 2: only unlock & fade in buttons once main thread proves 3 consecutive smooth frames (100% interactive immediately!).
+    const waitForLiveSkyline = () => {
+      if (!splashVisible) return;
+      if ((sim.splashRenderedFrames || 0) < 2) {
+        requestAnimationFrame(waitForLiveSkyline);
+        return;
+      }
+      setTimeout(() => {
+        if (!splashVisible) return;
+        splashOverlay?.classList.add('is-loaded');
+        const loadedAt = performance.now();
+        let lastT = loadedAt;
+        let smoothFrames = 0;
+        const waitForInteractiveFrames = (now) => {
+          if (!splashVisible || splashReadyUnlocked) return;
+          const dt = now - lastT;
+          lastT = now;
+          if (now - loadedAt >= 850) {
+            if (dt < 120) smoothFrames++;
+            else smoothFrames = 0;
+            if (smoothFrames >= 3) {
+              unlockSplashInteractive();
+              return;
+            }
+          }
+          requestAnimationFrame(waitForInteractiveFrames);
+        };
+        requestAnimationFrame(waitForInteractiveFrames);
+        setTimeout(unlockSplashInteractive, 2600);
+      }, 450);
+    };
+    requestAnimationFrame(waitForLiveSkyline);
   }
 
   function dismissSplash(enableAudio = true) {
@@ -25902,7 +25988,7 @@
       steps: [
         { title: 'Orbit & Inspect', desc: isTouchCopy ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
         { title: 'Configure Strike', desc: 'Open Strike on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
-        { title: 'Trigger a Strike', desc: isTouchCopy ? 'Tap any spot on the planet—or press Strike—to launch an impactor.' : 'Click any spot on the planet—or press Strike—to launch an impactor.' },
+        { title: 'Trigger a Strike', desc: isTouchCopy ? 'Tap Confirm and Aim, tap any spot on the planet, then tap Confirm Strike.' : 'Click Confirm and Aim, click any spot on the planet, then click Confirm Strike on the bottom bar.' },
         { title: 'Cutaway & Worlds', desc: 'Open Menu (☰) to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet.' }
       ]
     },
@@ -26033,7 +26119,7 @@
         id === 'btnSlShift' || id === 'btnSlRev' || id === 'btnSplashPlay' ||
         btn.hasAttribute('data-imp-test')) return;
     if (id === 'btnPauseClose' || id === 'btnLegalClose' || id === 'btnLegalDone' ||
-        id === 'btnCloseSoundLab' || id === 'btnCloseCraterPin' || id === 'btnCancelSurveyStrike' ||
+        id === 'btnCloseSoundLab' || id === 'btnCloseCraterPin' || id === 'btnCancelSurveyStrike' || id === 'btnOvDockCancelStrike' ||
         id === 'btnCancelSpawn' || id === 'btnCancelResetOther' || id === 'btnTutSkip') {
       sim.sound.playUiSound('cancel');
     } else if (id === 'btnConfirmSpawn' || id === 'btnPauseResume' || id === 'btnLaunch' ||
@@ -26211,10 +26297,8 @@
           sim.cancelSurveyStrike();
           return;
         }
-      } else if (sim.overviewLockedTarget) {
-        sim.overviewLockedTarget = null;
-        syncOverviewLaunchUI();
-        sim.needsRender = true;
+      } else if (sim.overviewLockedTarget || sim.overviewTargeting) {
+        cancelOverviewStrike();
         return;
       }
       openPauseMenu();
@@ -26825,18 +26909,14 @@
         return;
       }
       if (hit) {
-        // Pin target spot so user can inspect trajectory/footprint and adjust Details before clicking Confirm Strike!
+        // Pin target spot so user can inspect trajectory/footprint and click Confirm Strike in the bottom dock!
         sim.overviewLockedTarget = { x: hit.x, y: hit.y, z: hit.z, r: hit.r, onCut: !!hit.onCut, cutN: hit.cutN || null };
+        sim.overviewTargeting = false;
         syncOverviewLaunchUI();
-        if (activeSideTab !== 'strike') {
-          setActiveLeftDrawer('strike');
-        }
         sim.sound.playUiSound('click');
         sim.needsRender = true;
-      } else if (sim.overviewLockedTarget) {
-        sim.overviewLockedTarget = null;
-        syncOverviewLaunchUI();
-        sim.needsRender = true;
+      } else if (sim.overviewLockedTarget || sim.overviewTargeting) {
+        cancelOverviewStrike();
       } else if (sim.disintegrated) sim.launchImpactor(); // shows helpful Reset toast
     }
   };

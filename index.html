@@ -152,7 +152,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=56" />
+  <link rel="stylesheet" href="style.css?v=57" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -442,7 +442,7 @@
                       <circle cx="12" cy="12" r="2.0" fill="currentColor" stroke="none" />
                       <path d="M12 2.2v3.0M12 18.8v3.0M2.2 12h3.0M18.8 12h3.0" />
                     </svg>
-                    <span>Strike</span>
+                    <span>Confirm and Aim</span>
                   </button>
                   <button id="btnCancelSurveyStrike" class="g-btn launch-cancel-btn hidden" type="button" title="Cancel Armed Strike (Esc)" aria-label="Cancel Strike">
                     <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
@@ -786,6 +786,25 @@
     <nav class="glass-pane intent-dock hud-el" aria-label="Playback and Camera Controls">
       <div class="pane-surface"></div>
       <div class="pane-content dock-inner">
+        <!-- Contextual Confirm Strike Pill (Slides in on left once a target is pinned in Overview Mode) -->
+        <div id="ovDockStrikeGroup" class="dock-strike-group hidden">
+          <button id="btnOvDockConfirmStrike" class="dock-btn dock-confirm-strike-btn" type="button" title="Confirm Strike on Locked Target">
+            <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+              <circle cx="12" cy="12" r="7.5" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+              <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
+            </svg>
+            <span id="ovDockConfirmStrikeLabel">Confirm Strike</span>
+          </button>
+          <button id="btnOvDockCancelStrike" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Cancel Locked Target (Esc)" aria-label="Cancel Strike">
+            <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
+              <line x1="6" y1="6" x2="14" y2="14" />
+              <line x1="14" y1="6" x2="6" y2="14" />
+            </svg>
+          </button>
+          <span class="dock-divider" aria-hidden="true"></span>
+        </div>
+
         <button id="btnPlayPause" class="dock-btn" title="Pause / Resume (Space)">
           <svg id="iconPause" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
             <line x1="7.5" y1="5" x2="7.5" y2="15" />
@@ -1107,27 +1126,27 @@
           </div>
 
           <div class="splash-cta-stack">
-            <button id="btnSplashPlay" class="g-btn splash-play-btn splash-reveal splash-r2" type="button">
+            <button id="btnSplashPlay" class="g-btn splash-play-btn splash-reveal splash-interactive splash-r2" type="button" disabled>
               <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round">
                 <polygon points="6.5,4.2 15.8,10 6.5,15.8" fill="currentColor" />
               </svg>
               <span>Play</span>
             </button>
 
-            <div class="splash-tut-row splash-reveal splash-r3">
-              <button id="btnSplashTutStrike" class="g-btn splash-tut-btn" type="button">
+            <div class="splash-tut-row splash-reveal splash-interactive splash-r3">
+              <button id="btnSplashTutStrike" class="g-btn splash-tut-btn" type="button" disabled>
                 <span>Strike Tutorial</span>
               </button>
-              <button id="btnSplashTutSurvey" class="g-btn splash-tut-btn" type="button">
+              <button id="btnSplashTutSurvey" class="g-btn splash-tut-btn" type="button" disabled>
                 <span>Survey Tutorial</span>
               </button>
             </div>
           </div>
         </div>
 
-        <footer class="splash-footer splash-reveal splash-r4">
+        <footer class="splash-footer splash-reveal splash-interactive splash-r4">
           <span class="splash-copy">&copy; 2026 GlobaStrike &middot; Neil Saldana O&rsquo;Brien</span>
-          <button id="btnSplashLegal" class="splash-legal-btn" type="button">Credits &amp; Legal</button>
+          <button id="btnSplashLegal" class="splash-legal-btn" type="button" disabled>Credits &amp; Legal</button>
         </footer>
       </div>
     </div>
@@ -1246,6 +1265,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=11"></script>
-  <script src="sim.js?v=141"></script>
+  <script src="sim.js?v=142"></script>
 </body>
 </html>
