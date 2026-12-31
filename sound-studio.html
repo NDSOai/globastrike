@@ -1765,18 +1765,36 @@
     });
 
     $('btnApplyGame').addEventListener('click', () => {
-      const kind = currentPresetKind();
-      const active = SoundPresetStore.getActive(kind);
-      if (active && !active.builtin && (kind === 'strike' ? strikeDirty : engineDirty)) {
-        SoundPresetStore.update(kind, active.id, kind === 'strike' ? engine.impactTune : engine.tune);
-        if (kind === 'strike') strikeDirty = false; else engineDirty = false;
-      } else {
-        // Touch storage timestamp so open Simulator tabs immediately receive storage event!
+      // Sync BOTH Engine and Strike unsaved edits — even if the user modified a built-in preset without saving a copy first!
+      const syncKind = (k, isDirty, tuneObj) => {
+        if (!isDirty) return false;
+        const act = SoundPresetStore.getActive(k);
+        if (act && !act.builtin) {
+          SoundPresetStore.update(k, act.id, tuneObj);
+        } else {
+          const base = (act && act.name) ? act.name : (k === 'strike' ? 'Strike' : 'Engine');
+          const liveName = `${base} (Live)`;
+          const st = SoundPresetStore.load();
+          const existing = SoundPresetStore.list(k, st).find(p => !p.builtin && p.name === liveName);
+          if (existing) {
+            SoundPresetStore.select(k, existing.id);
+            SoundPresetStore.update(k, existing.id, tuneObj);
+          } else {
+            SoundPresetStore.create(k, liveName, tuneObj, true);
+          }
+        }
+        return true;
+      };
+      const didEng = syncKind('engine', engineDirty, engine.tune);
+      const didStr = syncKind('strike', strikeDirty, engine.impactTune);
+      if (didEng) engineDirty = false;
+      if (didStr) strikeDirty = false;
+      if (!didEng && !didStr) {
         const st = SoundPresetStore.load();
         SoundPresetStore.save(st);
       }
       renderPresetBank();
-      showToast('Synced active audio presets to GlobaStrike');
+      showToast(didEng || didStr ? 'Saved & synced live edits to GlobaStrike!' : 'Synced active audio presets to GlobaStrike');
     });
 
     $('btnExport').addEventListener('click', () => {
