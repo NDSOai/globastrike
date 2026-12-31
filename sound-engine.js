@@ -771,6 +771,85 @@
         this.nozzleBuf = nozzleBuf;
         this.hissBuf = nozzleBuf;
 
+        // 4B. HEAVY ROCKETSHIP SHOCK-CELL CRACKLE & COMBUSTION BURBLE BUFFER (3.4s stereo seamless loop: Saturn V / Raptor vernier rocket roar — ZERO aerosol hiss!)
+        const rkLen = Math.floor(sr * 3.4);
+        const rocketBuf = ctx.createBuffer(2, rkLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const rd = rocketBuf.getChannelData(ch);
+          const rTail = new Float32Array(fadeLen);
+          const fullR = new Float32Array(rkLen + fadeLen);
+          // Layer A: Deep turbulent rocket combustion roar (38-180 Hz) modulated by ragged 9-17 Hz chamber burble
+          let sub1 = 0, sub2 = 0, mid1 = 0, mid2 = 0, burbW = 0;
+          const bAlpha = Math.exp(-6.283185 * 12.5 / sr);
+          const bStep = Math.sqrt(Math.max(0, 1 - bAlpha * bAlpha));
+          const phR = ch * 2.1;
+          for (let i = 0; i < rkLen + fadeLen; i++) {
+            const x = Math.random() * 2 - 1;
+            const rB = (Math.random() + Math.random() - 1.0) * 1.414;
+            burbW = burbW * bAlpha + bStep * rB;
+            const tSec = i / sr;
+            const chugR = 0.72 + 0.28 * Math.tanh(burbW * 1.45) + 0.14 * Math.sin(6.283185 * (ch === 0 ? 11.4 : 13.1) * tSec + phR);
+            sub1 = sub1 * 0.972 + x * 0.028;
+            sub2 = sub2 * 0.958 + sub1 * 0.042;
+            mid1 = mid1 * 0.84 + x * 0.16;
+            mid2 = mid2 * 0.76 + mid1 * 0.24;
+            fullR[i] = (sub2 * 7.8 + mid2 * 1.55) * chugR;
+          }
+          // Layer B: ~440 stochastic supersonic shock-cell asymmetric N-wave crackle spikes (signature rocket tearing-canvas crackle!)
+          const nCracks = 440;
+          for (let k = 0; k < nCracks; k++) {
+            const cOff = Math.floor(Math.random() * rkLen);
+            const durS = 0.0014 + Math.pow(Math.random(), 1.8) * 0.0046;
+            const nS = Math.max(18, Math.floor(sr * durS * 2.8));
+            const amp = (0.34 + Math.pow(Math.random(), 1.4) * 0.86) * (Math.random() < 0.18 ? 1.45 : 1.0);
+            const sgn = Math.random() < 0.72 ? 1.0 : -1.0; // high positive skewness = real rocket acoustic crackle!
+            let cLp = 0;
+            for (let i = 0; i < nS; i++) {
+              const idx = cOff + i;
+              if (idx >= fullR.length) break;
+              const t = i / sr;
+              const u = t / durS;
+              const atk = i < 5 ? (i / 5) : 1.0;
+              // Asymmetric Friedlander shock-cell spike: sharp compression -> deeper negative rarefaction tail
+              const nWave = (1.0 - u * 1.15) * Math.exp(-u * 1.95) * atk * sgn;
+              cLp = cLp * 0.64 + (Math.random() * 2 - 1) * 0.36;
+              fullR[idx] += (nWave * 0.72 + cLp * Math.exp(-u * 1.7) * 0.42) * amp;
+            }
+          }
+          // Layer C: ~58 heavy irregular propellant-combustion burble thumps (55-135 Hz)
+          const nBurbs = 58;
+          for (let k = 0; k < nBurbs; k++) {
+            const bOff = Math.floor(((k + Math.random() * 0.92) / nBurbs) * rkLen);
+            const fB = 54 + Math.random() * 82;
+            const dB = 0.016 + Math.random() * 0.026;
+            const nS = Math.floor(sr * dB * 3.2);
+            const amp = 0.36 + Math.random() * 0.54;
+            let bLp = 0;
+            for (let i = 0; i < nS; i++) {
+              const idx = bOff + i;
+              if (idx >= fullR.length) break;
+              const t = i / sr;
+              const env = (i < 14 ? (i / 14) : 1.0) * Math.exp(-t / dB);
+              bLp = bLp * 0.86 + (Math.random() * 2 - 1) * 0.14;
+              fullR[idx] += (Math.sin(6.283185 * fB * (1.0 - 0.32 * (i / nS)) * t) * 0.58 + bLp * 1.25) * env * amp;
+            }
+          }
+          // Warm asymmetric chamber saturation + gentle high-end rolloff (kills any aerosol hiss!) + seamless loop crossfade
+          let rOutLp = 0;
+          for (let i = 0; i < rkLen + fadeLen; i++) {
+            const sat = Math.tanh(fullR[i] * 0.88 + fullR[i] * fullR[i] * 0.06);
+            rOutLp = rOutLp * 0.34 + sat * 0.66;
+            if (i < rkLen) rd[i] = rOutLp;
+            else rTail[i - rkLen] = rOutLp;
+          }
+          for (let i = 0; i < fadeLen; i++) {
+            const ang = (i / fadeLen) * halfPi;
+            rd[i] = rd[i] * Math.sin(ang) + rTail[i] * Math.cos(ang);
+          }
+        }
+        normStereo(rocketBuf, 0.34, 0.94);
+        this.rocketBuf = rocketBuf;
+
         // 5. NON-TONAL AIRFRAME WIND & VORTEX BUFFER (3.6s stereo seamless loop: Karman eddies + softly damped air pressure, ZERO whine!)
         const wLen = Math.floor(sr * 3.6);
         const windBuf = ctx.createBuffer(2, wLen, sr);
@@ -1548,16 +1627,33 @@
         brakeGain.gain.value = 0.0001;
         brakeSrc.connect(brakeFilt).connect(brakeGain).connect(flightBus);
 
-        // 8C. Dedicated RCS & Control-Surface Jets Bus (65 Hz HPF -> jetsBus -> flightDuck so impacts duck jets cleanly!)
+        // 8C. Dedicated Heavy Rocketship RCS Thrusters Bus (32 Hz HPF -> warm rocket chamber saturation -> 2.4 kHz LP -> jetsBus -> flightDuck!)
         const jetsHP = ctx.createBiquadFilter();
         jetsHP.type = 'highpass';
-        jetsHP.frequency.value = 65;
+        jetsHP.frequency.value = 32;
         jetsHP.Q.value = 0.707;
+        const jetsShaper = ctx.createWaveShaper();
+        jetsShaper.oversample = IS_MOBILE ? 'none' : '2x';
+        const jCurve = new Float32Array(257);
+        const jNorm = Math.tanh(1.85) || 1.0;
+        let jSum = 0;
+        for (let i = 0; i < 257; i++) {
+          const x = (i - 128) / 128;
+          const y = Math.tanh(x * 1.85 + x * x * 0.14) / jNorm;
+          jCurve[i] = y; jSum += y;
+        }
+        const jMean = jSum / 257;
+        for (let i = 0; i < 257; i++) jCurve[i] -= jMean;
+        jetsShaper.curve = jCurve;
+        const jetsLP = ctx.createBiquadFilter();
+        jetsLP.type = 'lowpass';
+        jetsLP.frequency.value = 2400;
+        jetsLP.Q.value = 0.70;
         const jetsBus = ctx.createGain();
         jetsBus.gain.value = 1.0;
-        jetsHP.connect(jetsBus).connect(flightDuck);
+        jetsHP.connect(jetsShaper).connect(jetsLP).connect(jetsBus).connect(flightDuck);
 
-        // Persistent zero-GC RCS solenoid valve stereo panners (replaces per-tap StereoPannerNode + setTimeout alloc!)
+        // Persistent zero-GC RCS ignition stereo panners (replaces per-tap StereoPannerNode + setTimeout alloc!)
         const valvePanRoll  = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
         const valvePanYaw   = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
         const valvePanPitch = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -1565,45 +1661,45 @@
         if (valvePanYaw)   valvePanYaw.connect(jetsHP);
         if (valvePanPitch) valvePanPitch.connect(jetsHP);
 
-        // Roll Jets (A/D): Wide Stereo ±0.78, crisp upper-mid nozzle + nozzle harmonic + 26 Hz cold-gas flutter + modulated body
+        // Roll Rocket Thrusters (A/D): Wide Stereo ±0.78, heavy crackling rocket plume + deep chamber growl + 13.5 Hz combustion burble!
         const rollJetSrc = ctx.createBufferSource();
-        rollJetSrc.buffer = hBuf;
+        rollJetSrc.buffer = rocketBuf;
         rollJetSrc.loop = true;
-        rollJetSrc.playbackRate.value = 1.00;
+        rollJetSrc.playbackRate.value = 0.96;
         const rollBP = ctx.createBiquadFilter();
         rollBP.type = 'bandpass';
-        rollBP.frequency.value = 2850;
-        rollBP.Q.value = 1.85;
+        rollBP.frequency.value = 540;
+        rollBP.Q.value = 0.78;
         const rollJetG = ctx.createGain();
-        rollJetG.gain.value = 0.96;
+        rollJetG.gain.value = 1.15;
 
         const rollToneOsc = ctx.createOscillator();
         rollToneOsc.type = 'triangle';
-        rollToneOsc.frequency.value = 840;
+        rollToneOsc.frequency.value = 64;
         const rollToneLP = ctx.createBiquadFilter();
-        rollToneLP.type = 'bandpass';
-        rollToneLP.frequency.value = 920;
-        rollToneLP.Q.value = 2.4;
+        rollToneLP.type = 'lowpass';
+        rollToneLP.frequency.value = 190;
+        rollToneLP.Q.value = 0.85;
         const rollToneG = ctx.createGain();
-        rollToneG.gain.value = 0.11;
+        rollToneG.gain.value = 0.28;
 
         const rollBodySrc = ctx.createBufferSource();
         rollBodySrc.buffer = nBuf;
         rollBodySrc.loop = true;
         const rollBodyLP = ctx.createBiquadFilter();
         rollBodyLP.type = 'lowpass';
-        rollBodyLP.frequency.value = 210;
-        rollBodyLP.Q.value = 1.1;
+        rollBodyLP.frequency.value = 190;
+        rollBodyLP.Q.value = 0.92;
         const rollBodyG = ctx.createGain();
-        rollBodyG.gain.value = 0.62;
+        rollBodyG.gain.value = 0.92;
 
         const rollFlutterMod = ctx.createGain();
-        rollFlutterMod.gain.value = 0.90;
+        rollFlutterMod.gain.value = 0.86;
         const rollFlutterLfo = ctx.createOscillator();
         rollFlutterLfo.type = 'sine';
-        rollFlutterLfo.frequency.value = 26;
+        rollFlutterLfo.frequency.value = 13.5;
         const rollFlutterG = ctx.createGain();
-        rollFlutterG.gain.value = 0.08;
+        rollFlutterG.gain.value = 0.16;
         rollFlutterLfo.connect(rollFlutterG).connect(rollFlutterMod.gain);
 
         const rollGain = ctx.createGain();
@@ -1619,37 +1715,37 @@
           rollGain.connect(jetsHP);
         }
 
-        // 8D. Yaw Thrusters (Left/Right): Mid Stereo ±0.50, hollow lower-mid duct + reaction-torque LP triangle (88-128 Hz)
+        // 8D. Yaw Rocket Thrusters (Left/Right): Mid Stereo ±0.50, deeper heavy side-thruster crackle + 58 Hz chamber rumble!
         const yawJetSrc = ctx.createBufferSource();
-        yawJetSrc.buffer = hBuf;
+        yawJetSrc.buffer = rocketBuf;
         yawJetSrc.loop = true;
-        yawJetSrc.playbackRate.value = 0.94; // staggered playback rate prevents comb filtering!
+        yawJetSrc.playbackRate.value = 0.86; // deeper, staggered playback rate prevents comb filtering!
         const yawVaneBP = ctx.createBiquadFilter();
         yawVaneBP.type = 'bandpass';
-        yawVaneBP.frequency.value = 840;
-        yawVaneBP.Q.value = 2.3;
+        yawVaneBP.frequency.value = 420;
+        yawVaneBP.Q.value = 0.82;
         const yawVaneGain = ctx.createGain();
-        yawVaneGain.gain.value = 0.92;
+        yawVaneGain.gain.value = 1.12;
 
         const yawTorqueOsc = ctx.createOscillator();
         yawTorqueOsc.type = 'triangle';
-        yawTorqueOsc.frequency.value = 96;
+        yawTorqueOsc.frequency.value = 58;
         const yawTorqueLP = ctx.createBiquadFilter();
         yawTorqueLP.type = 'lowpass';
-        yawTorqueLP.frequency.value = 220;
-        yawTorqueLP.Q.value = 0.9;
+        yawTorqueLP.frequency.value = 175;
+        yawTorqueLP.Q.value = 0.85;
         const yawTorqueG = ctx.createGain();
-        yawTorqueG.gain.value = 0.24;
+        yawTorqueG.gain.value = 0.34;
 
         const yawBodySrc = ctx.createBufferSource();
         yawBodySrc.buffer = nBuf;
         yawBodySrc.loop = true;
         const yawLP = ctx.createBiquadFilter();
         yawLP.type = 'lowpass';
-        yawLP.frequency.value = 180;
-        yawLP.Q.value = 1.0;
+        yawLP.frequency.value = 165;
+        yawLP.Q.value = 0.90;
         const yawBodyG = ctx.createGain();
-        yawBodyG.gain.value = 0.56;
+        yawBodyG.gain.value = 0.94;
 
         const yawGain = ctx.createGain();
         yawGain.gain.value = 0.0001;
@@ -1663,29 +1759,29 @@
           yawGain.connect(jetsHP);
         }
 
-        // 8E. Pitch Up / Down (moved OFF flightBus ONTO jetsBus!): Chest G-load sub + 2nd harmonic + ventral/dorsal nozzle!
+        // 8E. Pitch Up / Down Rocket Thrusters (on jetsBus!): Massive ventral/dorsal chamber sub + fiery rocket crackle!
         const pitchSubOsc = ctx.createOscillator();
         pitchSubOsc.type = 'sine';
-        pitchSubOsc.frequency.value = 58;
+        pitchSubOsc.frequency.value = 52;
         const pitchHarmOsc = ctx.createOscillator();
         pitchHarmOsc.type = 'triangle';
-        pitchHarmOsc.frequency.value = 116;
+        pitchHarmOsc.frequency.value = 104;
         const pitchHarmLP = ctx.createBiquadFilter();
         pitchHarmLP.type = 'lowpass';
-        pitchHarmLP.frequency.value = 240;
+        pitchHarmLP.frequency.value = 200;
         const pitchHarmG = ctx.createGain();
-        pitchHarmG.gain.value = 0.32;
+        pitchHarmG.gain.value = 0.36;
         const pitchSubGain = ctx.createGain();
         pitchSubGain.gain.value = 0.0001;
 
         const pitchAirSrc = ctx.createBufferSource();
-        pitchAirSrc.buffer = hBuf;
+        pitchAirSrc.buffer = rocketBuf;
         pitchAirSrc.loop = true;
-        pitchAirSrc.playbackRate.value = 1.07; // staggered playback rate prevents comb filtering!
+        pitchAirSrc.playbackRate.value = 0.94;
         const pitchAirFilt = ctx.createBiquadFilter();
         pitchAirFilt.type = 'bandpass';
-        pitchAirFilt.frequency.value = 1550;
-        pitchAirFilt.Q.value = 1.85;
+        pitchAirFilt.frequency.value = 480;
+        pitchAirFilt.Q.value = 0.80;
         const pitchAirGain = ctx.createGain();
         pitchAirGain.gain.value = 0.0001;
 
@@ -2286,54 +2382,55 @@
         this._prevYawSign = ySign;
         this._prevPitchSign = pSign;
 
-        // 3. Roll Jets (A/D): Wide stereo, crisp upper-mid nozzle + nozzle harmonic + 26 Hz cold-gas vac flutter + atmo aileron body
+        // 3. Roll Rocket Thrusters (A/D): Wide stereo, deep crackling rocket exhaust + chamber growl + ragged 13.5 Hz combustion burble!
         const rollActive = rollMag > 0.015;
-        const rollBaseHz = (2500 + rollMag * 1400) * (1.0 - aeroLoad * 0.40) * jetsToneScale;
-        n.rollBP.frequency.setTargetAtTime(Math.max(600, Math.min(5800, rollBaseHz)), now, 0.032);
-        n.rollBP.Q.setTargetAtTime(1.95 - aeroLoad * 0.98, now, 0.045);
-        n.rollToneOsc.frequency.setTargetAtTime((760 + rollMag * 320) * (1.0 - aeroLoad * 0.30) * jetsToneScale, now, 0.036);
-        n.rollToneLP.frequency.setTargetAtTime((860 + rollMag * 360) * (1.0 - aeroLoad * 0.30) * jetsToneScale, now, 0.036);
-        n.rollToneG.gain.setTargetAtTime(0.11 * (1.0 - aeroLoad * 0.65), now, 0.040);
-        n.rollBodyLP.frequency.setTargetAtTime(180 + rollMag * 130 + aeroLoad * 95, now, 0.038);
-        n.rollBodyG.gain.setTargetAtTime(0.54 + aeroLoad * 0.48, now, 0.045);
-        n.rollFlutterG.gain.setTargetAtTime(0.095 * (1.0 - aeroLoad * 0.85), now, 0.045);
-        n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.145, rollMag * 0.135) : 0.0001, now, rollActive ? 0.024 : jetRelTau);
+        const rollBaseHz = (460 + rollMag * 280) * (1.0 - aeroLoad * 0.22) * jetsToneScale;
+        n.rollBP.frequency.setTargetAtTime(Math.max(220, Math.min(1250, rollBaseHz)), now, 0.032);
+        n.rollBP.Q.setTargetAtTime(0.84 - aeroLoad * 0.16, now, 0.045);
+        n.rollToneOsc.frequency.setTargetAtTime((58 + rollMag * 28) * (1.0 - aeroLoad * 0.10), now, 0.036);
+        n.rollToneLP.frequency.setTargetAtTime(170 + rollMag * 65, now, 0.036);
+        n.rollToneG.gain.setTargetAtTime(0.28 + aeroLoad * 0.10, now, 0.040);
+        n.rollBodyLP.frequency.setTargetAtTime(155 + rollMag * 95 + aeroLoad * 65, now, 0.038);
+        n.rollBodyG.gain.setTargetAtTime(0.85 + aeroLoad * 0.32, now, 0.045);
+        n.rollFlutterG.gain.setTargetAtTime(0.18 * (1.0 - aeroLoad * 0.45), now, 0.045);
+        n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.175, rollMag * 0.165) : 0.0001, now, rollActive ? 0.024 : jetRelTau);
         if (n.rollPanner) n.rollPanner.pan.setTargetAtTime(rollPan, now, 0.032);
 
-        // 4. Yaw Thrusters (Left/Right): Mid stereo, hollow lower-mid duct + reaction-torque LP triangle (88-128 Hz)
+        // 4. Yaw Rocket Thrusters (Left/Right): Mid stereo, deeper heavy side-thruster crackle + 54-78 Hz chamber rumble!
         const yawActive = yawMag > 0.015;
-        const yawBaseHz = (660 + yawMag * 520) * (1.0 - aeroLoad * 0.34) * jetsToneScale;
-        n.yawVaneBP.frequency.setTargetAtTime(Math.max(320, Math.min(2800, yawBaseHz)), now, 0.036);
-        n.yawVaneBP.Q.setTargetAtTime(2.35 - aeroLoad * 1.25, now, 0.045);
-        n.yawTorqueOsc.frequency.setTargetAtTime(88 + yawMag * 40 + aeroLoad * 14, now, 0.036);
-        n.yawTorqueG.gain.setTargetAtTime(0.24 + aeroLoad * 0.16, now, 0.045);
-        n.yawLP.frequency.setTargetAtTime(150 + yawMag * 95 + aeroLoad * 85, now, 0.040);
-        n.yawBodyG.gain.setTargetAtTime(0.50 + aeroLoad * 0.46, now, 0.045);
-        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.125, yawMag * 0.118) : 0.0001, now, yawActive ? 0.026 : jetRelTau);
+        const yawBaseHz = (340 + yawMag * 240) * (1.0 - aeroLoad * 0.22) * jetsToneScale;
+        n.yawVaneBP.frequency.setTargetAtTime(Math.max(190, Math.min(1050, yawBaseHz)), now, 0.036);
+        n.yawVaneBP.Q.setTargetAtTime(0.88 - aeroLoad * 0.18, now, 0.045);
+        n.yawTorqueOsc.frequency.setTargetAtTime(52 + yawMag * 24 + aeroLoad * 8, now, 0.036);
+        n.yawTorqueG.gain.setTargetAtTime(0.34 + aeroLoad * 0.12, now, 0.045);
+        n.yawLP.frequency.setTargetAtTime(140 + yawMag * 75 + aeroLoad * 55, now, 0.040);
+        n.yawBodyG.gain.setTargetAtTime(0.88 + aeroLoad * 0.32, now, 0.045);
+        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.165, yawMag * 0.155) : 0.0001, now, yawActive ? 0.026 : jetRelTau);
         if (n.yawPanner) n.yawPanner.pan.setTargetAtTime(yawPan, now, 0.034);
 
-        // 5. Pitch Up / Down (on jetsBus!): Pull-Up chest G-load + 2nd harmonic + ventral flow vs Pitch-Down airy dorsal vent
+        // 5. Pitch Up / Down Rocket Thrusters (on jetsBus!): Heavy ventral/dorsal rocket roar & crackle (ZERO aerosol hiss!)
         const pUpActive = pitchUp > 0.015;
         const pDownActive = pitchDown > 0.015;
         if (pUpActive && pitchUp >= pitchDown) {
-          const pSubHz = 54 + pitchUp * 26;
+          const pSubHz = 46 + pitchUp * 24;
           n.pitchSubOsc.frequency.setTargetAtTime(pSubHz, now, 0.042);
           n.pitchHarmOsc.frequency.setTargetAtTime(pSubHz * 2.0, now, 0.042);
-          n.pitchHarmG.gain.setTargetAtTime(0.36 + aeroLoad * 0.24, now, 0.045);
-          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.125, pitchUp * (0.088 + aeroLoad * 0.038)), now, 0.038);
-          const pAirHz = ((1380 + pitchUp * 380) * (1.0 - aeroLoad * 0.56)) * jetsToneScale;
-          n.pitchAirFilt.frequency.setTargetAtTime(Math.max(360, Math.min(3400, pAirHz)), now, 0.038);
-          n.pitchAirFilt.Q.setTargetAtTime(1.90 - aeroLoad * 0.90, now, 0.048);
-          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.085, pitchUp * 0.076), now, 0.030);
+          n.pitchHarmG.gain.setTargetAtTime(0.40 + aeroLoad * 0.22, now, 0.045);
+          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.145, pitchUp * (0.105 + aeroLoad * 0.038)), now, 0.038);
+          const pAirHz = ((380 + pitchUp * 260) * (1.0 - aeroLoad * 0.24)) * jetsToneScale;
+          n.pitchAirFilt.frequency.setTargetAtTime(Math.max(200, Math.min(1150, pAirHz)), now, 0.038);
+          n.pitchAirFilt.Q.setTargetAtTime(0.84 - aeroLoad * 0.16, now, 0.048);
+          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.135, pitchUp * 0.125), now, 0.030);
         } else if (pDownActive) {
-          n.pitchSubOsc.frequency.setTargetAtTime(145 + pitchDown * 50, now, 0.045);
-          n.pitchHarmOsc.frequency.setTargetAtTime((145 + pitchDown * 50) * 1.5, now, 0.045);
-          n.pitchHarmG.gain.setTargetAtTime(0.12, now, 0.045);
-          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.038, pitchDown * 0.034), now, 0.042);
-          const pAirHz = ((2950 + pitchDown * 750) * (1.0 - aeroLoad * 0.34)) * jetsToneScale;
-          n.pitchAirFilt.frequency.setTargetAtTime(Math.max(900, Math.min(5200, pAirHz)), now, 0.038);
-          n.pitchAirFilt.Q.setTargetAtTime(2.05 - aeroLoad * 0.95, now, 0.048);
-          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.076, pitchDown * 0.068), now, 0.030);
+          const pSubHz = 66 + pitchDown * 28;
+          n.pitchSubOsc.frequency.setTargetAtTime(pSubHz, now, 0.045);
+          n.pitchHarmOsc.frequency.setTargetAtTime(pSubHz * 1.5, now, 0.045);
+          n.pitchHarmG.gain.setTargetAtTime(0.26, now, 0.045);
+          n.pitchSubGain.gain.setTargetAtTime(Math.min(0.095, pitchDown * 0.085), now, 0.042);
+          const pAirHz = ((520 + pitchDown * 310) * (1.0 - aeroLoad * 0.20)) * jetsToneScale;
+          n.pitchAirFilt.frequency.setTargetAtTime(Math.max(240, Math.min(1350, pAirHz)), now, 0.038);
+          n.pitchAirFilt.Q.setTargetAtTime(0.86 - aeroLoad * 0.16, now, 0.048);
+          n.pitchAirGain.gain.setTargetAtTime(Math.min(0.125, pitchDown * 0.115), now, 0.030);
         } else {
           n.pitchSubGain.gain.setTargetAtTime(0.0001, now, jetRelTau);
           n.pitchAirGain.gain.setTargetAtTime(0.0001, now, jetRelTau);
@@ -2929,68 +3026,69 @@
         if (panNode) panNode.pan.setTargetAtTime(Math.max(-0.82, Math.min(0.82, pan)), now, 0.006);
         const dest = panNode || this.nodes.jetsHP;
 
-        // Axis-distinct mechanical solenoid / actuator thump
+        // Axis-distinct heavy hypergolic rocket ignition chamber THUMP!
         const osc = ctx.createOscillator();
         osc.type = axis === 'yaw' ? 'triangle' : 'sine';
-        const fStart = (axis === 'roll' ? 155 : (axis === 'yaw' ? 112 : (dir > 0 ? 84 : 185))) * jitter;
-        const fEnd   = (axis === 'roll' ? 52  : (axis === 'yaw' ? 42  : (dir > 0 ? 36 : 82))) * jitter;
-        const dur = 0.036 + aeroLoad * 0.026;
+        const fStart = (axis === 'roll' ? 96 : (axis === 'yaw' ? 78 : (dir > 0 ? 72 : 108))) * jitter;
+        const fEnd   = (axis === 'roll' ? 34 : (axis === 'yaw' ? 28 : (dir > 0 ? 30 : 44))) * jitter;
+        const dur = 0.062 + aeroLoad * 0.028;
         osc.frequency.setValueAtTime(fStart, now);
         osc.frequency.exponentialRampToValueAtTime(fEnd, now + dur);
         const og = ctx.createGain();
         og.gain.setValueAtTime(0.0008, now);
-        og.gain.linearRampToValueAtTime(0.074 * a, now + 0.004);
-        og.gain.exponentialRampToValueAtTime(0.0008, now + dur + 0.014);
+        og.gain.linearRampToValueAtTime(0.115 * a, now + 0.006);
+        og.gain.exponentialRampToValueAtTime(0.0008, now + dur + 0.024);
         osc.connect(og).connect(dest);
-        osc.start(now); osc.stop(now + dur + 0.020);
+        osc.start(now); osc.stop(now + dur + 0.032);
         this._autoDisconnect(osc, og);
 
-        // Pressurized nozzle puff (dry high-Q cold gas in vacuum -> deeper lower-Q control surface bite in atmo!)
-        if (this.hissBuf) {
+        // Gritty rocket ignition crackle snap (uses rocketBuf, broad low-mid band — ZERO whipped-cream spray!)
+        const ignBuf = this.rocketBuf || this.hissBuf;
+        if (ignBuf) {
           const src = ctx.createBufferSource();
-          src.buffer = this.hissBuf;
+          src.buffer = ignBuf;
           const bp = ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          const nStart = (axis === 'roll' ? 3100 : (axis === 'yaw' ? 1250 : (dir > 0 ? 1650 : 3400))) * (1.0 - aeroLoad * 0.38) * toneScale * jitter;
-          const nEnd = Math.max(260, nStart * 0.56);
-          const nDur = 0.048 + aeroLoad * 0.038;
-          bp.frequency.setValueAtTime(Math.min(6200, nStart), now);
+          const nStart = (axis === 'roll' ? 620 : (axis === 'yaw' ? 460 : (dir > 0 ? 520 : 720))) * (1.0 - aeroLoad * 0.22) * toneScale * jitter;
+          const nEnd = Math.max(180, nStart * 0.52);
+          const nDur = 0.082 + aeroLoad * 0.035;
+          bp.frequency.setValueAtTime(Math.min(1400, nStart), now);
           bp.frequency.exponentialRampToValueAtTime(nEnd, now + nDur);
-          bp.Q.value = Math.max(0.85, (axis === 'yaw' ? 2.1 : 1.75) - aeroLoad * 0.80);
+          bp.Q.value = Math.max(0.70, 0.90 - aeroLoad * 0.18);
           const hg = ctx.createGain();
           hg.gain.setValueAtTime(0.0006, now);
-          hg.gain.linearRampToValueAtTime(0.062 * a, now + 0.005);
-          hg.gain.exponentialRampToValueAtTime(0.0006, now + nDur + 0.012);
+          hg.gain.linearRampToValueAtTime(0.115 * a, now + 0.007);
+          hg.gain.exponentialRampToValueAtTime(0.0006, now + nDur + 0.024);
           src.connect(bp).connect(hg).connect(dest);
-          src.start(now, Math.random() * 2.4); src.stop(now + nDur + 0.020);
+          src.start(now, Math.random() * 2.4); src.stop(now + nDur + 0.032);
           this._autoDisconnect(src, bp, hg);
         }
       } catch (_) {}
     }
 
-    // Subtle crisp solenoid valve close micro-click when releasing an RCS burn (>0.18s)
+    // Heavy damped propellant-valve shutoff thud when releasing a rocket RCS burn (>0.18s)
     triggerRcsRelease(pan = 0, axis = 'roll', aeroLoad = 0) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
-      if (aeroLoad > 0.72) return; // in heavy atmosphere, aerodynamic flow settles smoothly without a cold-gas valve snap!
+      if (aeroLoad > 0.72) return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
         const punchScale = (this.tune.jetsPunch !== undefined ? this.tune.jetsPunch : 68) / 68.0;
         if (punchScale <= 0.02) return;
-        const vacWeight = Math.max(0.15, 1.0 - aeroLoad * 1.1) * punchScale;
+        const vacWeight = Math.max(0.22, 1.0 - aeroLoad * 0.95) * punchScale;
         const panNode = axis === 'yaw' ? this.nodes.valvePanYaw : (axis === 'pitch' ? this.nodes.valvePanPitch : this.nodes.valvePanRoll);
         if (panNode) panNode.pan.setTargetAtTime(Math.max(-0.82, Math.min(0.82, pan)), now, 0.006);
         const dest = panNode || this.nodes.jetsHP;
         const o = ctx.createOscillator();
         o.type = 'triangle';
-        const base = (axis === 'yaw' ? 680 : 940) * (0.94 + Math.random() * 0.12);
+        const base = (axis === 'yaw' ? 115 : 138) * (0.94 + Math.random() * 0.12);
         o.frequency.setValueAtTime(base, now);
-        o.frequency.exponentialRampToValueAtTime(base * 0.44, now + 0.016);
+        o.frequency.exponentialRampToValueAtTime(Math.max(36, base * 0.36), now + 0.034);
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0005, now);
-        g.gain.linearRampToValueAtTime(0.026 * vacWeight, now + 0.002);
-        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.020);
+        g.gain.linearRampToValueAtTime(0.044 * vacWeight, now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.044);
         o.connect(g).connect(dest);
-        o.start(now); o.stop(now + 0.024);
+        o.start(now); o.stop(now + 0.052);
         this._autoDisconnect(o, g);
       } catch (_) {}
     }

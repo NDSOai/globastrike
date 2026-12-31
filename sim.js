@@ -25021,7 +25021,9 @@
 
   function syncPanelFabs() {
     if (btnOpenLeft && leftPanel) {
-      btnOpenLeft.classList.toggle('hidden', !leftPanel.classList.contains('collapsed'));
+      const leftOpen = !leftPanel.classList.contains('collapsed');
+      btnOpenLeft.classList.toggle('is-active', leftOpen);
+      btnOpenLeft.setAttribute('aria-expanded', leftOpen ? 'true' : 'false');
     }
     if (btnOpenRight && rightPanel) {
       const rightOpen = !rightPanel.classList.contains('collapsed');
@@ -25046,8 +25048,9 @@
     sim.needsRender = true;
   });
   btnOpenLeft?.addEventListener('click', () => {
-    leftPanel?.classList.remove('collapsed');
-    if (window.innerWidth <= 768) rightPanel?.classList.add('collapsed');
+    const willOpen = leftPanel?.classList.contains('collapsed');
+    leftPanel?.classList.toggle('collapsed');
+    if (willOpen && window.innerWidth <= 768) rightPanel?.classList.add('collapsed');
     syncPanelFabs();
     sim.needsRender = true;
   });
@@ -25771,7 +25774,7 @@
         syncOverviewLaunchUI();
         if (leftPanel && leftPanel.classList.contains('collapsed')) {
           leftPanel.classList.remove('collapsed');
-          document.getElementById('btnOpenLeft')?.classList.add('hidden');
+          syncPanelFabs();
         }
         sim.sound.playUiSound('click');
         sim.needsRender = true;

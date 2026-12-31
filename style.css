@@ -222,6 +222,30 @@ body.survey-mode .survey-rail-btn .icon-return-globe {
   color: #ffffff;
 }
 
+.strike-rail-btn .icon {
+  color: rgba(178, 226, 255, 0.92);
+}
+
+.strike-rail-btn.is-active {
+  background: linear-gradient(180deg, rgba(64, 174, 240, 0.32), rgba(24, 96, 166, 0.38));
+  border-color: rgba(168, 232, 255, 0.48);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), 0 0 14px rgba(102, 204, 255, 0.20), inset 0 1px 0 rgba(235, 250, 255, 0.30);
+  color: #ffffff;
+}
+
+.strike-rail-btn.is-active .icon {
+  color: #ffffff;
+}
+
+body.survey-mode:not(.strike-panel-open) .strike-rail-btn,
+body.survey-pick-mode .strike-rail-btn {
+  display: none;
+}
+
+body.survey-mode.strike-panel-open .strike-rail-btn .icon {
+  color: rgba(255, 198, 138, 0.96);
+}
+
 .telemetry-pill-btn .icon {
   color: rgba(178, 226, 255, 0.92);
 }
