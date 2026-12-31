@@ -24903,6 +24903,67 @@
       metricSecondaryLabel.textContent = (def.telemetryLabels && def.telemetryLabels.secondary) || 'Oceans';
     }
     if (layerLegendEl && def.layers) {
+      const ELEMENT_INFO = {
+        H:     { num: '1',  sym: 'H',    name: 'Hydrogen',          cat: 'Nonmetal · 1.008 u',     desc: 'Lightest element; powers stellar fusion in the Sun and compresses into conductive metallic cores in Jupiter & Saturn.' },
+        He:    { num: '2',  sym: 'He',   name: 'Helium',            cat: 'Noble Gas · 4.003 u',    desc: 'Inert noble gas produced by stellar hydrogen fusion; makes up ~25% of the Sun and gas giant envelopes by mass.' },
+        C:     { num: '6',  sym: 'C',    name: 'Carbon',            cat: 'Nonmetal · 12.011 u',    desc: 'Forms graphite crusts, carbonate minerals, CO₂ atmospheres, and orange organic tholin hazes on Titan.' },
+        N:     { num: '7',  sym: 'N',    name: 'Nitrogen',          cat: 'Nonmetal · 14.007 u',    desc: 'Dominates Earth and Titan atmospheres and freezes into mobile cryogenic glaciers on Pluto and Triton.' },
+        O:     { num: '8',  sym: 'O',    name: 'Oxygen',            cat: 'Nonmetal · 15.999 u',    desc: 'Most abundant element in rocky planetary crusts and water-ice mantles across the Solar System.' },
+        Si:    { num: '14', sym: 'Si',   name: 'Silicon',           cat: 'Metalloid · 28.085 u',   desc: 'Backbone of silicate rock (olivine, peridotite, bridgmanite) forming terrestrial mantles and crusts.' },
+        S:     { num: '16', sym: 'S',    name: 'Sulfur',            cat: 'Nonmetal · 32.06 u',     desc: 'Drives explosive volcanism on Io and lowers the melting point of iron-nickel planetary cores.' },
+        Fe:    { num: '26', sym: 'Fe',   name: 'Iron',              cat: 'Transition Metal · 55.85 u', desc: 'Dense ferromagnetic metal forming the core of Earth, Mercury, Venus, Mars, the Moon, and Vesta.' },
+        Ni:    { num: '28', sym: 'Ni',   name: 'Nickel',            cat: 'Transition Metal · 58.69 u', desc: 'Dense siderophile metal alloyed with iron inside metallic planetary cores and iron meteorites.' },
+        H2O:   { num: 'H·O', sym: 'H₂O', name: 'Water / Water Ice', cat: 'Compound · 18.015 u',    desc: 'Forms Earth’s oceans and clouds, subsurface briny oceans on Europa & Enceladus, and high-pressure ice mantles.' },
+        CO2:   { num: 'C·O', sym: 'CO₂', name: 'Carbon Dioxide',    cat: 'Compound · 44.01 u',     desc: 'Dense greenhouse gas on Venus (92 bar), main atmospheric gas on Mars, and dry-ice polar caps.' },
+        H2SO4: { num: 'H·S·O', sym: 'H₂SO₄', name: 'Sulfuric Acid', cat: 'Compound · 98.08 u',     desc: 'Highly reflective acidic cloud droplets shrouding Venus between 48 and 66 km altitude.' },
+        CH4:   { num: 'C·H', sym: 'CH₄', name: 'Methane',           cat: 'Hydrocarbon · 16.04 u',  desc: 'Absorbs red light to give Uranus & Neptune their blue tint, and condenses into liquid polar seas on Titan.' },
+        NH3:   { num: 'N·H', sym: 'NH₃', name: 'Ammonia',           cat: 'Compound · 17.03 u',     desc: 'Forms banded cloud decks on Jupiter and acts as a natural antifreeze in icy-moon subsurface oceans.' },
+        N2:    { num: '7×2', sym: 'N₂',  name: 'Molecular Nitrogen',cat: 'Diatomic Gas · 28.01 u', desc: '78% of Earth’s air, 95% of Titan’s atmosphere, and cryogenic surface glaciers on Pluto & Triton.' },
+        H2:    { num: '1×2', sym: 'H₂',  name: 'Molecular Hydrogen',cat: 'Diatomic Gas · 2.016 u', desc: 'Deep supercritical fluid envelope wrapping Jupiter and Saturn above their metallic hydrogen layers.' },
+        CO:    { num: 'C·O', sym: 'CO',  name: 'Carbon Monoxide',   cat: 'Compound · 28.01 u',     desc: 'Volatile cryogenic surface ice mixed with nitrogen and methane across Pluto’s Tombaugh Regio.' },
+        FeS:   { num: 'Fe·S', sym: 'FeS', name: 'Iron Sulfide',     cat: 'Mineral · 87.91 u',      desc: 'Dense iron-sulfur alloy that keeps planetary cores molten at lower temperatures in Io and Mars.' }
+      };
+      window._GS_ELEMENT_INFO = ELEMENT_INFO;
+
+      const isLightSwatch = (css) => {
+        if (!css) return false;
+        const hexes = css.match(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g);
+        if (!hexes || !hexes.length) return false;
+        let lumSum = 0;
+        for (const h of hexes) {
+          let r, g, b;
+          if (h.length === 4) {
+            r = parseInt(h[1] + h[1], 16); g = parseInt(h[2] + h[2], 16); b = parseInt(h[3] + h[3], 16);
+          } else {
+            r = parseInt(h.slice(1, 3), 16); g = parseInt(h.slice(3, 5), 16); b = parseInt(h.slice(5, 7), 16);
+          }
+          lumSum += (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        }
+        return (lumSum / hexes.length) > 0.56;
+      };
+
+      const makeElBadge = (key) => {
+        const info = ELEMENT_INFO[key];
+        if (!info) return key;
+        const isSingle = /^\d+$/.test(info.num);
+        return `<button type="button" class="el-badge${isSingle ? '' : ' is-compound'}" data-el="${key}" aria-label="${info.name} (${info.sym})">${isSingle ? `<sup>${info.num}</sup>` : ''}${info.sym}</button>`;
+      };
+
+      const badgeElements = (str) => {
+        if (!str) return '';
+        const TOKEN_RE = /H₂SO₄|H₂O|CO₂|CH₄|NH₃|FeS|N₂|H₂|\b(?:Fe|Ni|He|CO|Hydrogen|Helium|Iron|Nickel|Sulfur|Nitrogen)\b|(?<![A-Za-z])(H)(?=→)|(?<=-)(S)(?=\b)/g;
+        const WORD_MAP = {
+          'H₂SO₄': 'H2SO4', 'H₂O': 'H2O', 'CO₂': 'CO2', 'CH₄': 'CH4', 'NH₃': 'NH3',
+          'FeS': 'FeS', 'N₂': 'N2', 'H₂': 'H2', 'Fe': 'Fe', 'Ni': 'Ni', 'He': 'He', 'CO': 'CO',
+          'H': 'H', 'S': 'S',
+          'Hydrogen': 'H', 'Helium': 'He', 'Iron': 'Fe', 'Nickel': 'Ni', 'Sulfur': 'S', 'Nitrogen': 'N'
+        };
+        return str.replace(TOKEN_RE, (m) => {
+          const k = WORD_MAP[m];
+          return k ? makeElBadge(k) : m;
+        });
+      };
+
       const fmtLayerMeta = (meta) => {
         if (!meta) return meta;
         let out = formatTempMeta(meta);
@@ -24911,17 +24972,79 @@
             .replace('100 km Deep Liquid', '62 mi Deep Liquid')
             .replace('2,100 km/h Winds', '1,305 mph Winds');
         }
-        return out;
+        return badgeElements(out);
       };
-      layerLegendEl.innerHTML = def.layers.map(([sw, name, meta]) =>
-        `<li><span class="swatch" style="background:${sw}"></span><b>${name}</b><span>${fmtLayerMeta(meta)}</span></li>`
-      ).join('');
+      layerLegendEl.innerHTML = def.layers.map(([sw, name, meta]) => {
+        const cls = isLightSwatch(sw) ? 'is-light-stripe' : 'is-dark-stripe';
+        return `<li class="${cls}" style="background:${sw}"><b>${badgeElements(name)}</b><span class="leg-meta">${fmtLayerMeta(meta)}</span></li>`;
+      }).join('');
     }
     syncSpawnAltLabels(def);
     syncImpactorUI();
     updateHUD();
   }
   sim.onBodyChange = syncBodyUI;
+
+  // Interactive Periodic-Table Element Badge Tooltip (hover on desktop, tap on touchscreens)
+  const elTooltipEl = document.createElement('div');
+  elTooltipEl.id = 'elTooltip';
+  elTooltipEl.className = 'el-tooltip hidden';
+  elTooltipEl.setAttribute('role', 'tooltip');
+  document.body.appendChild(elTooltipEl);
+  let activeElBadge = null;
+
+  function showElTooltip(badge) {
+    const info = badge && window._GS_ELEMENT_INFO && window._GS_ELEMENT_INFO[badge.dataset.el];
+    if (!info) { hideElTooltip(); return; }
+    activeElBadge = badge;
+    elTooltipEl.innerHTML =
+      `<div class="el-tip-head">` +
+        `<div class="el-tip-tile"><span class="el-tip-num">${info.num}</span><span class="el-tip-sym">${info.sym}</span></div>` +
+        `<div class="el-tip-titles"><strong class="el-tip-name">${info.name}</strong><span class="el-tip-cat">${info.cat}</span></div>` +
+      `</div>` +
+      `<p class="el-tip-desc">${info.desc}</p>`;
+    elTooltipEl.classList.remove('hidden');
+    const r = badge.getBoundingClientRect();
+    const tw = elTooltipEl.offsetWidth || 228;
+    const th = elTooltipEl.offsetHeight || 96;
+    let left = r.right + 10;
+    if (left + tw > window.innerWidth - 10) left = Math.max(10, r.left - tw - 10);
+    if (left < 10) left = Math.max(10, Math.min(window.innerWidth - tw - 10, r.left + r.width * 0.5 - tw * 0.5));
+    let top = r.top + r.height * 0.5 - th * 0.5;
+    if (top < 10) top = 10;
+    if (top + th > window.innerHeight - 10) top = Math.max(10, window.innerHeight - th - 10);
+    elTooltipEl.style.left = `${Math.round(left)}px`;
+    elTooltipEl.style.top = `${Math.round(top)}px`;
+  }
+  function hideElTooltip() {
+    activeElBadge = null;
+    elTooltipEl.classList.add('hidden');
+  }
+  layerLegendEl?.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const badge = e.target.closest('.el-badge');
+    if (badge) showElTooltip(badge);
+  });
+  layerLegendEl?.addEventListener('pointerout', (e) => {
+    if (e.pointerType === 'touch') return;
+    const badge = e.target.closest('.el-badge');
+    if (badge && (!e.relatedTarget || !badge.contains(e.relatedTarget))) hideElTooltip();
+  });
+  layerLegendEl?.addEventListener('focusin', (e) => {
+    const badge = e.target.closest('.el-badge');
+    if (badge) showElTooltip(badge);
+  });
+  layerLegendEl?.addEventListener('focusout', () => hideElTooltip());
+  layerLegendEl?.addEventListener('click', (e) => {
+    const badge = e.target.closest('.el-badge');
+    if (!badge) return;
+    e.stopPropagation();
+    if (activeElBadge === badge && !elTooltipEl.classList.contains('hidden')) hideElTooltip();
+    else showElTooltip(badge);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (activeElBadge && !e.target.closest('.el-badge')) hideElTooltip();
+  });
 
   function selectBodyByKey(destKey) {
     if (!destKey) return;
@@ -24971,21 +25094,24 @@
     globe:   document.getElementById('modeGlobe'),
     survey:  document.getElementById('modeSurvey')
   };
-  const spawnStatusCard   = document.getElementById('spawnStatusCard');
-  const spawnZoneLabel    = document.getElementById('spawnZoneLabel');
   const spawnImpactWrap   = document.getElementById('spawnImpactWrap');
   const spawnImpactSelect = document.getElementById('spawnImpactSelect');
-  const btnSpawnLastPos   = document.getElementById('btnSpawnLastPos');
+  const spawnAltWrap      = document.getElementById('spawnAltWrap');
   const flightTabLocEl    = document.getElementById('flightTabLoc');
   const surveyViewSwitch  = document.getElementById('surveyViewSwitch');
 
   function syncSpawnLastPosUI() {
     const hasLast = !!(sim.lastShipDrop && sim.lastShipDrop.bodyKey === sim.bodyKey);
-    btnSpawnLastPos?.classList.toggle('hidden', !hasLast);
     if (!hasLast) sim.spawnUseLastPose = false;
-    btnSpawnLastPos?.classList.toggle('is-active', hasLast && !!sim.spawnUseLastPose);
-    if (hasLast && sim.spawnUseLastPose) {
+    const usingLast = hasLast && !!sim.spawnUseLastPose;
+    spawnAltWrap?.classList.toggle('is-overridden', usingLast);
+    if (usingLast) {
       document.querySelectorAll('.spawn-alt-group .speed-btn[data-spawn-mi]').forEach(b => b.classList.remove('is-active'));
+    } else {
+      document.querySelectorAll('.spawn-alt-group .speed-btn[data-spawn-mi]').forEach(b => {
+        const bv = parseFloat(b.dataset.spawnMi);
+        b.classList.toggle('is-active', Math.abs(bv - sim.spawnAltMiles) < 0.01);
+      });
     }
   }
 
@@ -24995,15 +25121,13 @@
     sim.spawnUseLastPose = true;
     sim.spawnBeaconDir = [...last.dir];
     sim.spawnSelectedSiteId = null;
-    if (spawnImpactSelect) spawnImpactSelect.value = '';
     hideCraterPinCard();
     if (focusCamera) sim.focusGlobeOnDir(last.dir);
     syncSpawnLastPosUI();
+    populateSpawnImpactSites();
     updateSpawnLabel();
     sim.needsRender = true;
   }
-
-  btnSpawnLastPos?.addEventListener('click', () => selectSpawnLastPos(true));
 
   const pauseViewSwitch = document.getElementById('pauseViewSwitch');
   function setModePills(activeKey) {
@@ -25037,32 +25161,52 @@
       b.classList.toggle('is-active', Math.abs(bv - sim.spawnAltMiles) < 0.01);
     });
     syncSpawnLastPosUI();
+    populateSpawnImpactSites();
   }
 
   function populateSpawnImpactSites() {
-    if (!spawnImpactWrap || !spawnImpactSelect) return;
-    const sites = sim.impactSites;
-    if (!sites || sites.length === 0) {
-      spawnImpactWrap.classList.add('hidden');
-      return;
-    }
-    spawnImpactWrap.classList.remove('hidden');
+    if (!spawnImpactSelect) return;
+    spawnImpactWrap?.classList.remove('hidden');
+    const bDef = sim.body || SOLAR_BODIES.earth;
+    const sites = sim.impactSites || [];
+    const hasLast = !!(sim.lastShipDrop && sim.lastShipDrop.bodyKey === sim.bodyKey);
     spawnImpactSelect.innerHTML = '';
-    const defOpt = document.createElement('option');
-    defOpt.value = '';
-    defOpt.textContent = `Impact Sites (${sites.length})`;
-    spawnImpactSelect.appendChild(defOpt);
-    // List newest impacts first so recent craters sit immediately at the top!
+
+    // 1. Surface Pin (current globe click location)
+    const pinOpt = document.createElement('option');
+    pinOpt.value = '';
+    const pinBiome = sim.spawnBeaconDir ? sim.getShipBiome(sim.spawnBeaconDir) : null;
+    pinOpt.textContent = pinBiome ? `Surface Pin · ${pinBiome}` : `Surface Pin · ${bDef.name}`;
+    spawnImpactSelect.appendChild(pinOpt);
+
+    // 2. Previous Ship Position (when available on this world)
+    if (hasLast) {
+      const lastOpt = document.createElement('option');
+      lastOpt.value = 'last';
+      const altKmL = (sim.lastShipDrop.miles || 0) * MI_TO_KM;
+      const altStrL = altKmL < 0.5 ? 'Low Alt' : formatPinDistKm(altKmL);
+      lastOpt.textContent = `Previous Position · ${sim.lastShipDrop.biome} · ${altStrL}`;
+      spawnImpactSelect.appendChild(lastOpt);
+    }
+
+    // 3. Impact Sites (newest first)
     for (let i = sites.length - 1; i >= 0; i--) {
       const s = sites[i];
       const opt = document.createElement('option');
       opt.value = String(s.id);
       const diamStr = s.isAirburst ? 'Airburst' : `Ø ${formatDiam(s.craterKm * 1000)}`;
       const hitsStr = s.hits > 1 ? ` · ${s.hits}×` : '';
-      const kindTag = s.isExit ? 'Exit Crater · ' : '';
-      opt.textContent = `#${i + 1} · ${kindTag}${s.biome} · ${diamStr}${hitsStr}`;
-      if (sim.spawnSelectedSiteId === s.id) opt.selected = true;
+      const kindTag = s.isExit ? 'Exit Crater' : 'Impact';
+      opt.textContent = `${kindTag} #${i + 1} · ${s.biome} · ${diamStr}${hitsStr}`;
       spawnImpactSelect.appendChild(opt);
+    }
+
+    if (hasLast && sim.spawnUseLastPose) {
+      spawnImpactSelect.value = 'last';
+    } else if (sim.spawnSelectedSiteId != null && sites.some(s => s.id === sim.spawnSelectedSiteId)) {
+      spawnImpactSelect.value = String(sim.spawnSelectedSiteId);
+    } else {
+      spawnImpactSelect.value = '';
     }
   }
 
@@ -25072,47 +25216,28 @@
     sim.spawnBeaconDir = [site.dir[0], site.dir[1], site.dir[2]];
     sim.spawnSelectedSiteId = site.id;
     if (sim.spawnAltMiles >= 500) setSpawnAltMiles(1);
-    if (spawnImpactSelect) spawnImpactSelect.value = String(site.id);
     if (focusCamera) sim.focusGlobeOnDir(site.dir);
     syncSpawnLastPosUI();
+    populateSpawnImpactSites();
     updateSpawnLabel();
     showCraterPinCard(site, null, clientX, clientY);
     sim.needsRender = true;
   }
 
   function updateSpawnLabel() {
-    if (!spawnZoneLabel) return;
-    const bDef = sim.body || SOLAR_BODIES.earth;
-    if (sim.spawnUseLastPose && sim.lastShipDrop && sim.lastShipDrop.bodyKey === sim.bodyKey) {
-      spawnStatusCard?.classList.remove('has-site');
-      spawnStatusCard?.classList.add('is-last-pos');
-      const altKmL = (sim.lastShipDrop.miles || 0) * MI_TO_KM;
-      const altStrL = altKmL < 0.5 ? 'Low Alt' : formatPinDistKm(altKmL);
-      spawnZoneLabel.textContent = `Last Pos · ${sim.lastShipDrop.biome} · ${altStrL}`;
-      return;
-    }
-    spawnStatusCard?.classList.remove('is-last-pos');
-    if (sim.spawnBeaconDir) {
-      const biome = sim.getShipBiome(sim.spawnBeaconDir);
-      const selIdx = sim.spawnSelectedSiteId != null
-        ? sim.impactSites.findIndex(s => s.id === sim.spawnSelectedSiteId)
-        : -1;
-      const selObj = selIdx >= 0 ? sim.impactSites[selIdx] : null;
-      const prefix = selObj ? `${selObj.isExit ? 'Exit' : 'Impact'} #${selIdx + 1} · ` : '';
-      spawnZoneLabel.textContent = `${prefix}${biome}`;
-      spawnStatusCard?.classList.toggle('has-site', !!selObj);
-    } else {
-      spawnStatusCard?.classList.remove('has-site');
-      spawnZoneLabel.textContent = sim.impactSites.length > 0
-        ? `Tap a strike pin or ${bDef.name}`
-        : `Tap ${bDef.name} to place beacon`;
-    }
+    populateSpawnImpactSites();
   }
 
   spawnImpactSelect?.addEventListener('change', () => {
     const val = spawnImpactSelect.value;
+    if (val === 'last') {
+      selectSpawnLastPos(true);
+      return;
+    }
     if (!val) {
+      sim.spawnUseLastPose = false;
       sim.spawnSelectedSiteId = null;
+      syncSpawnLastPosUI();
       updateSpawnLabel();
       sim.needsRender = true;
       return;
