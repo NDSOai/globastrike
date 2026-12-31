@@ -157,7 +157,7 @@
     html, body { background: #04070e; margin: 0; overflow: hidden; }
     body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
   </style>
-  <link rel="stylesheet" href="style.css?v=63" />
+  <link rel="stylesheet" href="style.css?v=64" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -329,11 +329,26 @@
                     <span class="val" id="valDensity">3.0 g/cm&sup3;</span>
                   </div>
                   <div class="mat-selector" id="matSelector">
-                    <button class="mat-btn" data-mat="ice" title="Icy Comet (0.9 g/cm³)">Ice</button>
-                    <button class="mat-btn is-active" data-mat="rock" title="Silicate (3.0 g/cm³)">Rock</button>
-                    <button class="mat-btn" data-mat="iron" title="Iron-Nickel (7.9 g/cm³)">Iron</button>
-                    <button class="mat-btn" data-mat="tungsten" title="Tungsten (19.3 g/cm³)">Tung</button>
-                    <button class="mat-btn" data-mat="exotic" title="Degenerate Matter">Exotic</button>
+                    <button type="button" class="mat-btn mat-el-tile" data-mat="ice" data-mat-el="mat_ice" aria-label="Water Ice (H₂O)">
+                      <span class="mat-el-num">H&middot;O</span>
+                      <span class="mat-el-sym">H<sub>2</sub>O</span>
+                    </button>
+                    <button type="button" class="mat-btn mat-el-tile is-active" data-mat="rock" data-mat-el="mat_rock" aria-label="Silicate Rock (SiO₂)">
+                      <span class="mat-el-num">Si&middot;O</span>
+                      <span class="mat-el-sym">SiO<sub>2</sub></span>
+                    </button>
+                    <button type="button" class="mat-btn mat-el-tile" data-mat="iron" data-mat-el="mat_iron" aria-label="Iron-Nickel (Fe)">
+                      <span class="mat-el-num">26</span>
+                      <span class="mat-el-sym">Fe</span>
+                    </button>
+                    <button type="button" class="mat-btn mat-el-tile" data-mat="tungsten" data-mat-el="mat_tungsten" aria-label="Tungsten (W)">
+                      <span class="mat-el-num">74</span>
+                      <span class="mat-el-sym">W</span>
+                    </button>
+                    <button type="button" class="mat-btn mat-el-tile" data-mat="exotic" data-mat-el="mat_exotic" aria-label="Degenerate Matter (n⁰)">
+                      <span class="mat-el-num">0</span>
+                      <span class="mat-el-sym">n<sup>0</sup></span>
+                    </button>
                   </div>
                 </div>
 
@@ -1208,6 +1223,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=12"></script>
-  <script src="sim.js?v=149"></script>
+  <script src="sim.js?v=150"></script>
 </body>
 </html>

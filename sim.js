@@ -24989,24 +24989,30 @@
     }
     if (layerLegendEl && def.layers) {
       const ELEMENT_INFO = {
-        H:     { num: '1',  sym: 'H',    name: 'Hydrogen',          cat: 'Nonmetal · 1.008 u',     desc: 'Lightest element; powers stellar fusion in the Sun and compresses into conductive metallic cores in Jupiter & Saturn.' },
-        He:    { num: '2',  sym: 'He',   name: 'Helium',            cat: 'Noble Gas · 4.003 u',    desc: 'Inert noble gas produced by stellar hydrogen fusion; makes up ~25% of the Sun and gas giant envelopes by mass.' },
-        C:     { num: '6',  sym: 'C',    name: 'Carbon',            cat: 'Nonmetal · 12.011 u',    desc: 'Forms graphite crusts, carbonate minerals, CO₂ atmospheres, and orange organic tholin hazes on Titan.' },
-        N:     { num: '7',  sym: 'N',    name: 'Nitrogen',          cat: 'Nonmetal · 14.007 u',    desc: 'Dominates Earth and Titan atmospheres and freezes into mobile cryogenic glaciers on Pluto and Triton.' },
-        O:     { num: '8',  sym: 'O',    name: 'Oxygen',            cat: 'Nonmetal · 15.999 u',    desc: 'Most abundant element in rocky planetary crusts and water-ice mantles across the Solar System.' },
-        Si:    { num: '14', sym: 'Si',   name: 'Silicon',           cat: 'Metalloid · 28.085 u',   desc: 'Backbone of silicate rock (olivine, peridotite, bridgmanite) forming terrestrial mantles and crusts.' },
-        S:     { num: '16', sym: 'S',    name: 'Sulfur',            cat: 'Nonmetal · 32.06 u',     desc: 'Drives explosive volcanism on Io and lowers the melting point of iron-nickel planetary cores.' },
-        Fe:    { num: '26', sym: 'Fe',   name: 'Iron',              cat: 'Transition Metal · 55.85 u', desc: 'Dense ferromagnetic metal forming the core of Earth, Mercury, Venus, Mars, the Moon, and Vesta.' },
-        Ni:    { num: '28', sym: 'Ni',   name: 'Nickel',            cat: 'Transition Metal · 58.69 u', desc: 'Dense siderophile metal alloyed with iron inside metallic planetary cores and iron meteorites.' },
-        H2O:   { num: 'H·O', sym: 'H₂O', name: 'Water / Water Ice', cat: 'Compound · 18.015 u',    desc: 'Forms Earth’s oceans and clouds, subsurface briny oceans on Europa & Enceladus, and high-pressure ice mantles.' },
-        CO2:   { num: 'C·O', sym: 'CO₂', name: 'Carbon Dioxide',    cat: 'Compound · 44.01 u',     desc: 'Dense greenhouse gas on Venus (92 bar), main atmospheric gas on Mars, and dry-ice polar caps.' },
-        H2SO4: { num: 'H·S·O', sym: 'H₂SO₄', name: 'Sulfuric Acid', cat: 'Compound · 98.08 u',     desc: 'Highly reflective acidic cloud droplets shrouding Venus between 48 and 66 km altitude.' },
-        CH4:   { num: 'C·H', sym: 'CH₄', name: 'Methane',           cat: 'Hydrocarbon · 16.04 u',  desc: 'Absorbs red light to give Uranus & Neptune their blue tint, and condenses into liquid polar seas on Titan.' },
-        NH3:   { num: 'N·H', sym: 'NH₃', name: 'Ammonia',           cat: 'Compound · 17.03 u',     desc: 'Forms banded cloud decks on Jupiter and acts as a natural antifreeze in icy-moon subsurface oceans.' },
-        N2:    { num: '7×2', sym: 'N₂',  name: 'Molecular Nitrogen',cat: 'Diatomic Gas · 28.01 u', desc: '78% of Earth’s air, 95% of Titan’s atmosphere, and cryogenic surface glaciers on Pluto & Triton.' },
-        H2:    { num: '1×2', sym: 'H₂',  name: 'Molecular Hydrogen',cat: 'Diatomic Gas · 2.016 u', desc: 'Deep supercritical fluid envelope wrapping Jupiter and Saturn above their metallic hydrogen layers.' },
-        CO:    { num: 'C·O', sym: 'CO',  name: 'Carbon Monoxide',   cat: 'Compound · 28.01 u',     desc: 'Volatile cryogenic surface ice mixed with nitrogen and methane across Pluto’s Tombaugh Regio.' },
-        FeS:   { num: 'Fe·S', sym: 'FeS', name: 'Iron Sulfide',     cat: 'Mineral · 87.91 u',      desc: 'Dense iron-sulfur alloy that keeps planetary cores molten at lower temperatures in Io and Mars.' }
+        H:            { num: '1',     sym: 'H',     name: 'Hydrogen',           cat: 'Nonmetal · 1.008 u',         desc: 'Lightest and most abundant element; fuels stellar nuclear fusion and forms metallic cores at megabar pressures.' },
+        He:           { num: '2',     sym: 'He',    name: 'Helium',             cat: 'Noble Gas · 4.003 u',        desc: 'Chemically inert noble gas; comprises ~25% of the Sun and gas giant envelopes by mass.' },
+        C:            { num: '6',     sym: 'C',     name: 'Carbon',             cat: 'Nonmetal · 12.011 u',        desc: 'Forms graphite, diamond, carbonate minerals, and organic tholin aerosols in reducing atmospheres.' },
+        N:            { num: '7',     sym: 'N',     name: 'Nitrogen',           cat: 'Nonmetal · 14.007 u',        desc: 'Primary atmospheric gas on Earth and Titan; condenses into solid glaciers below 63 K.' },
+        O:            { num: '8',     sym: 'O',     name: 'Oxygen',             cat: 'Nonmetal · 15.999 u',        desc: 'Most abundant element in terrestrial rocky crusts and silicate mantles by mass.' },
+        Si:           { num: '14',    sym: 'Si',    name: 'Silicon',            cat: 'Metalloid · 28.085 u',       desc: 'Bonds with oxygen to form silicate minerals (olivine, pyroxene, bridgmanite) across rocky worlds.' },
+        S:            { num: '16',    sym: 'S',     name: 'Sulfur',             cat: 'Nonmetal · 32.06 u',         desc: 'Volatile element abundant in Io’s volcanism and alloyed within iron-rich planetary cores.' },
+        Fe:           { num: '26',    sym: 'Fe',    name: 'Iron',               cat: 'Transition Metal · 55.85 u', desc: 'Dense ferromagnetic metal concentrated in the cores of terrestrial planets, moons, and M-type asteroids.' },
+        Ni:           { num: '28',    sym: 'Ni',    name: 'Nickel',             cat: 'Transition Metal · 58.69 u', desc: 'Siderophile metal alloyed with iron (~5–15%) in planetary cores and metallic meteorites.' },
+        W:            { num: '74',    sym: 'W',     name: 'Tungsten',           cat: 'Refractory Metal · 183.84 u',desc: 'Highest melting point of any pure metal (3,422 °C) with density 19.25 g/cm³.' },
+        H2O:          { num: 'H·O',   sym: 'H₂O',   name: 'Water / Water Ice',  cat: 'Compound · 18.015 u',        desc: 'Polar molecule existing as liquid oceans, vapor clouds, and high-pressure crystalline ice polymorphs.' },
+        CO2:          { num: 'C·O',   sym: 'CO₂',   name: 'Carbon Dioxide',     cat: 'Compound · 44.01 u',         desc: 'Dominant atmospheric gas on Venus (92 bar) and Mars; freezes directly into dry ice at polar caps.' },
+        H2SO4:        { num: 'H·S·O', sym: 'H₂SO₄', name: 'Sulfuric Acid',      cat: 'Compound · 98.08 u',         desc: 'Highly reflective liquid aerosol droplets forming Venus’s global cloud deck at 48–66 km.' },
+        CH4:          { num: 'C·H',   sym: 'CH₄',   name: 'Methane',            cat: 'Hydrocarbon · 16.04 u',      desc: 'Absorbs red light to tint Uranus and Neptune cyan-blue; forms liquid seas on Titan at 94 K.' },
+        NH3:          { num: 'N·H',   sym: 'NH₃',   name: 'Ammonia',            cat: 'Compound · 17.03 u',         desc: 'Forms upper cloud crystals on Jupiter and depresses the freezing point of subsurface water oceans.' },
+        N2:           { num: '7×2',   sym: 'N₂',    name: 'Molecular Nitrogen', cat: 'Diatomic Gas · 28.01 u',     desc: '78% of Earth’s atmosphere, 95% of Titan’s, and convective surface glaciers on Pluto and Triton.' },
+        H2:           { num: '1×2',   sym: 'H₂',    name: 'Molecular Hydrogen', cat: 'Diatomic Gas · 2.016 u',     desc: 'Supercritical fluid envelope surrounding the metallic hydrogen interiors of Jupiter and Saturn.' },
+        CO:           { num: 'C·O',   sym: 'CO',    name: 'Carbon Monoxide',    cat: 'Compound · 28.01 u',         desc: 'Volatile cryogenic ice intermixed with N₂ and CH₄ across Pluto’s Tombaugh Regio.' },
+        FeS:          { num: 'Fe·S',  sym: 'FeS',   name: 'Iron Sulfide',       cat: 'Mineral · 87.91 u',          desc: 'Dense troilite-type alloy that lowers the solidification temperature of planetary iron cores.' },
+        mat_ice:      { num: 'H·O',   sym: 'H₂O',   name: 'Water Ice',          cat: '0.92 g/cm³ · Molecular Solid', desc: 'Crystalline H₂O ice common in comets and outer Solar System bodies; low tensile strength and low sublimation point.' },
+        mat_rock:     { num: 'Si·O',  sym: 'SiO₂',  name: 'Silicate Rock',      cat: '3.0 g/cm³ · Stony Chondrite',  desc: 'Silicon-oxygen mineral matrix (olivine, pyroxene, feldspar) typical of rocky asteroids and terrestrial crusts.' },
+        mat_iron:     { num: '26',    sym: 'Fe',    name: 'Iron-Nickel Alloy',  cat: '7.87 g/cm³ · Transition Metal',desc: 'Dense metallic iron alloyed with ~5–15% nickel, originating from differentiated protoplanetary cores.' },
+        mat_tungsten: { num: '74',    sym: 'W',     name: 'Tungsten',           cat: '19.25 g/cm³ · Refractory Metal',desc: 'Element 74; extreme density and the highest melting point of any pure metal (3,422 °C).' },
+        mat_exotic:   { num: '0',     sym: 'n⁰',    name: 'Degenerate Matter',  cat: '~10¹⁴ g/cm³ · Neutronium',     desc: 'Ultra-dense nuclear matter compressed beyond electron degeneracy, found in the interiors of neutron stars.' }
       };
       window._GS_ELEMENT_INFO = ELEMENT_INFO;
 
@@ -25057,42 +25063,42 @@
       const describeLayer = (name, meta) => {
         const n = (name || '').toLowerCase();
         const m = (meta || '').toLowerCase();
-        let summary = 'Distinct interior or atmospheric shell that responds to impact shockwaves and thermal heating.';
-        if (n.includes('fusion core')) summary = 'Ultra-dense nuclear furnace fusing hydrogen into helium under immense gravity and heat.';
-        else if (n.includes('radiative')) summary = 'Dense plasma shell where photons bounce for thousands of years carrying energy outward.';
-        else if (n.includes('convective')) summary = 'Boiling plasma currents that rise, cool, and sink to transport stellar heat to the surface.';
-        else if (n.includes('photosphere')) summary = 'Visible glowing surface of the star patterned with continent-sized boiling plasma granules.';
-        else if (n.includes('corona')) summary = 'Superheated outer plasma halo streaming outward as the solar wind.';
-        else if (n.includes('inner core')) summary = 'Crushing pressure locks this scorching metal sphere solid even at surface-of-the-Sun temperatures.';
-        else if (n.includes('outer core') || (n.includes('liquid') && n.includes('core'))) summary = 'Churning molten metal shell whose currents generate the planet’s protective magnetic field.';
-        else if (n.includes('core')) summary = 'Dense central heart of the world where the heaviest metals and rocks sank during formation.';
-        else if (n.includes('lower mantle')) summary = 'High-pressure solid silicate rock slowly creeping over millions of years under huge impacts.';
-        else if (n.includes('upper mantle')) summary = 'Rigid-to-ductile silicate rock just beneath the crust; melts locally when massive craters excavate it.';
-        else if (n.includes('metallic hydrogen')) summary = 'Hydrogen crushed so hard it turns into an electrically conductive liquid metal, powering giant magnetic fields.';
-        else if (n.includes('superionic') || n.includes('ionic ice')) summary = 'Exotic hot, high-pressure water-ammonia-methane ice mantle that conducts electricity.';
-        else if (n.includes('mantle')) summary = 'Thick intermediate shell between the core and outer crust that absorbs and transmits deep shockwaves.';
-        else if (n.includes('ocean')) summary = 'Liquid water layer that flashes to steam plumes and massive tsunami waves on impact.';
-        else if (n.includes('dual crust')) summary = 'Thin, dense basalt ocean floor (~7 km) paired with thick, buoyant granite continents (~40 km).';
-        else if (n.includes('crust') || n.includes('regolith') || n.includes('ice shell') || n.includes('bedrock')) summary = 'Brittle outer shell that fractures into craters, ejecta rays, and tectonic cracks when struck.';
-        else if (n.includes('cloud') || n.includes('band') || n.includes('deck') || n.includes('storm') || n.includes('haze')) summary = 'Suspended weather and aerosol layer where incoming impactors superheat, airburst, and punch shock holes.';
-        else if (n.includes('atmosphere')) summary = 'Gaseous envelope that creates aerodynamic drag, atmospheric heating, shockwaves, and sky scattering.';
-        else if (n.includes('rubble')) summary = 'Loosely bound primordial rock and dust held together mainly by weak self-gravity.';
-        else if (n.includes('melt')) summary = 'Partially molten deep silicate zone softened by internal heat or tidal flexing.';
+        let summary = 'Chemically and physically distinct planetary shell defined by pressure, temperature, and composition.';
+        if (n.includes('fusion core')) summary = 'Central nuclear region (~15M K) where proton-proton fusion converts hydrogen into helium.';
+        else if (n.includes('radiative')) summary = 'Dense ionized plasma where energy travels outward via photon absorption and re-emission.';
+        else if (n.includes('convective')) summary = 'Buoyant plasma currents transporting thermal energy from the radiative interior to the surface.';
+        else if (n.includes('photosphere')) summary = 'Optically thin visible surface (~5,778 K) patterned with convective plasma granules.';
+        else if (n.includes('corona')) summary = 'Magnetically heated outer plasma atmosphere extending millions of kilometers as the solar wind.';
+        else if (n.includes('inner core')) summary = 'Crystalline solid iron-nickel sphere stabilized by ~3.6 million atmospheres of pressure.';
+        else if (n.includes('outer core') || (n.includes('liquid') && n.includes('core'))) summary = 'Convecting molten metal shell whose dynamo currents generate a planetary magnetic field.';
+        else if (n.includes('core')) summary = 'Dense central interior formed by gravitational differentiation of heavy metals and silicates.';
+        else if (n.includes('lower mantle')) summary = 'High-pressure solid silicate rock (bridgmanite) deforming by slow solid-state creep.';
+        else if (n.includes('upper mantle')) summary = 'Solid peridotite rock extending below the crust; drives mantle convection and partial volcanism.';
+        else if (n.includes('metallic hydrogen')) summary = 'Pressure-ionized liquid hydrogen conducting electric currents inside gas giants.';
+        else if (n.includes('superionic') || n.includes('ionic ice')) summary = 'High-pressure electrically conductive mantle of water, ammonia, and methane ices.';
+        else if (n.includes('mantle')) summary = 'Thick intermediate shell separating the central core from the outer crust.';
+        else if (n.includes('ocean')) summary = 'Global or subsurface liquid water layer maintained by surface warmth or tidal heating.';
+        else if (n.includes('dual crust')) summary = 'Dense oceanic basalt (~7 km thick) paired with buoyant continental granite (~40 km thick).';
+        else if (n.includes('crust') || n.includes('regolith') || n.includes('ice shell') || n.includes('bedrock')) summary = 'Rigid, cooled outer solid shell exposed to space or surface weathering.';
+        else if (n.includes('cloud') || n.includes('band') || n.includes('deck') || n.includes('storm') || n.includes('haze')) summary = 'Condensed aerosol and cloud layer shaped by zonal winds and atmospheric chemistry.';
+        else if (n.includes('atmosphere')) summary = 'Gravitationally bound gas envelope regulating surface pressure, heat transfer, and light scattering.';
+        else if (n.includes('rubble')) summary = 'Porous, undifferentiated aggregate of chondritic rock and dust bound by weak self-gravity.';
+        else if (n.includes('melt')) summary = 'Partially molten deep silicate zone sustained by radiogenic or tidal heat.';
 
         let seismic = '';
         const vpM = meta && meta.match(/vP\s*([\d.]+)/i);
         const vsM = meta && meta.match(/vS\s*([\d.]+)/i);
         if (vpM) {
-          seismic = `Seismic P-waves (compression) race through this layer at ${vpM[1]} km/s.`;
+          seismic = `P-wave velocity: ${vpM[1]} km/s (compressional seismic wave).`;
         } else if (vsM) {
           const vsVal = parseFloat(vsM[1]);
           seismic = vsVal <= 0.01
-            ? 'Seismic S-waves (shear) drop to 0 here — liquid layers cannot transmit sideways shaking.'
-            : `Seismic S-waves (shear) travel at ${vsM[1]} km/s, proving this rock is solid.`;
+            ? 'S-wave velocity: 0 km/s — liquids cannot transmit shear waves.'
+            : `S-wave velocity: ${vsM[1]} km/s (transverse shear wave in solid rock).`;
         } else if (m.includes('solid')) {
-          seismic = 'Solid layer — transmits both compression (P) and shear (S) seismic waves.';
+          seismic = 'Solid phase — transmits both P-waves and S-waves.';
         } else if (m.includes('liquid') || m.includes('molten')) {
-          seismic = 'Fluid layer — transmits compression waves but blocks shear (S) waves.';
+          seismic = 'Liquid phase — transmits P-waves only; blocks S-waves.';
         }
         return { summary, seismic };
       };
@@ -25150,7 +25156,8 @@
   }
 
   function showElTooltip(badge) {
-    const info = badge && window._GS_ELEMENT_INFO && window._GS_ELEMENT_INFO[badge.dataset.el];
+    const key = badge && (badge.dataset.el || badge.dataset.matEl);
+    const info = key && window._GS_ELEMENT_INFO && window._GS_ELEMENT_INFO[key];
     if (!info) { hideElTooltip(); return; }
     activeTipTarget = badge;
     elTooltipEl.innerHTML =
@@ -25226,7 +25233,34 @@
     }
   });
   document.addEventListener('pointerdown', (e) => {
-    if (activeTipTarget && !e.target.closest('#layerLegend')) hideElTooltip();
+    if (activeTipTarget && !e.target.closest('#layerLegend') && !e.target.closest('#matSelector')) hideElTooltip();
+  });
+
+  // Wire elemental detail popout on Strike Material badges (hover on desktop, tap on mobile)
+  const matSelectorTipEl = document.getElementById('matSelector');
+  let matTipAutoHide = 0;
+  matSelectorTipEl?.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const tile = e.target.closest('.mat-el-tile');
+    if (tile) { clearTimeout(matTipAutoHide); showElTooltip(tile); }
+  });
+  matSelectorTipEl?.addEventListener('pointerout', (e) => {
+    if (e.pointerType === 'touch') return;
+    const rel = e.relatedTarget;
+    if (rel && matSelectorTipEl.contains(rel)) {
+      const tile = rel.closest && rel.closest('.mat-el-tile');
+      if (tile) { showElTooltip(tile); return; }
+    }
+    hideElTooltip();
+  });
+  matSelectorTipEl?.addEventListener('click', (e) => {
+    const tile = e.target.closest('.mat-el-tile');
+    if (!tile) return;
+    showElTooltip(tile);
+    clearTimeout(matTipAutoHide);
+    matTipAutoHide = setTimeout(() => {
+      if (activeTipTarget === tile) hideElTooltip();
+    }, 3200);
   });
 
   function selectBodyByKey(destKey) {
