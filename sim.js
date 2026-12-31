@@ -24728,6 +24728,7 @@
       }
       if (sim.surveyStrikeState === 'idle') {
         sim.armSurveyStrike();
+        setActiveLeftDrawer(null);
         syncSurveyStrikeUI();
       } else if (sim.surveyStrikeState === 'armed') {
         requestStrikeWithGuard(() => sim.confirmSurveyStrike());
@@ -25196,15 +25197,10 @@
     });
   });
 
-  // Survey Tab (Flight State) Quick View & Flight Action Controls
+  // Globe View Tab (Survey Mode) Quick 4-Icon View Switcher & Rebuild
   surveyViewSwitch?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.pause-view-btn');
+    const btn = e.target.closest('[data-view-mode]');
     if (btn && btn.dataset.viewMode) exitSurveyToMode(btn.dataset.viewMode);
-  });
-  document.getElementById('btnPanelLevelShip')?.addEventListener('click', () => {
-    sim.shipRollRate = 0;
-    sim.shipAutoLevel = true;
-    sim.needsRender = true;
   });
   document.getElementById('btnPanelResetWorld')?.addEventListener('click', () => {
     hideCraterPinCard();
@@ -25239,7 +25235,12 @@
   const btnThrottleDown   = document.getElementById('btnThrottleDown');
   const btnThrottleUp     = document.getElementById('btnThrottleUp');
   const throttleDownLabel = document.getElementById('throttleDownLabel');
+  const iconThrottleStop  = document.getElementById('iconThrottleStop');
   const throttleUpLabel   = document.getElementById('throttleUpLabel');
+  const dockStrikeGroup   = document.getElementById('dockStrikeGroup');
+  const btnDockConfirm    = document.getElementById('btnDockConfirmStrike');
+  const dockConfirmLabel  = document.getElementById('dockConfirmStrikeLabel');
+  const btnDockCancel     = document.getElementById('btnDockCancelStrike');
   const btnTouchLevelEl   = document.getElementById('btnTouchLevel');
 
   let lastGearKey = '';
@@ -25302,6 +25303,7 @@
     }
     if (btnThrottleUp) {
       btnThrottleUp.classList.toggle('is-at-limit', atCap);
+      btnThrottleUp.disabled = atCap;
       if (throttleUpLabel) {
         throttleUpLabel.textContent = atCap ? 'Max' : '+';
       }
@@ -25324,17 +25326,20 @@
       const isStop = st === 'air-slow' || st === 'air-hover';
       const isParked = st === 'air-hover';
       const isDisabled = st === 'air-hover';
-      if (throttleDownLabel) throttleDownLabel.textContent = isStop ? 'Stop' : '\u2212';
+      if (throttleDownLabel) {
+        throttleDownLabel.textContent = '\u2212';
+        throttleDownLabel.classList.toggle('hidden', isStop);
+      }
+      iconThrottleStop?.classList.toggle('hidden', !isStop);
       btnThrottleDown.classList.toggle('is-stop', isStop);
       btnThrottleDown.classList.toggle('is-parked', isParked);
       btnThrottleDown.disabled = isDisabled;
       btnThrottleDown.title = st === 'air-hover' ? `Hovering (0 ${unitSystem === 'km' ? 'km/h' : 'mph'})`
-        : st === 'air-slow' ? 'Shift Down to Stop / Hover (S)'
+        : st === 'air-slow' ? 'Stop / Hover Brake (S)'
         : 'Shift Down 1 Gear (S)';
       btnThrottleDown.setAttribute('aria-label', isStop ? 'Stop or Hover Brake' : 'Shift Down Gear');
     }
     if (btnThrottleUp) {
-      btnThrottleUp.disabled = false;
       btnThrottleUp.setAttribute('aria-label', 'Step Up Speed');
     }
   }
@@ -25393,7 +25398,7 @@
     sim.shipAutoLevel = true;
     sim.needsRender = true;
   });
-  // Left-Panel Unified Survey Strike Controls Sync (Always on Left Rail: Arm -> Pick Spot -> Confirm + × to cancel -> Custom MM:SS Countdown!)
+  // Survey Strike Controls Sync: "Confirm and Aim" closes Strike panel -> pick spot -> "Confirm Strike" appears on left of bottom pill!
   const leftPanelTitle     = document.getElementById('leftPanelTitle');
   let prevStrikeState      = 'idle';
 
@@ -25410,16 +25415,18 @@
     document.body.classList.toggle('strike-panel-open', showOptions);
     document.body.classList.toggle('strike-targeting', isSurveyNow && (isTargeting || isArmed));
     if (leftPanelTitle) leftPanelTitle.textContent = 'Strike';
-    if (isTargeting && prevStrikeState === 'idle') {
-      if (window.innerWidth > 768 && !IS_MOBILE) {
-        setActiveLeftDrawer('strike');
-      }
-    } else if (isArmed && prevStrikeState === 'targeting') {
-      // Auto-reveal Strike drawer once user picks a spot on mobile or desktop so Confirm Strike is 1 click/tap away!
-      setActiveLeftDrawer('strike');
-    }
     prevStrikeState = state;
     syncPanelFabs();
+
+    // Bottom Pill Left Confirm Strike Group (shown once target is locked, or during countdown!)
+    const showDockConfirm = isSurveyNow && !isDisint && (isArmed || isCountdown);
+    dockStrikeGroup?.classList.toggle('hidden', !showDockConfirm);
+    if (btnDockConfirm) {
+      btnDockConfirm.disabled = isCountdown;
+      if (dockConfirmLabel) {
+        dockConfirmLabel.textContent = isCountdown ? formatCountdown(cd) : 'Confirm Strike';
+      }
+    }
 
     if (isSurveyNow && btnLaunchEl) {
       btnLaunchEl.classList.toggle('is-targeting', isTargeting);
@@ -25429,16 +25436,25 @@
       btnCancelSurveyStrike?.classList.toggle('hidden', !canCancel);
       if (btnLaunchLabel) {
         if (isDisint) btnLaunchLabel.textContent = 'Rebuild World';
-        else if (isTargeting) btnLaunchLabel.textContent = 'Tap Surface to Aim';
+        else if (isTargeting) btnLaunchLabel.textContent = 'Confirm and Aim';
         else if (isArmed) btnLaunchLabel.textContent = 'Confirm Strike';
         else if (isCountdown) btnLaunchLabel.textContent = `Strike in ${formatCountdown(cd)}`;
         else if (state === 'inbound') btnLaunchLabel.textContent = 'Strike Inbound';
         else if (state === 'cooldown') btnLaunchLabel.textContent = 'Cooling';
-        else btnLaunchLabel.textContent = 'Arm Strike';
+        else btnLaunchLabel.textContent = 'Confirm and Aim';
       }
     }
   }
   sim.onStrikeStateChange = syncSurveyStrikeUI;
+
+  btnDockConfirm?.addEventListener('click', () => {
+    if (sim.surveyStrikeState === 'armed') {
+      requestStrikeWithGuard(() => sim.confirmSurveyStrike());
+    }
+  });
+  btnDockCancel?.addEventListener('click', () => {
+    sim.cancelSurveyStrike();
+  });
 
   // Top bar view toggles & Pause Screen Preferences
   const btnThermal     = document.getElementById('btnThermal');
@@ -25554,24 +25570,21 @@
   const telSpaceNav   = document.getElementById('telSpaceNav');
 
   function syncSpaceNavUI() {
-    const mode = sim.warpLockEnabled ? 'warp' : (sim.showPlanetTags ? 'tags' : 'off');
-    prefSpaceNav?.querySelectorAll('.pref-seg-btn').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.nav === mode);
-    });
-    telSpaceNav?.querySelectorAll('.pref-seg-btn').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.nav === mode);
-    });
+    const on = !!(sim.showPlanetTags || sim.warpLockEnabled);
+    if (prefSpaceNav) prefSpaceNav.setAttribute('aria-checked', on ? 'true' : 'false');
+    if (telSpaceNav)  telSpaceNav.setAttribute('aria-checked', on ? 'true' : 'false');
   }
 
   function setSpaceNavMode(mode) {
-    sim.showPlanetTags = (mode === 'tags' || mode === 'warp');
-    sim.warpLockEnabled = (mode === 'warp');
-    document.body.classList.toggle('warp-lock-on', sim.warpLockEnabled);
+    const on = (mode === true || mode === 'on' || mode === 'warp' || mode === 'tags');
+    sim.showPlanetTags = on;
+    sim.warpLockEnabled = on;
+    document.body.classList.toggle('warp-lock-on', on);
     if (btnWarpLock) {
-      btnWarpLock.classList.toggle('is-active', sim.warpLockEnabled);
-      btnWarpLock.setAttribute('aria-pressed', sim.warpLockEnabled ? 'true' : 'false');
+      btnWarpLock.classList.toggle('is-active', on);
+      btnWarpLock.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    if (!sim.warpLockEnabled) {
+    if (!on) {
       sim.shipWarpLockTimer = 0;
       sim.shipWarpLockKey = '';
       if (!(sim.warpState && sim.warpState.active)) sim.sound.updateWarpAudio('idle', 0, 0);
@@ -25608,11 +25621,8 @@
   telThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
   telPins?.addEventListener('click', () => setShowImpactPins(!sim.showImpactPins));
   telImpactData?.addEventListener('click', () => setShowImpactData(!sim.showImpactData));
-  telSpaceNav?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.pref-seg-btn');
-    if (btn && btn.dataset.nav) setSpaceNavMode(btn.dataset.nav);
-  });
-  btnWarpLock?.addEventListener('click', () => setSpaceNavMode(sim.warpLockEnabled ? 'tags' : 'warp'));
+  telSpaceNav?.addEventListener('click', () => setSpaceNavMode(!(sim.showPlanetTags || sim.warpLockEnabled)));
+  btnWarpLock?.addEventListener('click', () => setSpaceNavMode(false));
 
   // Living Starship Synth & Distant Impact Audio Toggle (M key or top-right speaker icon)
   const btnSound = document.getElementById('btnSound');
@@ -25797,10 +25807,7 @@
     const btn = e.target.closest('.pref-seg-btn');
     if (btn && btn.dataset.temp) setTempUnit(btn.dataset.temp);
   });
-  prefSpaceNav?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.pref-seg-btn');
-    if (btn && btn.dataset.nav) setSpaceNavMode(btn.dataset.nav);
-  });
+  prefSpaceNav?.addEventListener('click', () => setSpaceNavMode(!(sim.showPlanetTags || sim.warpLockEnabled)));
   prefThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
   prefSound?.addEventListener('click', () => { toggleAudio(); syncPausePrefs(); });
 
@@ -26076,17 +26083,8 @@
   document.getElementById('btnCollapseSurveyFlight')?.addEventListener('click', () => setActiveLeftDrawer(null));
   btnOpenLeft?.addEventListener('click', () => {
     const isOpen = activeSideTab === 'strike';
-    if (sim.mode === 'survey') {
-      if (!isOpen) {
-        if (sim.surveyStrikeState === 'idle' && !sim.disintegrated) sim.armSurveyStrike();
-        setActiveLeftDrawer('strike');
-        syncSurveyStrikeUI();
-      } else {
-        setActiveLeftDrawer(null);
-      }
-      return;
-    }
     setActiveLeftDrawer(isOpen ? null : 'strike');
+    if (sim.mode === 'survey') syncSurveyStrikeUI();
   });
   btnOpenRight?.addEventListener('click', () => {
     setActiveLeftDrawer(activeSideTab === 'telemetry' ? null : 'telemetry');
@@ -26096,11 +26094,13 @@
     syncPanelFabs();
   };
 
+  const legendDrawer    = document.getElementById('legendDrawer');
+  const legendDrawerBody = document.getElementById('legendDrawerBody');
   const btnLegendToggle = document.getElementById('btnLegendToggle');
-  const layerLegend = document.getElementById('layerLegend');
   btnLegendToggle?.addEventListener('click', () => {
-    const open = layerLegend.classList.toggle('hidden') === false;
+    const open = legendDrawer ? legendDrawer.classList.toggle('is-open') : false;
     btnLegendToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    legendDrawerBody?.setAttribute('aria-hidden', open ? 'false' : 'true');
   });
 
   // Playback Dock, Settings Speed & Sun Rotation Button

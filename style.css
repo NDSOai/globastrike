@@ -1022,30 +1022,49 @@ body.survey-pick-mode #simCanvas {
   color: #ffffff;
 }
 
-.survey-view-grid {
+.survey-view-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
   padding: 3px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(220, 240, 255, 0.09);
 }
 
-.survey-view-grid .pause-view-btn {
-  padding: 6px 8px;
-  font-size: 10.5px;
+.survey-view-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0;
   border-radius: 7.5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s var(--spring-snappy);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.flight-quick-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+.survey-view-icon-btn .pv-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.survey-view-icon-btn:hover {
+  background: rgba(215, 240, 255, 0.12);
+  border-color: rgba(185, 232, 255, 0.24);
+  color: #ffffff;
+}
+
+.survey-view-icon-btn:active {
+  transform: scale(0.92);
 }
 
 .flight-quick-btn {
-  padding: 6.5px 8px;
+  width: 100%;
+  padding: 6.5px 10px;
   border-radius: 10px;
   font-size: 11px;
   font-weight: 560;
@@ -1057,6 +1076,62 @@ body.survey-pick-mode #simCanvas {
 .flight-quick-btn:hover {
   background: rgba(255, 255, 255, 0.11);
   border-color: rgba(220, 240, 255, 0.28);
+}
+
+.legend-drawer {
+  margin-bottom: 0;
+}
+
+.legend-drawer-body {
+  padding: 8px 9px 9px;
+}
+
+.legend-drawer-body .layer-legend {
+  margin-top: 0;
+}
+
+.dock-strike-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dock-confirm-strike-btn {
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff2ec;
+  background: linear-gradient(180deg, rgba(255, 134, 88, 0.44), rgba(224, 68, 56, 0.40));
+  border-color: rgba(255, 186, 158, 0.50);
+  box-shadow: inset 0 1px 0.8px rgba(255, 230, 220, 0.34), 0 4px 14px rgba(210, 52, 42, 0.24);
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-confirm-strike-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 148, 102, 0.56), rgba(236, 80, 66, 0.50));
+  border-color: rgba(255, 206, 182, 0.68);
+  color: #ffffff;
+}
+
+.dock-confirm-strike-btn:disabled {
+  cursor: default;
+  opacity: 0.90;
+}
+
+.dock-cancel-strike-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(220, 240, 255, 0.14);
+}
+
+.dock-cancel-strike-btn:hover {
+  background: rgba(255, 102, 92, 0.22);
+  border-color: rgba(255, 156, 146, 0.38);
+  color: #ffffff;
 }
 
 .panel-hint {
@@ -1256,25 +1331,24 @@ body.survey-pick-mode #simCanvas {
 }
 
 .speed-step-btn.is-stop {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  min-width: 48px;
-  padding: 5px 10px;
-  color: #ffe2bd;
-  background: rgba(255, 166, 86, 0.18);
-  border-color: rgba(255, 198, 134, 0.38);
+  min-width: 34px;
+  padding: 5px 8px;
+  color: #ff7e6e;
+  background: rgba(255, 86, 74, 0.16);
+  border-color: rgba(255, 134, 122, 0.38);
 }
 
 .speed-step-btn.is-stop:hover:not(:disabled) {
-  background: rgba(255, 176, 98, 0.30);
-  border-color: rgba(255, 214, 158, 0.54);
-  color: #ffffff;
+  background: rgba(255, 96, 82, 0.28);
+  border-color: rgba(255, 162, 150, 0.56);
+  color: #ffd8d2;
 }
 
-.speed-step-btn.is-stop.is-parked {
+.speed-step-btn.is-stop.is-parked,
+.speed-step-btn.is-at-limit:disabled {
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.045);
-  border-color: rgba(220, 240, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(220, 240, 255, 0.11);
 }
 
 .speed-step-btn.is-takeoff {

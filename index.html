@@ -120,7 +120,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=55" />
+  <link rel="stylesheet" href="style.css?v=56" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -481,7 +481,7 @@
                 </div>
               </div>
 
-              <!-- Survey Mode State: Return to Globe & Quick Flight View Actions -->
+              <!-- Survey Mode State: Globe View & Quick Planet Mode Switcher -->
               <div class="survey-tab-flight">
                 <div class="panel-header">
                   <div class="header-title-wrap">
@@ -491,9 +491,9 @@
                       <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
                       <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
                     </svg>
-                    <h2>Overview</h2>
+                    <h2>Globe View</h2>
                   </div>
-                  <button id="btnCollapseSurveyFlight" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse overview panel">
+                  <button id="btnCollapseSurveyFlight" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse Globe View panel">
                     <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M10 3.5L5.5 8 10 12.5" />
                     </svg>
@@ -509,6 +509,41 @@
                     </div>
                   </div>
 
+                  <div class="control-group">
+                    <div class="control-row"><label>Views</label></div>
+                    <div id="surveyViewSwitch" class="survey-view-row" role="group" aria-label="Switch to Overview View">
+                      <button type="button" class="survey-view-icon-btn" data-view-mode="globe" title="Globe View" aria-label="Globe View">
+                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="8.8" />
+                          <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
+                          <path d="M3.6 9h16.8M3.6 15h16.8" />
+                        </svg>
+                      </button>
+                      <button type="button" class="survey-view-icon-btn" data-view-mode="cutaway" title="Cutaway View" aria-label="Cutaway View">
+                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
+                          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
+                        </svg>
+                      </button>
+                      <button type="button" class="survey-view-icon-btn" data-view-mode="hemi" title="Slice View" aria-label="Slice View">
+                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="8.8" />
+                          <circle cx="12" cy="12" r="5.3" opacity="0.72" />
+                          <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+                        </svg>
+                      </button>
+                      <button type="button" class="survey-view-icon-btn" data-view-mode="horizon" title="Horizon View" aria-label="Horizon View">
+                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M3 16.5h18" />
+                          <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
+                          <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button id="btnPanelResetWorld" class="g-btn flight-quick-btn danger-btn" type="button" title="Rebuild Planet (R)">Rebuild World</button>
+
                   <button id="btnExitSurvey" class="g-btn return-globe-btn" type="button" title="Return to Globe View">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="12" cy="12" r="8.5" />
@@ -518,23 +553,6 @@
                     </svg>
                     <span>Return to Globe</span>
                   </button>
-
-                  <div class="control-group">
-                    <div class="control-row"><label>Jump to View</label></div>
-                    <div id="surveyViewSwitch" class="survey-view-grid" role="group" aria-label="Switch to Overview Mode">
-                      <button type="button" class="pause-view-btn" data-view-mode="globe"><span>Globe</span></button>
-                      <button type="button" class="pause-view-btn" data-view-mode="cutaway"><span>Cutaway</span></button>
-                      <button type="button" class="pause-view-btn" data-view-mode="hemi"><span>Slice</span></button>
-                      <button type="button" class="pause-view-btn" data-view-mode="horizon"><span>Horizon</span></button>
-                    </div>
-                  </div>
-
-                  <div class="divider"></div>
-
-                  <div class="flight-quick-row">
-                    <button id="btnPanelLevelShip" class="g-btn flight-quick-btn" type="button" title="Flatten Horizon (L)">Level (L)</button>
-                    <button id="btnPanelResetWorld" class="g-btn flight-quick-btn danger-btn" type="button" title="Rebuild Planet (R)">Rebuild</button>
-                  </div>
                 </div>
               </div>
             </section>
@@ -605,33 +623,39 @@
                       <span class="pref-thumb"></span>
                     </button>
                   </div>
-                  <div class="tel-ctrl-row tel-ctrl-col">
+                  <div class="tel-ctrl-row">
                     <span>Space Nav</span>
-                    <div id="telSpaceNav" class="pref-segmented tel-segmented" role="group" aria-label="Space Navigation Mode">
-                      <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
-                      <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
-                      <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
-                    </div>
+                    <button id="telSpaceNav" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Space Nav Tags and Warp">
+                      <span class="pref-thumb"></span>
+                    </button>
                   </div>
                 </div>
 
-                <button id="btnLegendToggle" class="legend-toggle" aria-expanded="false">
-                  <span id="legendToggleLabel">Layers &amp; Seismic</span>
-                  <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                    <path d="M4 6l4 4 4-4" />
-                  </svg>
-                </button>
+                <div id="legendDrawer" class="impactor-drawer legend-drawer">
+                  <button id="btnLegendToggle" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="legendDrawerBody">
+                    <span id="legendToggleLabel">Layers &amp; Seismic</span>
+                    <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                      <path d="M4 6l4 4 4-4" />
+                    </svg>
+                  </button>
 
-                <ul class="layer-legend hidden" id="layerLegend">
-                  <li><span class="swatch" style="background:radial-gradient(circle,#fffbe0,#ffd25a)"></span><b>Inner Core</b><span>Solid &middot; vP 11.2</span></li>
-                  <li><span class="swatch" style="background:#ff8c1a"></span><b>Outer Core</b><span>Liquid &middot; vS 0.0</span></li>
-                  <li><span class="swatch" style="background:#c43414"></span><b>Lower Mantle</b><span>vP 12.6 / vS 6.8</span></li>
-                  <li><span class="swatch" style="background:#7a1f16"></span><b>Upper Mantle</b><span>vP 8.5 / vS 4.6</span></li>
-                  <li><span class="swatch" style="background:linear-gradient(135deg,#3e8046,#6e675e)"></span><b>Crust</b><span>vP 6.2 / vS 3.6</span></li>
-                  <li><span class="swatch" style="background:#1677c2"></span><b>Oceans</b><span>59 &deg;F &middot; Liquid</span></li>
-                  <li><span class="swatch" style="background:#eef5fc"></span><b>Clouds</b><span>Troposphere</span></li>
-                  <li><span class="swatch" style="background:linear-gradient(135deg,#38a1ff,#102a63)"></span><b>Atmosphere</b><span>Rayleigh Rim</span></li>
-                </ul>
+                  <div id="legendDrawerBody" class="more-opts-drawer" aria-hidden="true">
+                    <div class="more-opts-inner">
+                      <div class="more-opts-body legend-drawer-body">
+                        <ul class="layer-legend" id="layerLegend">
+                          <li><span class="swatch" style="background:radial-gradient(circle,#fffbe0,#ffd25a)"></span><b>Inner Core</b><span>Solid &middot; vP 11.2</span></li>
+                          <li><span class="swatch" style="background:#ff8c1a"></span><b>Outer Core</b><span>Liquid &middot; vS 0.0</span></li>
+                          <li><span class="swatch" style="background:#c43414"></span><b>Lower Mantle</b><span>vP 12.6 / vS 6.8</span></li>
+                          <li><span class="swatch" style="background:#7a1f16"></span><b>Upper Mantle</b><span>vP 8.5 / vS 4.6</span></li>
+                          <li><span class="swatch" style="background:linear-gradient(135deg,#3e8046,#6e675e)"></span><b>Crust</b><span>vP 6.2 / vS 3.6</span></li>
+                          <li><span class="swatch" style="background:#1677c2"></span><b>Oceans</b><span>59 &deg;F &middot; Liquid</span></li>
+                          <li><span class="swatch" style="background:#eef5fc"></span><b>Clouds</b><span>Troposphere</span></li>
+                          <li><span class="swatch" style="background:linear-gradient(135deg,#38a1ff,#102a63)"></span><b>Atmosphere</b><span>Rayleigh Rim</span></li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -645,10 +669,33 @@
       <div class="glass-pane survey-dock">
         <div class="pane-surface"></div>
         <div class="pane-content survey-dock-inner">
-          <!-- 1. Contextual Speed Control Cluster: [- / Stop] SPEED [+ / Takeoff] -->
+          <!-- Contextual Confirm Strike Pill (Slides in on left once a target is selected in Survey Mode) -->
+          <div id="dockStrikeGroup" class="dock-strike-group hidden">
+            <button id="btnDockConfirmStrike" class="dock-btn dock-confirm-strike-btn" type="button" title="Confirm Strike on Locked Target">
+              <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
+                <circle cx="12" cy="12" r="7.5" />
+                <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+                <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
+              </svg>
+              <span id="dockConfirmStrikeLabel">Confirm Strike</span>
+            </button>
+            <button id="btnDockCancelStrike" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Cancel Armed Strike (Esc)" aria-label="Cancel Strike">
+              <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
+                <line x1="6" y1="6" x2="14" y2="14" />
+                <line x1="14" y1="6" x2="6" y2="14" />
+              </svg>
+            </button>
+            <span class="dock-divider" aria-hidden="true"></span>
+          </div>
+
+          <!-- Contextual Speed Control Cluster: [- / Red X] SPEED [+ / Max] -->
           <div class="speed-control-cluster">
             <button id="btnThrottleDown" class="dock-btn speed-step-btn" title="Decrease Speed (S)">
               <span id="throttleDownLabel">&minus;</span>
+              <svg id="iconThrottleStop" class="dock-icon hidden" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+                <line x1="5" y1="5" x2="13" y2="13" />
+                <line x1="13" y1="5" x2="5" y2="13" />
+              </svg>
             </button>
             <div class="flight-readout speed-center">
               <div id="gearBeads" class="gear-beads" data-gear="0" data-step="0" title="Gear &amp; Speed Step (5 speeds per gear, 5 gears)">
@@ -674,21 +721,17 @@
     <!-- Mobile Touch Flight Pad (Shown ONLY on touch/narrow screens in Survey Mode) -->
     <div id="mobileFlightPad" class="mobile-flight-pad hud-el" aria-label="Touch Flight Steering Controls">
       <div id="touchStickZone" class="touch-stick-zone" role="application" aria-label="Pitch and Yaw Thumbstick">
-        <svg class="touch-stick-reticle" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="1" opacity="0.28" aria-hidden="true">
-          <circle cx="48" cy="48" r="34" stroke-dasharray="2 5" />
-          <line x1="48" y1="8" x2="48" y2="18" />
-          <line x1="48" y1="78" x2="48" y2="88" />
-          <line x1="8" y1="48" x2="18" y2="48" />
-          <line x1="78" y1="48" x2="88" y2="48" />
+        <svg class="touch-stick-reticle" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.42" aria-hidden="true">
+          <path d="M44.5 13.5L48 9.5L51.5 13.5" />
         </svg>
         <div id="touchStickKnob" class="touch-stick-knob"></div>
-        <span class="touch-stick-lbl" aria-hidden="true">STEER</span>
       </div>
       <div class="touch-roll-cluster" role="group" aria-label="Roll and Level Craft">
         <button id="btnTouchRollL" class="touch-roll-btn" type="button" title="Roll Left" aria-label="Roll Left">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 7H4v5" />
-            <path d="M4.6 11.5A8 8 0 1 1 7.5 18.4" />
+            <path d="M18.5 14.5a7.5 7.5 0 0 0-13 0" />
+            <polyline points="4.2 10.6 5.5 14.8 9.6 13.4" />
+            <circle cx="12" cy="14.5" r="1.15" fill="currentColor" stroke="none" opacity="0.65" />
           </svg>
         </button>
         <button id="btnTouchLevel" class="touch-roll-btn touch-level-btn" type="button" title="Flatten Horizon" aria-label="Flatten Horizon">
@@ -699,8 +742,9 @@
         </button>
         <button id="btnTouchRollR" class="touch-roll-btn" type="button" title="Roll Right" aria-label="Roll Right">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M15 7h5v5" />
-            <path d="M19.4 11.5a8 8 0 1 0-2.9 6.9" />
+            <path d="M5.5 14.5a7.5 7.5 0 0 1 13 0" />
+            <polyline points="19.8 10.6 18.5 14.8 14.4 13.4" />
+            <circle cx="12" cy="14.5" r="1.15" fill="currentColor" stroke="none" opacity="0.65" />
           </svg>
         </button>
       </div>
@@ -889,13 +933,11 @@
                   <div class="pref-row">
                     <div class="pref-copy">
                       <strong>Space Nav</strong>
-                      <span>Body tags &amp; warp lock</span>
+                      <span>Planet tags &amp; warp lock</span>
                     </div>
-                    <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
-                      <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
-                      <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
-                      <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
-                    </div>
+                    <button id="prefSpaceNav" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Space Nav Tags and Warp">
+                      <span class="pref-thumb"></span>
+                    </button>
                   </div>
 
                   <div class="pref-row">
@@ -1170,6 +1212,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=11"></script>
-  <script src="sim.js?v=138"></script>
+  <script src="sim.js?v=139"></script>
 </body>
 </html>
