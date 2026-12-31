@@ -26674,11 +26674,14 @@
     splashDismissing = true;
     pendingSplashAfterSwap = onAfterSwap;
     window.gsTrack?.('play_start', { world: sim.bodyKey });
-    // Unlock Web Audio synchronously inside user gesture
-    if (enableAudio && !sim.sound.enabled) toggleAudio();
-    sim.sound.playUiSound('confirm');
+    // Instant (<0.5ms) user-gesture AudioContext unlock; heavy buffer synthesis runs behind pure black so Play NEVER feels sticky!
+    if (enableAudio && !sim.sound.enabled && typeof sim.sound.unlockContext === 'function') {
+      sim.sound.unlockContext();
+    }
 
     const finishIntoGame = () => {
+      if (enableAudio && !sim.sound.enabled) toggleAudio();
+      sim.sound.playUiSound('confirm');
       splashDismissing = false;
       const queuedSwap = pendingSplashAfterSwap;
       pendingSplashAfterSwap = null;

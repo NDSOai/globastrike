@@ -523,18 +523,29 @@
       this.lastShiftT = now;
     }
 
+    // Instant (<0.5ms) user-gesture AudioContext unlock so heavy buffer synthesis can run behind pure black without making Play feel sticky!
+    unlockContext() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!this.ctx) this.ctx = new AC();
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      } catch (_) {}
+    }
+
     init() {
       try {
-        if (this.ctx) {
+        if (this.ctx && this.nodes) {
           if (!this._isSuspended && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-          const outNode = this.nodes && (this.nodes.masterOut || this.nodes.master);
+          const outNode = this.nodes.masterOut || this.nodes.master;
           if (!this._isSuspended && outNode) outNode.gain.setTargetAtTime(0.78, this.ctx.currentTime, 0.10);
           return;
         }
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
-        const ctx = new AC();
+        const ctx = this.ctx || new AC();
         this.ctx = ctx;
+        if (!this._isSuspended && ctx.state === 'suspended') ctx.resume().catch(() => {});
         const sr = ctx.sampleRate;
         const fadeLen = Math.max(64, Math.floor(sr * 0.064)); // 64 ms equal-power loop crossfade!
         const halfPi = Math.PI * 0.5;
