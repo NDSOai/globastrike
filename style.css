@@ -3864,12 +3864,49 @@ body.bright-world .touch-roll-cluster {
 
 .pause-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0;
   padding: 0;
   flex-shrink: 0;
   border-bottom: 1px solid var(--surface-hairline);
   background: rgba(255, 255, 255, 0.015);
+}
+
+.pause-about-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(220, 240, 255, 0.10);
+}
+
+.pause-about-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  color: #9ad8ff;
+}
+
+.pause-about-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.pause-about-copy strong {
+  color: var(--text-primary);
+  font-weight: 640;
+}
+
+.pause-about-hook {
+  padding-top: 8px;
+  border-top: 1px solid rgba(220, 240, 255, 0.10);
+  color: rgba(224, 242, 255, 0.92);
+  font-style: italic;
 }
 
 .pause-tab {

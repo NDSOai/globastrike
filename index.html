@@ -157,7 +157,7 @@
     html, body { background: #04070e; margin: 0; overflow: hidden; }
     body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
   </style>
-  <link rel="stylesheet" href="style.css?v=70" />
+  <link rel="stylesheet" href="style.css?v=71" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -933,6 +933,7 @@
           <div id="pauseTabs" class="pause-tabs" role="tablist" aria-label="Pause Menu Sections">
             <button type="button" class="pause-tab is-active" data-pause-tab="settings" role="tab" aria-selected="true">Settings</button>
             <button type="button" class="pause-tab" data-pause-tab="controls" role="tab" aria-selected="false">Controls</button>
+            <button type="button" class="pause-tab" data-pause-tab="about" role="tab" aria-selected="false">About</button>
           </div>
 
           <div class="pause-body">
@@ -1054,6 +1055,16 @@
                   <tr><td>Aim &amp; Strike</td><td>Tap Surface &middot; Bottom Bar</td></tr>
                 </tbody>
               </table>
+            </div>
+
+            <!-- Tab 3: About -->
+            <div class="pause-tab-pane hidden" data-pause-pane="about">
+              <div class="pause-about-card">
+                <span class="pause-about-tag">VESSEL BRIEFING &middot; GIDEUS</span>
+                <p class="pause-about-copy">You pilot the <strong>Gideus</strong>. In a simulated version of a faraway solar system, you have been tasked with researching the effects of devastating planetary collision scenarios.</p>
+                <p class="pause-about-copy">Survey the system&rsquo;s planets and strike them to document the effects. Visit different planets and view them from orbit in the ship, or use remote Globe views to see the elements and layers that make up each planet.</p>
+                <p class="pause-about-copy pause-about-hook">If you make enough discoveries, you may yet earn your freedom&hellip;</p>
+              </div>
             </div>
           </div>
 
