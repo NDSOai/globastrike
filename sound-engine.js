@@ -2572,6 +2572,69 @@
       } catch (_) {}
     }
 
+    // Subtle dry mechanical limiter detent when pushing throttle against dense-air / gravity-well speed cap
+    playThrottleCap(isAero = true) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const foleyScale = (this.tune.foleyLvl !== undefined ? this.tune.foleyLvl : 95) / 95.0;
+        if (foleyScale <= 0.02) return;
+        if (this._lastCapAudioT && now - this._lastCapAudioT < 0.24) return;
+        this._lastCapAudioT = now;
+        const dest = this.nodes.uiBus || this.nodes.master;
+
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isAero ? 148 : 186, now);
+        osc.frequency.exponentialRampToValueAtTime(isAero ? 54 : 72, now + 0.055);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0008, now);
+        g.gain.linearRampToValueAtTime(0.055 * foleyScale, now + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0006, now + 0.065);
+        osc.connect(g).connect(dest);
+        osc.start(now); osc.stop(now + 0.07);
+        this._autoDisconnect(osc, g);
+
+        if (this.uiClickBuf) {
+          const c = ctx.createBufferSource();
+          c.buffer = this.uiClickBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass'; bp.frequency.value = isAero ? 1350 : 1950; bp.Q.value = 2.4;
+          const cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.042 * foleyScale, now);
+          cg.gain.exponentialRampToValueAtTime(0.0005, now + 0.028);
+          c.connect(bp).connect(cg).connect(dest);
+          c.start(now); c.stop(now + 0.032);
+          this._autoDisconnect(c, bp, cg);
+        }
+      } catch (_) {}
+    }
+
+    // Crisp, quiet upward avionics unlock tick when climbing unlocks the next gear (G2 -> G3 -> G4 -> G5)
+    playGearUnlock() {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        if (this._lastUnlockAudioT && now - this._lastUnlockAudioT < 0.45) return;
+        this._lastUnlockAudioT = now;
+        const dest = this.nodes.uiBus || this.nodes.master;
+        const freqs = [740, 1110];
+        for (let i = 0; i < 2; i++) {
+          const t0 = now + i * 0.042;
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(freqs[i], t0);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0006, t0);
+          g.gain.linearRampToValueAtTime(0.028, t0 + 0.007);
+          g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.075);
+          o.connect(g).connect(dest);
+          o.start(t0); o.stop(t0 + 0.085);
+          this._autoDisconnect(o, g);
+        }
+      } catch (_) {}
+    }
+
     // Precision chronograph click + fixed-pitch cockpit telemetry tick for Strike Countdown (3, 2, 1, 0=INBOUND!)
     playCountdownTick(step) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;

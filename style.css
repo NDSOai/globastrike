@@ -196,9 +196,15 @@ html, body {
   color: #ffffff;
 }
 
-body.survey-mode .telemetry-pill-btn,
+/* Keep top-right Telemetry button available in BOTH Planet View and Survey Mode (only hide during drop-zone pick!) */
 body.survey-pick-mode .telemetry-pill-btn {
   display: none;
+}
+
+.top-right-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 #btnWarpLock.warp-lock-pill {
@@ -627,7 +633,7 @@ body.survey-mode.strike-targeting .survey-dock-inner > :not(.strike-pill-btn):no
 }
 
 body.survey-mode .left-panel,
-body.survey-mode .right-panel,
+body.survey-mode .right-panel.collapsed,
 body.survey-mode .intent-dock,
 body.survey-pick-mode .left-panel,
 body.survey-pick-mode .right-panel,
@@ -638,6 +644,54 @@ body.survey-pick-mode .intent-dock {
   transform: translateY(14px);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+body.survey-mode .right-panel:not(.collapsed) {
+  z-index: 34;
+}
+
+/* Compact Telemetry Overlay & Navigation Controls inside #rightPanel */
+.tel-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 0 4px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tel-ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 520;
+  color: var(--text-secondary);
+}
+
+.tel-ctrl-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.tel-switch {
+  transform: scale(0.86);
+  transform-origin: right center;
+}
+
+.tel-segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tel-segmented .pref-seg-btn {
+  padding: 4px 4px;
+  font-size: 10px;
+  text-align: center;
 }
 
 body.survey-mode .world-row {
@@ -920,18 +974,21 @@ body.survey-pick-mode #simCanvas {
   align-items: center;
   gap: 5px;
   padding: 0 1px;
+  --avail-count: 5;
 }
 
+/* Connecting string stops strictly at the last available gear -> unavailable upper gears sit cleanly detached! */
 .gear-bead-track::before {
   content: '';
   position: absolute;
   left: 3px;
-  right: 3px;
+  width: max(0px, calc((var(--avail-count, 5) - 1) * 10px));
   top: 50%;
   height: 1px;
-  background: rgba(215, 235, 255, 0.20);
+  background: rgba(215, 235, 255, 0.24);
   transform: translateY(-50%);
   pointer-events: none;
+  transition: width 0.22s var(--ease-silk);
 }
 
 .gear-bead {
@@ -943,11 +1000,30 @@ body.survey-pick-mode #simCanvas {
   background: var(--gear-accent);
   border: 0.75px solid rgba(255, 255, 255, 0.55);
   opacity: var(--bead-op, 0.2);
-  transition: opacity 80ms linear, background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+  transition: opacity 80ms linear, background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, margin-left 0.22s var(--ease-silk);
 }
 
+/* Unavailable upper gears: detached faint hollow rings showing higher gears ready to unlock on climb! */
 .gear-bead.is-unavailable {
-  display: none;
+  background: transparent;
+  border: 1px solid rgba(210, 232, 255, 0.28);
+  opacity: 0.42;
+  box-shadow: none;
+  transform: scale(0.92);
+}
+
+.gear-bead.is-first-locked {
+  margin-left: 4px;
+  border-color: rgba(210, 234, 255, 0.42);
+  opacity: 0.56;
+}
+
+.gear-beads.is-aero-cap .gear-bead.is-first-locked {
+  border-color: rgba(255, 198, 122, 0.62);
+}
+
+.gear-beads.is-well-cap .gear-bead.is-first-locked {
+  border-color: rgba(142, 228, 255, 0.62);
 }
 
 .gear-bead.is-lit {
@@ -965,8 +1041,41 @@ body.survey-pick-mode #simCanvas {
   text-shadow: 0 0 7px var(--gear-glow);
 }
 
+.gear-beads.is-aero-cap .gear-tag {
+  color: #ffcb86;
+}
+
+.gear-beads.is-well-cap .gear-tag {
+  color: #8ee4ff;
+}
+
 .speed-step-btn.is-at-limit {
-  opacity: 0.36;
+  opacity: 0.86;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+
+.speed-step-btn.is-at-limit.is-aero-cap {
+  color: #ffcb86;
+  border-color: rgba(255, 196, 118, 0.40);
+  background: rgba(255, 168, 76, 0.12);
+}
+
+.speed-step-btn.is-at-limit.is-well-cap {
+  color: #8ee4ff;
+  border-color: rgba(142, 228, 255, 0.40);
+  background: rgba(102, 204, 255, 0.12);
+}
+
+@keyframes capDetentBump {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(0.90); }
+  70%  { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.is-cap-bump {
+  animation: capDetentBump 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fr-val {

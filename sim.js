@@ -10323,6 +10323,11 @@
       this.shipState = 'hover'; // 'hover' | 'atmo' | 'space' (always airborne above treeline!)
       this.shipSpeedMph = 0;
       this.shipTargetMph = 0;
+      this.shipBreach = 0;
+      this.shipAtCap = false;
+      this._uiThrottleDir = 0;
+      this.showImpactPins = true;
+      this.showImpactData = true;
       this.shipGear = 0;     // 0 = Neutral (0 mph), 1..5 = 5-Gear x 5-Speed Transmission
       this.shipGearStep = 0; // 0 when stopped, 1..5 = current step inside active gear
       this.shipMaxGear = 5;  // 1..5 currently engageable gear ceiling (with Schmitt hysteresis!)
@@ -11552,6 +11557,8 @@
       const prevGear = this.shipGear;
       const maxMph = Math.max(100, this.shipRegimeMaxMph || 134217728);
       const maxGear = Math.max(1, Math.min(5, this.shipMaxGear || 5));
+      const gearHi = [1000, 10000, 100000, 1000000, 134217728];
+      const effMaxMph = Math.min(maxMph, gearHi[maxGear - 1]);
 
       // If continuous mass-lock / airbrake / wheel drift moved target away from current gear cell, resync first
       if (this.shipGear > 0 && this.shipGearStep > 0) {
@@ -11563,11 +11570,15 @@
         this.syncGearFromSpeed(this.shipTargetMph);
       }
 
-      // Already at active atmospheric / gravity-well regime ceiling -> hold steady, zero flicker or fake shift sound!
-      if (this.shipTargetMph >= maxMph * 0.985) {
-        this.shipTargetMph = Math.min(this.shipTargetMph, maxMph);
+      // Already at active atmospheric / gravity-well regime ceiling -> tactile limiter detent + visual bump (never silent!)
+      if (this.shipTargetMph >= effMaxMph * 0.985) {
+        this.shipTargetMph = Math.min(this.shipTargetMph, effMaxMph);
         this.syncGearFromSpeed(this.shipTargetMph);
         if (this.shipGear > maxGear) this.shipGear = maxGear;
+        if (this.mode === 'survey') {
+          this.sound.playThrottleCap(!!this.shipAeroLimitActive);
+          this.onThrottleCapBump?.(!!this.shipAeroLimitActive);
+        }
         this.needsRender = true;
         return;
       }
@@ -11586,7 +11597,7 @@
         nextGear = maxGear;
         nextStep = 5;
       }
-      const nextSpd = Math.min(maxMph, table[nextGear - 1][nextStep - 1]);
+      const nextSpd = Math.min(effMaxMph, table[nextGear - 1][nextStep - 1]);
       this.shipTargetMph = nextSpd;
       this.syncGearFromSpeed(this.shipTargetMph);
       if (this.shipGear > maxGear) this.shipGear = maxGear;
@@ -12307,58 +12318,91 @@
         c.pos[2] = offZ + lz * ci;
       };
 
+      // Canonical Planet-Moon relative vector in parent-radius units (single source of truth -> 100% antisymmetric handoffs, ZERO Earth popping behind Moon!)
+      const getMoonVecInParent = (ch, par) => {
+        const ang = (ch.orbitPhase || 0.85) + t * (ch.orbitSpeed || 0.015);
+        const dist = ch.orbitDistR || 4.0;
+        const incl = par.hasRings ? (par.ringTilt || 0.44) : (ch.orbitIncl || 0.08);
+        const lx = Math.cos(ang) * dist;
+        const lz = Math.sin(ang) * dist;
+        const ci = Math.cos(incl), si = Math.sin(incl);
+        const ly = (par.key === 'earth' && ch.key === 'moon') ? 1.65 : (-lz * si);
+        return [lx, ly, lz * ci];
+      };
+      // Fixed canonical Asteroid Belt positions (rotates gently as a rigid frame -> zero teleport when flying Ceres <-> Vesta <-> Pallas!)
+      const getBeltPos = (k) => {
+        const base = k === 'ceres' ? [0, 0, 0] : (k === 'vesta' ? [14.0, 1.4, 8.2] : [-11.5, -1.8, 16.5]);
+        const cB = Math.cos(t * 0.006), sB = Math.sin(t * 0.006);
+        return [base[0] * cB - base[2] * sB, base[1], base[0] * sB + base[2] * cB];
+      };
+
       const children = SOLAR_CHILDREN[this.bodyKey];
       if (children && children.length > 0) {
         // Parent Planet -> render ALL its moons in orbit (Earth->Moon exact 14.5 / 0.2727!)
-        const baseTilt = cur.hasRings ? (cur.ringTilt || 0.44) : 0;
         for (let i = 0; i < children.length; i++) {
           const ch = SOLAR_BODIES[children[i]];
-          const ang = (ch.orbitPhase || i * 1.4) + t * (ch.orbitSpeed || 0.015);
-          const dist = ch.orbitDistR || (4.0 + i * 2.2);
+          const vM = getMoonVecInParent(ch, cur);
           const visR = (cur.key === 'earth' && ch.key === 'moon')
             ? 0.2727
             : Math.max(0.018, Math.min(0.42, (ch.radiusKm / cur.radiusKm) * (ch.radiusKm < 600 ? 1.6 : 1.0)));
-          const incl = cur.hasRings ? baseTilt : (ch.orbitIncl || 0.08);
-          addOrbital(ch, dist, ang, incl, visR);
-          if (cur.key === 'earth' && ch.key === 'moon') list[n - 1].pos[1] = 1.65;
+          if (n < list.length) {
+            const c = list[n++];
+            this._fillCompVisual(c, ch);
+            c.radius = visR;
+            c.pos[0] = vM[0]; c.pos[1] = vM[1]; c.pos[2] = vM[2];
+          }
         }
       } else if (cur.parent) {
-        // Moon -> render Parent Planet looming in sky + up to 4 sibling moons orbiting around the parent!
+        // Moon -> Parent Planet sits at EXACT ANTIPODE (-myVec) & sibling moons at (sibVec - myVec) -> 100% spatially continuous on flight handoff!
         const par = SOLAR_BODIES[cur.parent];
         if (par) {
           const isEarthMoon = (cur.key === 'moon' && par.key === 'earth');
           const parVisR = isEarthMoon ? 3.668 : Math.min(9.2, Math.max(2.2, Math.pow(par.radiusKm / Math.max(50, cur.radiusKm), 0.52) * 1.9));
           const parDist = isEarthMoon ? 53.0 : Math.max(parVisR * 3.8, Math.min(44.0, parVisR * 4.4));
-          const parAng = -1.1 + t * 0.008;
-          const parIncl = isEarthMoon ? 0.0 : (par.hasRings ? 0.14 : 0.10);
-          addOrbital(par, parDist, parAng, parIncl, parVisR);
-          const pRef = list[n - 1];
-          if (isEarthMoon) pRef.pos[1] = 5.8;
+          const myVec = getMoonVecInParent(cur, par);
+          const myLen = Math.hypot(myVec[0], myVec[1], myVec[2]) || 1;
+          const scToMoon = parDist / myLen;
+          if (n < list.length) {
+            const pRef = list[n++];
+            this._fillCompVisual(pRef, par);
+            pRef.radius = parVisR;
+            pRef.pos[0] = -myVec[0] * scToMoon;
+            pRef.pos[1] = -myVec[1] * scToMoon;
+            pRef.pos[2] = -myVec[2] * scToMoon;
 
-          // Sibling moons orbiting around the parent planet!
-          const sibs = SOLAR_CHILDREN[par.key] || [];
-          let addedSib = 0;
-          for (let i = 0; i < sibs.length && addedSib < 4; i++) {
-            const sk = sibs[i];
-            if (sk === cur.key) continue;
-            const sd = SOLAR_BODIES[sk];
-            const sDist = Math.max(parVisR * (par.hasRings ? 2.6 : 1.8), (sd.orbitDistR || 4.0) * (parVisR * 0.48));
-            const sAng = (sd.orbitPhase || i * 1.7) + t * (sd.orbitSpeed || 0.014);
-            const sVisR = Math.max(0.28, Math.min(1.6, sd.radiusKm / Math.max(120, cur.radiusKm)));
-            const sIncl = par.hasRings ? (par.ringTilt || 0.44) : (sd.orbitIncl || 0.08);
-            addOrbital(sd, sDist, sAng, sIncl, sVisR, pRef.pos[0], pRef.pos[1], pRef.pos[2]);
-            addedSib++;
+            // Sibling moons positioned consistently relative to current moon: (sibVec - myVec) * scToMoon!
+            const sibs = SOLAR_CHILDREN[par.key] || [];
+            let addedSib = 0;
+            for (let i = 0; i < sibs.length && addedSib < 4 && n < list.length; i++) {
+              const sk = sibs[i];
+              if (sk === cur.key) continue;
+              const sd = SOLAR_BODIES[sk];
+              const sVec = getMoonVecInParent(sd, par);
+              const sVisR = Math.max(0.28, Math.min(1.6, sd.radiusKm / Math.max(120, cur.radiusKm)));
+              const scObj = list[n++];
+              this._fillCompVisual(scObj, sd);
+              scObj.radius = sVisR;
+              scObj.pos[0] = (sVec[0] - myVec[0]) * scToMoon;
+              scObj.pos[1] = (sVec[1] - myVec[1]) * scToMoon;
+              scObj.pos[2] = (sVec[2] - myVec[2]) * scToMoon;
+              addedSib++;
+            }
           }
         }
       } else if (cur.inAsteroidBelt) {
-        // Asteroid Belt -> show sibling Belt dwarf worlds across the live 3D Asteroid Belt!
+        // Asteroid Belt -> world-independent relative vectors (pos(sibling) - pos(cur)) -> 100% antisymmetric handoffs!
+        const curB = getBeltPos(cur.key);
         const beltSibs = ['ceres', 'vesta', 'pallas'].filter(k => k !== cur.key);
-        for (let i = 0; i < beltSibs.length; i++) {
+        for (let i = 0; i < beltSibs.length && n < list.length; i++) {
           const bd = SOLAR_BODIES[beltSibs[i]];
-          const dist = 14.0 + i * 8.5;
-          const ang = 0.7 + i * 2.5 + t * 0.01;
+          const bPos = getBeltPos(bd.key);
           const visR = Math.max(0.42, Math.min(1.4, bd.radiusKm / Math.max(180, cur.radiusKm)));
-          addOrbital(bd, dist, ang, 0.12 * (i + 1), visR);
+          const bc = list[n++];
+          this._fillCompVisual(bc, bd);
+          bc.radius = visR;
+          bc.pos[0] = bPos[0] - curB[0];
+          bc.pos[1] = bPos[1] - curB[1];
+          bc.pos[2] = bPos[2] - curB[2];
         }
       } else if (cur.key === 'sun') {
         // Sun -> show Mercury, Venus, Earth & Mars at realistic petite jewel-like proportions relative to the giant Sun!
@@ -15185,38 +15229,50 @@
         this.shipBlastDust = 0;
       }
 
-      // Stepped 5-Gear x 5-Speed Hold-Throttle (W / S) + Airbrake / Hover Stop (X) + Pulse Boost (Space)!
-      const wHeld = !!k['KeyW'];
-      const sHeld = !!k['KeyS'];
+      // Stepped 5-Gear x 5-Speed Hold-Throttle (W / + / S / -) + Airbrake / Hover Stop (X) + Pulse Boost (Space)!
+      const wHeld = !!k['KeyW'] || this._uiThrottleDir === 1;
+      const sHeld = !!k['KeyS'] || this._uiThrottleDir === -1;
       const xHeld = !!k['KeyX'];
       const spaceHeld = !!k['Space'];
 
+      const sinPitchPre = this.shipFwd[0] * radUp[0] + this.shipFwd[1] * radUp[1] + this.shipFwd[2] * radUp[2];
+      const climbPitch = smoothstepCPU(0.42, 0.77, sinPitchPre); // 0 below ~25°, full breach >= ~50° nose-up
+      const breachPush = (wHeld || spaceHeld) && !xHeld && !this.disintegrated;
+      const breachCmd  = (breachPush && climbPitch > 0.001) ? climbPitch : 0;
+      const breachRate = breachCmd > (this.shipBreach || 0) ? 3.6 : 2.8;
+      this.shipBreach  = (this.shipBreach || 0) + (breachCmd - (this.shipBreach || 0)) * (1 - Math.exp(-dt * breachRate));
+      if (this.shipBreach < 0.002) this.shipBreach = 0;
+      const br = this.shipBreach;
+
       if (xHeld) {
         // Airbrakes / Retro-Thrusters -> smoothly brakes down to 0 mph VTOL hover (pilot keeps full bank control!)
-        const brakeRate = 2.8 + Math.min(2.6, Math.log1p(atmo.rho * 2.2) * 1.25);
+        const brakeRate = 5.5 + Math.min(3.5, Math.log1p(atmo.rho * 2.2) * 1.5);
         this.shipTargetMph *= Math.exp(-dt * brakeRate);
         if (this.shipTargetMph < 1.5) this.shipTargetMph = 0;
         this.syncGearFromSpeed(this.shipTargetMph);
         this._throttleHoldDir = 0;
         this._throttleHoldT = 0;
       } else if (wHeld && !sHeld) {
-        if (this._throttleHoldDir !== 1) {
-          this._throttleHoldDir = 1;
-          this._throttleHoldT = -0.24; // brief delay after initial tap before auto-stepping up
-        } else {
-          this._throttleHoldT += dt;
-          if (this._throttleHoldT >= 0.16) {
-            this._throttleHoldT = 0;
-            this.throttleStepUp();
+        // When actively breaching vertically (br > 0.08), continuous climb ceiling tracker handles acceleration smoothly without discrete click stutter!
+        if (br <= 0.08) {
+          if (this._throttleHoldDir !== 1) {
+            this._throttleHoldDir = 1;
+            this._throttleHoldT = -0.05; // crisp 160ms initial hold pause, then 110ms per 5-step notch!
+          } else {
+            this._throttleHoldT += dt;
+            if (this._throttleHoldT >= 0.11) {
+              this._throttleHoldT = 0;
+              this.throttleStepUp();
+            }
           }
         }
       } else if (sHeld && !wHeld) {
         if (this._throttleHoldDir !== -1) {
           this._throttleHoldDir = -1;
-          this._throttleHoldT = -0.28; // brief delay after initial tap before auto-downshifting
+          this._throttleHoldT = -0.06; // crisp 240ms initial hold pause, then 200ms per full-gear downshift!
         } else {
           this._throttleHoldT += dt;
-          if (this._throttleHoldT >= 0.26) {
+          if (this._throttleHoldT >= 0.20) {
             this._throttleHoldT = 0;
             this.throttleStepDown();
           }
@@ -15268,7 +15324,10 @@
       const vOrbMph = Math.sqrt(this.getBodyGravity() * rBodyKm * 1000) * 2.236936;
       const vSubMph = Math.max(450, Math.min(4500, 320 + 0.18 * vOrbMph + 0.65 * Math.min(rBodyKm, 2500)));
       const rWellKm = Math.max(800, rBodyKm);
-      const vWellTanMph = Math.min(C_MAX_MPH, vSubMph + 360.0 * clearKm + 1.8e6 * Math.pow(clearKm / rWellKm, 2.6));
+      const altClearFade = smoothstepCPU(0.25, 4.0, clearKm);
+      const vWellBaseMph = Math.min(C_MAX_MPH, vSubMph + 360.0 * clearKm + 1.8e6 * Math.pow(clearKm / rWellKm, 2.6));
+      // Outward-only gravity-well relief when pitching reasonably vertically & pushing throttle (level/dive safety 100% unchanged!)
+      const vWellTanMph = Math.min(C_MAX_MPH, vWellBaseMph * (1.0 + br * (0.85 + 2.65 * altClearFade)));
       const closingFrac = Math.max(0, -sinVel0);
       const vRadScaleMph = vSubMph + (clearKm / (2.4 * 0.00044704));
       const vWellRadMph = closingFrac > 0.05 ? (vRadScaleMph / closingFrac) : C_MAX_MPH;
@@ -15512,60 +15571,93 @@
         this.shipRight[0] * this.shipFwd[1] - this.shipRight[1] * this.shipFwd[0]
       ]);
 
-      // ---- LAYER B: Real Quadratic Atmospheric Aerodynamic Drag (q = 0.5*rho*v^2) + Layer A Mass-Lock Envelope ----
+      // ---- LAYER B: Real Quadratic Atmospheric Aerodynamic Drag (q = 0.5*rho*v^2) + Vertical Breach Max-Q Punch + Mass-Lock ----
       const cdMach = (hasAir && atmo.mach > 0.4)
         ? (1.0 + 0.38 * Math.exp(-Math.pow((atmo.mach - 1.08) / 0.28, 2)))
         : 1.0;
-      const qMaxPa = spaceHeld ? 950000 : 380000;
+      const qBreachW  = 1650000 + 1750000 * altClearFade;
+      const qBreachSp = 3000000 + 2400000 * altClearFade;
+      const qSteadyPa = 380000 + br * (qBreachW - 380000);
+      const qMaxPa = spaceHeld ? (950000 + br * (qBreachSp - 950000)) : qSteadyPa;
       const betaCraft = 6909.0;
-      const vAeroEqMph = (b.hasAtmo && atmo.rho > 1e-6)
-        ? Math.sqrt((2.0 * qMaxPa) / (atmo.rho * cdMach)) * 2.236936
+      // Supercritical dense-atmosphere nosecone pinch ONLY during vertical breach (Venus/Titan stay heavy in level flight, escapable vertically!)
+      const denseScale = (b.hasAtmo && (b.rho0 || 0) > 2.0) ? Math.pow(b.rho0 / 1.225, 0.65) : 1.0;
+      const effRho = atmo.rho / (1.0 + br * (denseScale - 1.0));
+      const vAeroEqMph = (b.hasAtmo && effRho > 1e-6)
+        ? Math.sqrt((2.0 * qMaxPa) / (effRho * cdMach)) * 2.236936
         : C_MAX_MPH;
-      // Steady regime ceiling (excludes transonic cdMach dip & pitch-dive jitter -> 100% flicker-free valid gear count!)
-      const vAeroSteadyMph = (b.hasAtmo && atmo.rho > 1e-6)
-        ? Math.sqrt((2.0 * 380000) / atmo.rho) * 2.236936
+      const vAeroSteadyMph = (b.hasAtmo && effRho > 1e-6)
+        ? Math.sqrt((2.0 * qSteadyPa) / effRho) * 2.236936
         : C_MAX_MPH;
       const vRegimeMph = this.disintegrated ? C_MAX_MPH : Math.min(vWellTanMph, vAeroSteadyMph);
       this.shipRegimeMaxMph = vRegimeMph;
-      const gearMins = [1, 1050, 10500, 105000, 1050000];
-      let maxG = this.shipMaxGear || 5;
-      while (maxG < 5 && vRegimeMph >= gearMins[maxG] * 1.15) maxG++;
-      while (maxG > 1 && vRegimeMph < gearMins[maxG - 1] * 0.85) maxG--;
+
+      // Eliminate 20.75% gear deadzone while preserving clean 14% anti-flicker hysteresis (1.02x unlock / 0.88x lock!)
+      const gearTops = [1, 1000, 10000, 100000, 1000000];
+      const prevMaxG = this.shipMaxGear || 5;
+      let maxG = prevMaxG;
+      while (maxG < 5 && vRegimeMph >= gearTops[maxG] * 1.02) maxG++;
+      while (maxG > 1 && vRegimeMph < gearTops[maxG - 1] * 0.88) maxG--;
       this.shipMaxGear = maxG;
+      if (maxG > prevMaxG && !this.disintegrated && this.shipSpeedMph > 120) {
+        this.sound.playGearUnlock();
+      }
 
       const vEnvMph = Math.min(vDriveMaxMph, vAeroEqMph);
+      // Continuous vertical ascent ceiling tracking: holding W/+/Space pitched up rides the opening envelope cleanly into space!
+      if (br > 0.05 && breachPush) {
+        const climbCap = spaceHeld ? vEnvMph : vRegimeMph;
+        if (this.shipTargetMph < climbCap) {
+          this.shipTargetMph += (climbCap - this.shipTargetMph) * (1 - Math.exp(-dt * (2.2 + br * 2.4)));
+          this.syncGearFromSpeed(this.shipTargetMph);
+        }
+      }
+
       const desiredMph = Math.min(this.shipTargetMph * boostMult, vEnvMph);
 
       // Keep W-throttle headroom responsive when bumping gravity-well or dense-air ceilings
-      this.shipMassLockActive = !this.disintegrated && (this.shipTargetMph * boostMult > vDriveMaxMph * 1.03 || this.shipSpeedMph > vDriveMaxMph * 1.04);
       if (!this.disintegrated && this.shipTargetMph > vDriveMaxMph) {
         this.shipTargetMph = vDriveMaxMph + (this.shipTargetMph - vDriveMaxMph) * Math.exp(-dt * 4.5);
         this.syncGearFromSpeed(this.shipTargetMph);
       }
-      if (b.hasAtmo && atmo.rho > 0.01 && this.shipTargetMph > vAeroEqMph * 1.05 && !xHeld) {
+      if (b.hasAtmo && effRho > 0.01 && this.shipTargetMph > vAeroEqMph * 1.05 && !xHeld) {
         this.shipTargetMph = vAeroEqMph * 1.05 + (this.shipTargetMph - vAeroEqMph * 1.05) * Math.exp(-dt * 4.0);
         this.syncGearFromSpeed(this.shipTargetMph);
       }
       if (this.shipGear > maxG) this.shipGear = maxG;
-      this.shipAeroLimitActive = !!(b.hasAtmo && atmo.rho > 0.005 && (this.shipTargetMph * boostMult > vAeroEqMph * 0.98 || this.shipSpeedMph > vAeroEqMph * 1.03));
+
+      // Honest, mutually-exclusive limit detection that ALWAYS fires when pinned at ceiling on ANY world!
+      const gearHiLim = [1000, 10000, 100000, 1000000, C_MAX_MPH][maxG - 1];
+      const effLimMph = Math.min(vEnvMph, gearHiLim);
+      const isAtAero = !!(b.hasAtmo && effRho > 1e-4 && vAeroEqMph <= vDriveMaxMph * 1.04
+        && (this.shipTargetMph * boostMult >= Math.min(vAeroEqMph, gearHiLim) * 0.975 || this.shipSpeedMph > vAeroEqMph * 1.02));
+      const isAtWell = !this.disintegrated && vDriveMaxMph < C_MAX_MPH * 0.99
+        && (this.shipTargetMph * boostMult >= Math.min(vDriveMaxMph, gearHiLim) * 0.98 || this.shipSpeedMph > vDriveMaxMph * 1.02);
+      this.shipAeroLimitActive = isAtAero;
+      this.shipMassLockActive  = !isAtAero && isAtWell;
+      this.shipAtCap = (this.shipTargetMph >= effLimMph * 0.98) || (this.shipSpeedMph >= effLimMph * 0.97 && effLimMph < C_MAX_MPH * 0.99);
 
       if (!this.disintegrated && this.shipSpeedMph > vDriveMaxMph) {
-        // Smooth Alcubierre metric braking entering a planetary gravity well
+        // Smooth Alcubierre metric braking entering a planetary gravity well + additive pilot brake authority!
         const overRatio = (this.shipSpeedMph - vDriveMaxMph) / Math.max(500, vDriveMaxMph);
-        const mlRate = 3.2 + Math.min(10.0, overRatio * 6.5);
-        this.shipSpeedMph = vDriveMaxMph + (this.shipSpeedMph - vDriveMaxMph) * Math.exp(-dt * mlRate);
+        const mlRate = 3.2 + Math.min(10.0, overRatio * 6.5) + (xHeld ? 6.5 : (desiredMph < this.shipSpeedMph * 0.9 ? 2.5 : 0));
+        const targetFloor = Math.min(vDriveMaxMph, desiredMph);
+        this.shipSpeedMph = targetFloor + (this.shipSpeedMph - targetFloor) * Math.exp(-dt * mlRate);
         this.shipAeroBrakeG = 0;
-      } else if (this.shipSpeedMph > vAeroEqMph && b.hasAtmo && atmo.rho > 1e-6) {
-        // Authentic quadratic aerodynamic reentry / high-Q deceleration!
+      } else if (this.shipSpeedMph > vAeroEqMph && b.hasAtmo && effRho > 1e-6) {
+        // Authentic quadratic aerodynamic reentry deceleration + additive pilot retro-braking (X/S ALWAYS bite!)
         const aDragMps2 = (atmo.qPa * cdMach) / betaCraft;
         const maxStepMph = (this.shipSpeedMph - vAeroEqMph) * 0.72;
         const dvDragMph = Math.min(maxStepMph, aDragMps2 * 2.236936 * dt);
-        this.shipSpeedMph = Math.max(vAeroEqMph, this.shipSpeedMph - dvDragMph);
+        const brakeAdd = (xHeld || desiredMph < this.shipSpeedMph * 0.95)
+          ? (this.shipSpeedMph - desiredMph) * (1 - Math.exp(-dt * (xHeld ? 7.5 : 3.2)))
+          : 0;
+        this.shipSpeedMph = Math.max(Math.min(vAeroEqMph, desiredMph), this.shipSpeedMph - dvDragMph - brakeAdd);
         this.shipAeroBrakeG = aDragMps2 / G_SURFACE;
       } else {
-        const accelRate = xHeld ? 5.2 : (desiredMph > this.shipSpeedMph
-          ? (this.shipState === 'atmo' ? (3.0 * (1.0 - denseDrag * 0.55)) : 5.8)
-          : (4.0 + denseDrag * 3.0));
+        const accelRate = xHeld ? 8.2 : (desiredMph > this.shipSpeedMph
+          ? (this.shipState === 'atmo' ? ((4.6 + br * 1.4) * (1.0 - denseDrag * 0.45)) : 7.2)
+          : (5.8 + denseDrag * 3.0));
         this.shipSpeedMph += (desiredMph - this.shipSpeedMph) * (1 - Math.exp(-dt * accelRate));
         this.shipAeroBrakeG = 0;
       }
@@ -15587,12 +15679,13 @@
       const speedFov = Math.min(4.8, Math.log10(Math.max(1, this.shipSpeedMph / 120)) * 1.45);
       const targetFov = this.shipState === 'landed'
         ? 49.0
-        : (51.5 + orbFovBias + speedFov + (spaceHeld ? 4.2 : 0) + this.shipHeat * 2.2);
-      this.shipFov += (Math.min(61.0, targetFov) - this.shipFov) * (1 - Math.exp(-dt * 4.2));
+        : (51.5 + orbFovBias + speedFov + (spaceHeld ? 4.2 : 0) + br * 2.4 + this.shipHeat * 2.2);
+      this.shipFov += (Math.min(62.0, targetFov) - this.shipFov) * (1 - Math.exp(-dt * 4.2));
 
-      // Smooth dual-sine angular cockpit micro-buffet (Max-Q transonic + reentry + subtle shockwave tremor, ZERO harsh 60 Hz noise!)
+      // Smooth dual-sine angular cockpit micro-buffet (Max-Q transonic + vertical breach + reentry + subtle shockwave tremor!)
       const transonicBuf = atmo.rho > 0.02 ? Math.exp(-Math.pow((atmo.mach - 1.0) / 0.14, 2)) * Math.min(1, atmo.qPa / 28000) : 0;
-      const totalBuf = this.shipHeat * 0.0038 + transonicBuf * 0.0026 + this.shipBounceShake * 0.0042 + this.shipTakeoffSpool * 0.0018 + this.shipCloudFog * 0.0010 + floorTurbulence;
+      const maxQBuf = (hasAir && br > 0.05) ? br * Math.min(1, atmo.qPa / 600000) * 0.0022 : 0;
+      const totalBuf = this.shipHeat * 0.0038 + transonicBuf * 0.0026 + maxQBuf + this.shipBounceShake * 0.0042 + this.shipTakeoffSpool * 0.0018 + this.shipCloudFog * 0.0010 + floorTurbulence;
       const tBuf = this.simTime || 0;
       this.shipBufPitch = totalBuf > 0.00008 ? (Math.sin(tBuf * 33.7) * 0.62 + Math.sin(tBuf * 21.1 + 1.3) * 0.38) * totalBuf : 0;
       this.shipBufRoll  = totalBuf > 0.00008 ? (Math.cos(tBuf * 28.9 + 0.6) * 0.60 + Math.sin(tBuf * 17.3 + 2.4) * 0.40) * totalBuf * 1.25 : 0;
@@ -16176,6 +16269,8 @@
           const sinApp = Math.min(0.95, comp.radius / dComp);
           const thetaApp = Math.asin(sinApp);
           if (thetaApp >= 0.18 || dComp <= Math.max(comp.radius * 4.2, 1.4)) {
+            const fromBodyKey = this.bodyKey;
+            const fromCompPos = [comp.pos[0], comp.pos[1], comp.pos[2]];
             const targetDef = SOLAR_BODIES[comp.key];
             const minSafeR = targetDef && targetDef.kind === 'star' ? 2.45 : (targetDef && targetDef.hasRings ? 2.85 : 2.15);
             const dNew = Math.max(minSafeR, Math.min(14.0, 1.0 / Math.max(0.08, sinApp)));
@@ -16183,6 +16278,14 @@
             this.shipPos[0] = ux * dNew;
             this.shipPos[1] = uy * dNew;
             this.shipPos[2] = uz * dNew;
+            // Flying from Sun -> Inner Planet: lock Sun direction directly behind the arriving ship (-fromCompPos) so Sun never jumps!
+            if (fromBodyKey === 'sun') {
+              const cL = Math.hypot(fromCompPos[0], fromCompPos[1], fromCompPos[2]) || 1;
+              const bx = -fromCompPos[0] / cL, by = -fromCompPos[1] / cL, bz = -fromCompPos[2] / cL;
+              this.sunEl = Math.asin(Math.max(-0.98, Math.min(0.98, by)));
+              this.sunAz = Math.atan2(bz, bx);
+              this.updateSunDir();
+            }
             // Scale extreme cruise speeds cleanly to target world radius so tiny moons like Phobos never zip past in 1 frame!
             const maxArriveMph = Math.max(1200, Math.min(55000, (targetDef ? targetDef.radiusKm : 1737) * 28));
             if (this.shipSpeedMph > maxArriveMph) {
@@ -20822,11 +20925,17 @@
         ctx.restore();
       }
 
-      // 0C. 3D Orbital Survey Spawn Beacon + All Recorded Planet Impact Sites (up to 100, >= 10 mi apart!)
-      if (this.surveyPickMode && !this.disintegrated) {
-        // Draw interactive amber impact pins for all front-facing recorded impact points on this planet
+      // 0C. 3D Orbital Survey Spawn Beacon + Impact Data Dotted Rings + Impact Pins (Overview & Drop-Zone Picker!)
+      if (!this.disintegrated && this.mode !== 'horizon') {
+        if (this.showImpactData && this.impactSites.length > 0) {
+          this.drawImpactDataRings(ctx, w, h, dpr, false);
+        }
+        // Draw interactive amber/coral impact pins in Overview (when Impact Pins toggle is ON, or always in drop-zone picker!)
+        const showOvPins = this.surveyPickMode || this.showImpactPins;
+        this._overviewSitePins = this._overviewSitePins || [];
+        this._overviewSitePins.length = 0;
         let hovSite = null, hovIdx = -1, hovX = 0, hovY = 0, hovR = 0;
-        if (this.impactSites.length > 0) {
+        if (showOvPins && this.impactSites.length > 0) {
           for (let i = 0; i < this.impactSites.length; i++) {
             const site = this.impactSites[i];
             const dir = site.dir;
@@ -20839,22 +20948,24 @@
             }
             const p = project3D(this.vpMat, dir[0] * site._surfR, dir[1] * site._surfR, dir[2] * site._surfR, w, h);
             if (!p || p[2] > 1.0) continue;
-            const isSel = this.spawnSelectedSiteId === site.id;
-            const isHov = this.spawnHoverSiteId === site.id;
+            this._overviewSitePins.push({ site, idx: i, x: p[0], y: p[1] });
+            const isSel = (this.surveyPickMode && this.spawnSelectedSiteId === site.id) || (!this.surveyPickMode && this.inspectedSiteId === site.id);
+            const isHov = this.surveyPickMode && this.spawnHoverSiteId === site.id;
             const isExitPin = !!site.isExit;
             ctx.save();
-            ctx.globalAlpha = limbFade;
-            const rPin = (isSel ? 9.5 : (isHov ? 8.2 : 5.8)) * dpr;
-            // Subtle animated concentric drop-zone pulse ring (coral-rose for Antipodal Exit Craters, amber for Impact Craters!)
-            const pPhase = (this.simTime * (isSel ? 1.15 : 0.72) + i * 0.31) % 1.0;
-            const rPulse = rPin + pPhase * (isSel ? 15 : 10) * dpr;
-            ctx.strokeStyle = isExitPin
-              ? (isSel ? `rgba(255, 168, 198, ${((1 - pPhase) * 0.62).toFixed(3)})` : `rgba(255, 128, 168, ${((1 - pPhase) * 0.42).toFixed(3)})`)
-              : (isSel ? `rgba(255, 214, 142, ${((1 - pPhase) * 0.62).toFixed(3)})` : `rgba(255, 166, 98, ${((1 - pPhase) * 0.38).toFixed(3)})`);
-            ctx.lineWidth = (isSel ? 1.4 : 1.0) * dpr;
-            ctx.beginPath();
-            ctx.arc(p[0], p[1], rPulse, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.globalAlpha = limbFade * (this.surveyPickMode ? 1.0 : 0.88);
+            const rPin = (isSel ? 9.5 : (isHov ? 8.2 : (this.surveyPickMode ? 5.8 : 4.6))) * dpr;
+            if (this.surveyPickMode || isSel) {
+              const pPhase = (this.simTime * (isSel ? 1.15 : 0.72) + i * 0.31) % 1.0;
+              const rPulse = rPin + pPhase * (isSel ? 15 : 10) * dpr;
+              ctx.strokeStyle = isExitPin
+                ? (isSel ? `rgba(255, 168, 198, ${((1 - pPhase) * 0.62).toFixed(3)})` : `rgba(255, 128, 168, ${((1 - pPhase) * 0.42).toFixed(3)})`)
+                : (isSel ? `rgba(255, 214, 142, ${((1 - pPhase) * 0.62).toFixed(3)})` : `rgba(255, 166, 98, ${((1 - pPhase) * 0.38).toFixed(3)})`);
+              ctx.lineWidth = (isSel ? 1.4 : 1.0) * dpr;
+              ctx.beginPath();
+              ctx.arc(p[0], p[1], rPulse, 0, Math.PI * 2);
+              ctx.stroke();
+            }
 
             ctx.strokeStyle = isExitPin
               ? (isSel ? 'rgba(255, 186, 212, 0.98)' : (isHov ? 'rgba(255, 156, 190, 0.95)' : 'rgba(255, 128, 168, 0.86)'))
@@ -20867,11 +20978,11 @@
               ? (isSel ? '#ffe2ee' : 'rgba(255, 156, 190, 0.94)')
               : (isSel ? '#fff0d0' : 'rgba(255, 174, 108, 0.92)');
             ctx.beginPath();
-            ctx.arc(p[0], p[1], (isSel ? 2.8 : 2.1) * dpr, 0, Math.PI * 2);
+            ctx.arc(p[0], p[1], (isSel ? 2.8 : 1.9) * dpr, 0, Math.PI * 2);
             ctx.fill();
             if (isHov) {
               hovSite = site; hovIdx = i; hovX = p[0]; hovY = p[1]; hovR = rPin;
-            } else if (isSel || this.impactSites.length <= 16) {
+            } else if (isSel || (this.surveyPickMode && this.impactSites.length <= 16) || (!this.showImpactData && this.impactSites.length <= 12)) {
               ctx.font = `600 ${Math.round(9.5 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
               ctx.textAlign = 'left';
               ctx.textBaseline = 'middle';
@@ -20920,6 +21031,9 @@
             ctx.restore();
           }
         }
+      }
+
+      if (this.surveyPickMode && !this.disintegrated) {
 
         const rBodyKm = this.getBodyRadiusKm();
         const drawBeacon = (dir, isLocked) => {
@@ -21231,6 +21345,16 @@
         velPrimary = `M ${this.shipMach < 10 ? this.shipMach.toFixed(2) : Math.round(this.shipMach).toLocaleString()}`;
         const qKpa = this.shipQPa / 1000;
         velSub = qKpa > 12 ? `MAX-Q ${qKpa.toFixed(0)} kPa` : (this.shipMach >= 5 ? 'HYPERSONIC' : (this.shipMach >= 1.05 ? 'SUPERSONIC' : (this.shipMach >= 0.88 ? 'TRANSONIC' : 'SUBSONIC')));
+      }
+      if (!(this.warpState && this.warpState.active) && !this.disintegrated) {
+        if (this.shipBreach > 0.14) {
+          const nextG = Math.min(5, (this.shipMaxGear || 5) + 1);
+          velSub = (this.shipMaxGear || 5) < 5 ? `BREACHING · +G${nextG}` : 'ASCENT BREACH';
+        } else if (this.shipAtCap && (this.shipMaxGear || 5) < 5) {
+          velSub = this.shipAeroLimitActive ? 'AIR CAP · PITCH UP' : 'WELL CAP · CLIMB';
+        } else if (this.keys && this.keys['Space'] && this.shipSpeedMph > 120) {
+          velSub = 'AFTERBURN';
+        }
       }
 
       // Cohesive Glassed optical ice-cyan palette shifting to warm amber on reentry & high-contrast charcoal during whiteout!
@@ -22193,9 +22317,14 @@
         ctx.restore();
       }
 
-      // 5A. Clickable Amber Impact Pins on Nearby Recorded Craters (range scales with crater diameter so tiny & giant basins both show!)
+      // 5A-0. 3D Dotted Impact Data Rings + Telemetry Stats around Nearby Impact Zones (toggled via Telemetry -> Impact Data!)
+      if (!this.disintegrated && !(ws && ws.active) && this.showImpactData && this.impactSites.length > 0) {
+        this.drawImpactDataRings(ctx, w, h, dpr, true);
+      }
+
+      // 5A. Clickable Amber Impact Pins on Nearby Recorded Craters (toggled via Telemetry -> Impact Pins!)
       this._surveySitePins.length = 0;
-      if (!this.disintegrated && !(ws && ws.active) && this.impactSites.length > 0) {
+      if (!this.disintegrated && !(ws && ws.active) && this.showImpactPins && this.impactSites.length > 0) {
         ctx.save();
         ctx.font = mono(isCompactHud ? 9 : 8.5);
         ctx.textBaseline = 'middle';
@@ -22492,24 +22621,236 @@
         ctx.fillStyle = 'rgba(255, 178, 102, 0.96)';
         ctx.fillText(this.shipSafetyAlert, cx, tapeY + 52 * dpr);
         setTextShadow(false);
-      } else if (this.shipMassLockActive && !this.disintegrated) {
+      } else if (this.shipBreach > 0.16 && !this.disintegrated) {
         setTextShadow(true);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = sans(9);
-        ctx.fillStyle = 'rgba(148, 226, 255, 0.88)';
-        ctx.fillText('GRAVITY WELL  ·  DRIVE LIMIT', cx, tapeY + 52 * dpr);
+        ctx.fillStyle = 'rgba(176, 238, 255, 0.94)';
+        const nextG = Math.min(5, (this.shipMaxGear || 5) + 1);
+        ctx.fillText((this.shipMaxGear || 5) < 5 ? `BREACHING ATMOSPHERE  ·  UNLOCKING G${nextG}` : 'ASCENT BREACH  ·  ESCAPE BURN', cx, tapeY + 52 * dpr);
         setTextShadow(false);
       } else if (this.shipAeroLimitActive && !this.disintegrated) {
         setTextShadow(true);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = sans(9);
-        ctx.fillStyle = 'rgba(255, 198, 122, 0.90)';
-        ctx.fillText('MAX-Q  ·  AERO DRAG LIMIT', cx, tapeY + 52 * dpr);
+        ctx.fillStyle = 'rgba(255, 198, 122, 0.92)';
+        ctx.fillText('DENSE AIR LIMIT  ·  PITCH UP TO CLIMB', cx, tapeY + 52 * dpr);
+        setTextShadow(false);
+      } else if (this.shipMassLockActive && !this.disintegrated) {
+        setTextShadow(true);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = sans(9);
+        ctx.fillStyle = 'rgba(148, 226, 255, 0.90)';
+        const nextG = Math.min(5, (this.shipMaxGear || 5) + 1);
+        ctx.fillText((this.shipMaxGear || 5) < 5 ? `GRAVITY LIMIT  ·  CLIMB TO UNLOCK G${nextG}` : 'GRAVITY WELL  ·  APPROACH LIMIT', cx, tapeY + 52 * dpr);
         setTextShadow(false);
       }
 
+      ctx.restore();
+    }
+
+    // ---- 3D Projected Dotted Perimeter Rings + Technical Impact Stats around Recorded Impact Zones (Overview & Survey Mode!) ----
+    drawImpactDataRings(ctx, w, h, dpr, isSurvey) {
+      if (!this.showImpactData || this.disintegrated || !this.impactSites || this.impactSites.length === 0) return;
+      const rBodyKm = this.getBodyRadiusKm();
+      const [cpx, cpy, cpz] = this.camPos;
+      const camR = Math.hypot(cpx, cpy, cpz) || 1;
+      const camU = [cpx / camR, cpy / camR, cpz / camR];
+      const mat = isSurvey ? this.vpRelMat : this.vpMat;
+      const callouts = [];
+      const SEG = 44;
+
+      ctx.save();
+      for (let si = 0; si < this.impactSites.length; si++) {
+        const site = this.impactSites[si];
+        const dir = site.dir;
+        const dotC = dir[0] * camU[0] + dir[1] * camU[1] + dir[2] * camU[2];
+        if (!isSurvey && dotC < -0.05) continue;
+        let distKm = 0;
+        if (isSurvey) {
+          const ch = Math.hypot(camU[0] - dir[0], camU[1] - dir[1], camU[2] - dir[2]);
+          distKm = 2.0 * Math.asin(Math.min(1, ch * 0.5)) * rBodyKm;
+          const maxRingDistKm = Math.max(220.0, (site.craterKm || 0) * 5.0);
+          if (distKm > maxRingDistKm || this.shipTrueAltKm > Math.max(950.0, (site.craterKm || 0) * 4.5)) continue;
+        }
+
+        if (site._surfEpoch !== this._craterEpoch || !site._surfR) {
+          site._surfR = this.getTerrainAndCraterAt(dir[0], dir[1], dir[2], isSurvey ? this.getSurveyCellAngAt(dir[0], dir[1], dir[2]) : 0).radius;
+          site._surfEpoch = this._craterEpoch;
+        }
+        const surfR = site._surfR * (isSurvey ? 1.00018 : 1.0025);
+        const ringAng = Math.max(0.00042, Math.min(0.85, (site.craterRad || 0.015) * 1.18));
+        const cA = Math.cos(ringAng), sA = Math.sin(ringAng);
+        const rM = makeTangentRotMat3(dir[0], dir[1], dir[2], 0);
+        const tUx = rM[0], tUy = rM[1], tUz = rM[2];
+        const tVx = rM[6], tVy = rM[7], tVz = rM[8];
+
+        // Project center for screen radius estimation & callout anchor
+        const pCtr = isSurvey
+          ? project3D(mat, dir[0] * surfR - cpx, dir[1] * surfR - cpy, dir[2] * surfR - cpz, w, h, _projOut)
+          : project3D(mat, dir[0] * surfR, dir[1] * surfR, dir[2] * surfR, w, h, _projOut);
+
+        const isExit = !!site.isExit;
+        const limbAlpha = isSurvey ? Math.max(0.32, Math.min(0.92, 1.0 - distKm / Math.max(260.0, (site.craterKm || 0) * 5.5))) : Math.max(0.24, Math.min(0.92, (dotC + 0.05) / 0.32));
+        const strokeCol = isExit ? `rgba(255, 148, 192, ${(0.88 * limbAlpha).toFixed(3)})` : `rgba(255, 206, 134, ${(0.88 * limbAlpha).toFixed(3)})`;
+        const tickCol   = isExit ? `rgba(255, 196, 222, ${(0.95 * limbAlpha).toFixed(3)})` : `rgba(255, 232, 186, ${(0.95 * limbAlpha).toFixed(3)})`;
+
+        ctx.setLineDash([2.4 * dpr, 4.4 * dpr]);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = (isSurvey ? 1.55 : 1.35) * dpr;
+
+        let penDown = false;
+        let visPts = 0;
+        let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        let anchorX = 0, anchorY = 0, bestAnchorScore = -1e9;
+        const ticks = [];
+
+        ctx.beginPath();
+        for (let k = 0; k <= SEG; k++) {
+          const theta = (k / SEG) * Math.PI * 2;
+          const ct = Math.cos(theta), st = Math.sin(theta);
+          const px = dir[0] * cA + (tUx * ct + tVx * st) * sA;
+          const py = dir[1] * cA + (tUy * ct + tVy * st) * sA;
+          const pz = dir[2] * cA + (tUz * ct + tVz * st) * sA;
+          const pVis = px * camU[0] + py * camU[1] + pz * camU[2];
+          if (!isSurvey && pVis < 0.03) { penDown = false; continue; }
+          const pr = isSurvey
+            ? project3D(mat, px * surfR - cpx, py * surfR - cpy, pz * surfR - cpz, w, h, _projOut2)
+            : project3D(mat, px * surfR, py * surfR, pz * surfR, w, h, _projOut2);
+          if (!pr || pr[2] > 1.0 || pr[0] < -w * 0.5 || pr[0] > w * 1.5 || pr[1] < -h * 0.5 || pr[1] > h * 1.5) {
+            penDown = false;
+            continue;
+          }
+          if (!penDown) { ctx.moveTo(pr[0], pr[1]); penDown = true; }
+          else ctx.lineTo(pr[0], pr[1]);
+          if (k < SEG) {
+            visPts++;
+            if (pr[0] < minX) minX = pr[0];
+            if (pr[0] > maxX) maxX = pr[0];
+            if (pr[1] < minY) minY = pr[1];
+            if (pr[1] > maxY) maxY = pr[1];
+            // Pick crisp upper-right rim point on-screen as leader-line anchor
+            if (pr[0] > 28 * dpr && pr[0] < w - 28 * dpr && pr[1] > 56 * dpr && pr[1] < h - 72 * dpr) {
+              const sc = pr[0] - pr[1] * 0.72;
+              if (sc > bestAnchorScore) { bestAnchorScore = sc; anchorX = pr[0]; anchorY = pr[1]; }
+            }
+            if (k % 11 === 0) ticks.push([pr[0], pr[1]]);
+          }
+        }
+        if (visPts >= 4) {
+          ctx.stroke();
+          // Tiny cardinal perimeter dots on the dotted ring
+          ctx.setLineDash([]);
+          ctx.fillStyle = tickCol;
+          for (let ti = 0; ti < ticks.length; ti++) {
+            ctx.beginPath();
+            ctx.arc(ticks[ti][0], ticks[ti][1], 1.7 * dpr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const spanPx = Math.max(maxX - minX, maxY - minY);
+          const hasAnchor = bestAnchorScore > -1e8 || (pCtr && pCtr[2] <= 1.0 && pCtr[0] > 24 * dpr && pCtr[0] < w - 24 * dpr && pCtr[1] > 60 * dpr && pCtr[1] < h - 76 * dpr);
+          if (hasAnchor) {
+            const ax = bestAnchorScore > -1e8 ? anchorX : pCtr[0];
+            const ay = bestAnchorScore > -1e8 ? anchorY : pCtr[1];
+            const priority = (this.inspectedSiteId === site.id ? 1e6 : 0) + spanPx - distKm * 0.12;
+            callouts.push({ site, idx: si, ax, ay, spanPx, alpha: limbAlpha, isExit, priority });
+          }
+        }
+      }
+
+      // Render crisp, non-crowded technical impact stat badges anchored to the top 6 most prominent dotted rings!
+      ctx.setLineDash([]);
+      if (callouts.length > 0) {
+        callouts.sort((a, b) => b.priority - a.priority);
+        const maxCards = isSurvey ? 4 : 6;
+        const placed = [];
+        for (let ci = 0; ci < callouts.length && placed.length < maxCards; ci++) {
+          const item = callouts[ci];
+          const s = item.site;
+          const kindLbl = s.isExit ? 'EXIT CRATER' : (s.isAirburst ? 'AIRBURST' : 'IMPACT ZONE');
+          const hdr = `#${item.idx + 1} · ${kindLbl}`;
+          const line1 = s.diam > 0
+            ? `${s.matName || 'Rock'} · ${formatDiam(s.diam)} · ${formatSpeed(s.speedKms || 20)}${s.angleDeg ? ` · ${Math.round(s.angleDeg)}°` : ''}`
+            : `Antipodal Spall · ${s.biome || 'Surface'}`;
+          const line2 = s.isAirburst && s.airburstKm > 0
+            ? `Burst ${formatDiam(s.airburstKm * 1000)} alt · ${formatTNT(s.tonsTNT || 0)}`
+            : `Ø ${formatDiam((s.craterKm || 0) * 1000)}${s.tonsTNT > 0 ? ` · ${formatTNT(s.tonsTNT)}` : ''}`;
+
+          ctx.font = `600 ${Math.round(8.5 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
+          const wHdr = ctx.measureText(hdr).width;
+          ctx.font = `500 ${Math.round(8.5 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
+          const wL1 = ctx.measureText(line1).width;
+          const wL2 = ctx.measureText(line2).width;
+          const padX = 7.5 * dpr, padY = 5.5 * dpr, lh = 11.5 * dpr;
+          const boxW = Math.max(wHdr, wL1, wL2) + padX * 2;
+          const boxH = padY * 2 + lh * 3;
+          const elbow = 14 * dpr;
+          const maxCardRight = this._rightPanelOpen ? Math.max(w * 0.55, w - 242 * dpr) : (w - 14 * dpr);
+          const flipLeft = item.ax + elbow + boxW > maxCardRight;
+          let bx = flipLeft ? (item.ax - elbow - boxW) : (item.ax + elbow);
+          let by = item.ay - boxH * 0.65;
+          bx = Math.max(12 * dpr, Math.min(maxCardRight - boxW, bx));
+          by = Math.max(56 * dpr, Math.min(h - boxH - 76 * dpr, by));
+
+          // Skip overlapping card to keep multi-impact planets super clean
+          let overlaps = false;
+          for (let pi = 0; pi < placed.length; pi++) {
+            const p = placed[pi];
+            if (bx < p.x + p.w + 6 * dpr && bx + boxW + 6 * dpr > p.x && by < p.y + p.h + 6 * dpr && by + boxH + 6 * dpr > p.y) {
+              overlaps = true; break;
+            }
+          }
+          if (overlaps) continue;
+          placed.push({ x: bx, y: by, w: boxW, h: boxH });
+
+          ctx.save();
+          ctx.globalAlpha = Math.min(0.95, item.alpha * 1.05);
+          // Thin aerospace leader line from dotted ring rim to stat card
+          const edgeX = flipLeft ? bx + boxW : bx;
+          const edgeY = by + boxH * 0.5;
+          ctx.strokeStyle = item.isExit ? 'rgba(255, 162, 202, 0.72)' : 'rgba(255, 210, 144, 0.72)';
+          ctx.lineWidth = 1.05 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(item.ax, item.ay);
+          ctx.lineTo(edgeX, edgeY);
+          ctx.stroke();
+
+          // Dark translucent glass stat pill
+          const rr = 6 * dpr;
+          ctx.fillStyle = 'rgba(8, 14, 24, 0.80)';
+          ctx.strokeStyle = item.isExit ? 'rgba(255, 152, 194, 0.44)' : 'rgba(255, 206, 134, 0.44)';
+          ctx.lineWidth = 1.0 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(bx + rr, by);
+          ctx.lineTo(bx + boxW - rr, by);
+          ctx.quadraticCurveTo(bx + boxW, by, bx + boxW, by + rr);
+          ctx.lineTo(bx + boxW, by + boxH - rr);
+          ctx.quadraticCurveTo(bx + boxW, by + boxH, bx + boxW - rr, by + boxH);
+          ctx.lineTo(bx + rr, by + boxH);
+          ctx.quadraticCurveTo(bx, by + boxH, bx, by + boxH - rr);
+          ctx.lineTo(bx, by + rr);
+          ctx.quadraticCurveTo(bx, by, bx + rr, by);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.font = `600 ${Math.round(8.5 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
+          ctx.fillStyle = item.isExit ? 'rgba(255, 186, 216, 0.96)' : 'rgba(255, 214, 152, 0.96)';
+          ctx.fillText(hdr, bx + padX, by + padY);
+          ctx.font = `500 ${Math.round(8.5 * dpr)}px ui-monospace, "SF Mono", Menlo, monospace`;
+          ctx.fillStyle = 'rgba(232, 242, 255, 0.92)';
+          ctx.fillText(line1, bx + padX, by + padY + lh);
+          ctx.fillStyle = 'rgba(176, 212, 242, 0.86)';
+          ctx.fillText(line2, bx + padX, by + padY + lh * 2);
+          ctx.restore();
+        }
+      }
       ctx.restore();
     }
 
@@ -23830,48 +24171,77 @@
   const btnTouchLevelEl   = document.getElementById('btnTouchLevel');
 
   let lastGearKey = '';
+  let capBumpTimer = null;
+  sim.onThrottleCapBump = () => {
+    if (!btnThrottleUp && !gearBeadsEl) return;
+    btnThrottleUp?.classList.remove('is-cap-bump');
+    gearBeadsEl?.classList.remove('is-cap-bump');
+    void (btnThrottleUp || gearBeadsEl).offsetWidth;
+    btnThrottleUp?.classList.add('is-cap-bump');
+    gearBeadsEl?.classList.add('is-cap-bump');
+    clearTimeout(capBumpTimer);
+    capBumpTimer = setTimeout(() => {
+      btnThrottleUp?.classList.remove('is-cap-bump');
+      gearBeadsEl?.classList.remove('is-cap-bump');
+    }, 200);
+  };
   const GEAR_BOUNDS_LO = [0, 1000, 10000, 100000, 1000000];
   const GEAR_BOUNDS_HI = [1000, 10000, 100000, 1000000, 134217728];
+  const gearTrackEl = gearBeadsEl ? gearBeadsEl.querySelector('.gear-bead-track') : null;
   function syncGearBeadsUI() {
     if (!gearBeadsEl) return;
     const maxG = Math.max(1, Math.min(5, sim.shipMaxGear || 5));
     const maxMph = Math.max(100, sim.shipRegimeMaxMph || 134217728);
+    const effMaxMph = Math.min(maxMph, GEAR_BOUNDS_HI[maxG - 1]);
     const spd = Math.max(0, sim.shipSpeedMph || 0);
-    // Derive displayed gear smoothly from actual speed (falls back to commanded gear on initial press -> zero flicker!)
     let g = 0;
-    if (spd >= 1 || sim.shipGear > 0) {
-      if (spd <= 1000) g = 1;
-      else if (spd <= 10000) g = 2;
-      else if (spd <= 100000) g = 3;
-      else if (spd <= 1000000) g = 4;
+    const dispSpd = Math.max(spd, sim.shipTargetMph > spd ? sim.shipTargetMph : 0);
+    if (dispSpd >= 1 || sim.shipGear > 0) {
+      if (dispSpd <= 1000) g = 1;
+      else if (dispSpd <= 10000) g = 2;
+      else if (dispSpd <= 100000) g = 3;
+      else if (dispSpd <= 1000000) g = 4;
       else g = 5;
       if (g > maxG) g = maxG;
     }
-    let activeOpQ = 20; // 20..100 integer percent
+    let activeOpQ = 20;
     if (g > 0) {
       const lo = GEAR_BOUNDS_LO[g - 1];
-      const hi = Math.min(GEAR_BOUNDS_HI[g - 1], Math.max(lo + 100, maxMph));
+      const hi = Math.min(GEAR_BOUNDS_HI[g - 1], Math.max(lo + 100, effMaxMph));
       const logBase = Math.max(1, lo > 0 ? lo : 45);
       const logRatio = Math.log(Math.max(logBase, spd) / logBase) / Math.max(0.05, Math.log(Math.max(logBase + 1, hi) / logBase));
       const frac = Math.max(0, Math.min(1, logRatio));
-      // Smoothly ramp active bead opacity from 20% -> 100% as speed builds toward shifting (quantized to 2% steps!)
       activeOpQ = Math.round((0.20 + frac * 0.80) * 50) * 2;
     }
-    const atCap = (sim.shipTargetMph >= maxMph * 0.985) && (g >= maxG);
-    const key = `${g}:${maxG}:${activeOpQ}:${atCap ? 1 : 0}`;
+    const atCap = !!sim.shipAtCap || ((sim.shipTargetMph >= effMaxMph * 0.98) && (g >= maxG));
+    const capKind = atCap ? (sim.shipAeroLimitActive ? 'aero' : (maxG < 5 ? 'well' : 'max')) : 'none';
+    const breaching = (sim.shipBreach || 0) > 0.14;
+    const key = `${g}:${maxG}:${activeOpQ}:${capKind}:${breaching ? 1 : 0}`;
     if (key === lastGearKey) return;
     lastGearKey = key;
 
     gearBeadsEl.dataset.gear = String(g);
     gearBeadsEl.dataset.maxGear = String(maxG);
+    gearBeadsEl.dataset.step = String(sim.shipGearStep || 0);
     gearBeadsEl.classList.toggle('is-at-cap', atCap);
-    if (gearTagEl) gearTagEl.textContent = g > 0 ? `G${g}` : 'N';
+    gearBeadsEl.classList.toggle('is-aero-cap', capKind === 'aero');
+    gearBeadsEl.classList.toggle('is-well-cap', capKind === 'well');
+    gearBeadsEl.classList.toggle('is-breaching', breaching);
+    if (gearTrackEl) gearTrackEl.style.setProperty('--avail-count', String(maxG));
+    if (gearTagEl) {
+      gearTagEl.textContent = g > 0 ? (atCap ? `G${g}·MAX` : `G${g}`) : 'N';
+    }
     for (let i = 0; i < gearBeadNodes.length; i++) {
       const node = gearBeadNodes[i];
       const gearNum = i + 1;
       const avail = gearNum <= maxG;
       node.classList.toggle('is-unavailable', !avail);
-      if (!avail) continue;
+      node.classList.toggle('is-first-locked', !avail && gearNum === maxG + 1);
+      if (!avail) {
+        node.classList.remove('is-lit', 'is-current');
+        node.style.removeProperty('--bead-op');
+        continue;
+      }
       const isBelow = g > 0 && gearNum < g;
       const isCur   = g > 0 && gearNum === g;
       const opVal   = isBelow ? 1.0 : (isCur ? (activeOpQ / 100) : 0.20);
@@ -23881,8 +24251,15 @@
     }
     if (btnThrottleUp) {
       btnThrottleUp.classList.toggle('is-at-limit', atCap);
+      btnThrottleUp.classList.toggle('is-aero-cap', capKind === 'aero');
+      btnThrottleUp.classList.toggle('is-well-cap', capKind === 'well');
+      if (throttleUpLabel) {
+        throttleUpLabel.textContent = atCap ? (maxG < 5 ? '\u25B2' : 'MAX') : '+';
+      }
       btnThrottleUp.title = atCap
-        ? `At G${maxG} ${sim.shipAeroLimitActive ? 'Atmospheric' : 'Gravity-Well'} Limit — Climb Higher to Unlock G${Math.min(5, maxG + 1)}`
+        ? (maxG < 5
+          ? `At G${maxG} ${capKind === 'aero' ? 'Dense Air' : 'Gravity-Well'} Max — Pitch Up & Hold W to Breach into G${maxG + 1}`
+          : 'At 0.2c Maximum Cruise Speed')
         : 'Step Up Speed / Shift Up Gear (W)';
     }
   }
@@ -23908,19 +24285,15 @@
       btnThrottleDown.setAttribute('aria-label', isStop ? 'Stop or Hover Brake' : 'Shift Down Gear');
     }
     if (btnThrottleUp) {
-      if (throttleUpLabel) throttleUpLabel.textContent = '+';
       btnThrottleUp.disabled = false;
-      btnThrottleUp.title = 'Step Up Speed / Shift Up Gear (W)';
       btnThrottleUp.setAttribute('aria-label', 'Step Up Speed');
     }
   }
 
-  // Contextual tap + press-and-hold on [- / Stop] and [+ / Takeoff]
+  // Unified snappy tap + hold on [- / Stop] and [+] (zero stacked 190ms setTimeout dead-air!)
   if (btnThrottleDown) {
-    let downHoldTimer = null;
     const stopDownHold = () => {
-      if (downHoldTimer) { clearTimeout(downHoldTimer); downHoldTimer = null; }
-      sim.keys['KeyS'] = false;
+      if (sim._uiThrottleDir === -1) sim._uiThrottleDir = 0;
       sim.keys['KeyX'] = false;
     };
     btnThrottleDown.addEventListener('pointerdown', (e) => {
@@ -23929,11 +24302,12 @@
       const st = getSpeedBtnState();
       const isStopMode = st === 'landed-taxi' || st === 'air-slow';
       sim.throttleStepDown();
+      lastGearKey = '';
       syncSpeedButtonsUI();
       syncGearBeadsUI();
       updateHUD();
-      stopDownHold();
-      downHoldTimer = setTimeout(() => { sim.keys[isStopMode ? 'KeyX' : 'KeyS'] = true; }, 190);
+      if (isStopMode) sim.keys['KeyX'] = true;
+      else sim._uiThrottleDir = -1;
     });
     btnThrottleDown.addEventListener('pointerup', stopDownHold);
     btnThrottleDown.addEventListener('pointercancel', stopDownHold);
@@ -23941,15 +24315,12 @@
   }
 
   if (btnThrottleUp) {
-    let upHoldTimer = null;
     const stopUpHold = () => {
-      if (upHoldTimer) { clearTimeout(upHoldTimer); upHoldTimer = null; }
-      sim.keys['KeyW'] = false;
+      if (sim._uiThrottleDir === 1) sim._uiThrottleDir = 0;
     };
     btnThrottleUp.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       const st = getSpeedBtnState();
-      stopUpHold();
       if (st === 'landed-idle' || st === 'landed-taxi') {
         sim.initiateTakeOff();
         syncSpeedButtonsUI();
@@ -23957,10 +24328,11 @@
         return;
       }
       sim.throttleStepUp();
+      lastGearKey = '';
       syncSpeedButtonsUI();
       syncGearBeadsUI();
       updateHUD();
-      upHoldTimer = setTimeout(() => { sim.keys['KeyW'] = true; }, 190);
+      sim._uiThrottleDir = 1;
     });
     btnThrottleUp.addEventListener('pointerup', stopUpHold);
     btnThrottleUp.addEventListener('pointercancel', stopUpHold);
@@ -24126,9 +24498,17 @@
     sim.needsRender = true;
   }
 
+  const telThermal    = document.getElementById('telThermal');
+  const telPins       = document.getElementById('telPins');
+  const telImpactData = document.getElementById('telImpactData');
+  const telSpaceNav   = document.getElementById('telSpaceNav');
+
   function syncSpaceNavUI() {
     const mode = sim.warpLockEnabled ? 'warp' : (sim.showPlanetTags ? 'tags' : 'off');
     prefSpaceNav?.querySelectorAll('.pref-seg-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.nav === mode);
+    });
+    telSpaceNav?.querySelectorAll('.pref-seg-btn').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.nav === mode);
     });
   }
@@ -24157,10 +24537,31 @@
       btnThermal.setAttribute('aria-pressed', sim.showThermal ? 'true' : 'false');
     }
     if (prefThermal) prefThermal.setAttribute('aria-checked', sim.showThermal ? 'true' : 'false');
+    if (telThermal)  telThermal.setAttribute('aria-checked', sim.showThermal ? 'true' : 'false');
+    sim.needsRender = true;
+  }
+
+  function setShowImpactPins(on) {
+    sim.showImpactPins = !!on;
+    if (telPins) telPins.setAttribute('aria-checked', sim.showImpactPins ? 'true' : 'false');
+    if (!sim.showImpactPins) hideCraterPinCard();
+    sim.needsRender = true;
+  }
+
+  function setShowImpactData(on) {
+    sim.showImpactData = !!on;
+    if (telImpactData) telImpactData.setAttribute('aria-checked', sim.showImpactData ? 'true' : 'false');
     sim.needsRender = true;
   }
 
   btnThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
+  telThermal?.addEventListener('click', () => setThermalView(!sim.showThermal));
+  telPins?.addEventListener('click', () => setShowImpactPins(!sim.showImpactPins));
+  telImpactData?.addEventListener('click', () => setShowImpactData(!sim.showImpactData));
+  telSpaceNav?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pref-seg-btn');
+    if (btn && btn.dataset.nav) setSpaceNavMode(btn.dataset.nav);
+  });
   btnWarpLock?.addEventListener('click', () => setSpaceNavMode(sim.warpLockEnabled ? 'tags' : 'warp'));
 
   // Living Starship Synth & Distant Impact Audio Toggle (M key or top-right speaker icon)
@@ -24552,6 +24953,7 @@
     }
     if (btnOpenRight && rightPanel) {
       const rightOpen = !rightPanel.classList.contains('collapsed');
+      sim._rightPanelOpen = rightOpen;
       btnOpenRight.classList.toggle('is-active', rightOpen);
       btnOpenRight.setAttribute('aria-expanded', rightOpen ? 'true' : 'false');
     }
@@ -24723,6 +25125,7 @@
         e.preventDefault();
         if (!e.repeat && code === 'KeyW') sim.throttleStepUp();
         if (!e.repeat && code === 'KeyS') sim.throttleStepDown();
+        if (!e.repeat && code === 'KeyX') sim.engageAirbrakeStop();
         sim.keys[code] = true;
         return;
       }
@@ -25255,6 +25658,16 @@
             return;
           }
         }
+        // If Impact Pins are enabled in Overview, clicking right on an impact pin opens its crater readout!
+        if (sim.showImpactPins && sim.impactSites.length > 0) {
+          const pinOv = sim.pickImpactSiteAtScreen(e.clientX, e.clientY, 16);
+          if (pinOv) {
+            const pIdx = sim.impactSites.findIndex(s => s.id === pinOv.id);
+            showCraterPinCard(pinOv, pIdx, e.clientX, e.clientY);
+            return;
+          }
+          hideCraterPinCard();
+        }
       }
       const hit = sim.raycastEarth(e.clientX, e.clientY);
       if (sim.surveyPickMode) {
@@ -25310,11 +25723,12 @@
   simCanvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (sim.mode === 'survey') {
-      // Smooth clamped logarithmic wheel throttle (no macOS trackpad runaway!)
+      // Smooth clamped logarithmic wheel throttle (strictly respects active altitude/aero ceiling!)
       const d = Math.max(-120, Math.min(120, e.deltaY));
+      const wheelMax = Math.max(100, sim.shipRegimeMaxMph || 134217728);
       if (d < 0) {
-        if (sim.shipTargetMph < 10) sim.shipTargetMph = Math.min(50, sim.shipTargetMph + (-d) * 0.25);
-        else sim.shipTargetMph = Math.min(134217728, sim.shipTargetMph * Math.exp(-d * 0.0028));
+        if (sim.shipTargetMph < 10) sim.shipTargetMph = Math.min(Math.min(50, wheelMax), sim.shipTargetMph + (-d) * 0.25);
+        else sim.shipTargetMph = Math.min(wheelMax, sim.shipTargetMph * Math.exp(-d * 0.0028));
         sim.syncGearFromSpeed(sim.shipTargetMph);
         sim.shipThrottlePulse = Math.min(1.0, sim.shipThrottlePulse + Math.min(0.55, (-d) * 0.008));
       } else {
@@ -25409,7 +25823,9 @@
         fltSpeedEl.textContent = spdText;
         lastSpeedText = spdText;
       }
-      const spdCol = sim.shipHeat > 0.55 ? '#ff8b4a' : (sim.shipHeat > 0.18 ? '#ffbe78' : '');
+      const spdCol = sim.shipHeat > 0.55 ? '#ff8b4a'
+        : (sim.shipHeat > 0.18 ? '#ffbe78'
+        : (sim.shipAtCap && (sim.shipMaxGear || 5) < 5 ? (sim.shipAeroLimitActive ? '#ffcb86' : '#8ee4ff') : ''));
       if (hudPrev.scol !== spdCol) { fltSpeedEl.style.color = spdCol; hudPrev.scol = spdCol; }
       if (surveyDockEl) {
         if (hudPrev.da !== altStr) { surveyDockEl.dataset.alt = altStr; hudPrev.da = altStr; }

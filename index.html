@@ -120,7 +120,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=47" />
+  <link rel="stylesheet" href="style.css?v=48" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -424,6 +424,35 @@
             <div class="t-row"><span>Peak Temp</span><strong id="statPeakTemp">5,700 K</strong></div>
             <div class="t-row"><span>Binding E</span><strong id="statBinding">0.0%</strong></div>
             <div class="t-row"><span>Orbit / Esc</span><strong id="statOrbital">0 / 0</strong></div>
+          </div>
+
+          <div class="tel-controls" aria-label="Telemetry Overlays and Navigation">
+            <div class="tel-ctrl-row">
+              <span>Thermal FLIR</span>
+              <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
+                <span class="pref-thumb"></span>
+              </button>
+            </div>
+            <div class="tel-ctrl-row">
+              <span>Impact Pins</span>
+              <button id="telPins" class="pref-switch tel-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle Impact Pins">
+                <span class="pref-thumb"></span>
+              </button>
+            </div>
+            <div class="tel-ctrl-row">
+              <span>Impact Data</span>
+              <button id="telImpactData" class="pref-switch tel-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle Impact Data Rings">
+                <span class="pref-thumb"></span>
+              </button>
+            </div>
+            <div class="tel-ctrl-row tel-ctrl-col">
+              <span>Space Nav</span>
+              <div id="telSpaceNav" class="pref-segmented tel-segmented" role="group" aria-label="Space Navigation Mode">
+                <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
+                <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
+                <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+              </div>
+            </div>
           </div>
 
           <button id="btnLegendToggle" class="legend-toggle" aria-expanded="false">
@@ -1052,7 +1081,7 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=6"></script>
-  <script src="sim.js?v=129"></script>
+  <script src="sound-engine.js?v=7"></script>
+  <script src="sim.js?v=130"></script>
 </body>
 </html>
