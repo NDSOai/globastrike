@@ -1000,82 +1000,43 @@ body.survey-pick-mode #simCanvas {
   background: var(--gear-accent);
   border: 0.75px solid rgba(255, 255, 255, 0.55);
   opacity: var(--bead-op, 0.2);
-  transition: opacity 80ms linear, background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, margin-left 0.22s var(--ease-silk);
+  transition: opacity 80ms linear, background 0.18s ease, box-shadow 0.18s ease, margin-left 0.22s var(--ease-silk);
 }
 
-/* Unavailable upper gears: detached faint hollow rings showing higher gears ready to unlock on climb! */
+/* Unavailable upper gears: detached faint hollow rings (no scaling or pulsing!) */
 .gear-bead.is-unavailable {
   background: transparent;
-  border: 1px solid rgba(210, 232, 255, 0.28);
+  border: 1px solid rgba(210, 232, 255, 0.26);
   opacity: 0.42;
   box-shadow: none;
-  transform: scale(0.92);
 }
 
 .gear-bead.is-first-locked {
   margin-left: 4px;
-  border-color: rgba(210, 234, 255, 0.42);
-  opacity: 0.56;
-}
-
-.gear-beads.is-aero-cap .gear-bead.is-first-locked {
-  border-color: rgba(255, 198, 122, 0.62);
-}
-
-.gear-beads.is-well-cap .gear-bead.is-first-locked {
-  border-color: rgba(142, 228, 255, 0.62);
+  border-color: rgba(210, 234, 255, 0.34);
+  opacity: 0.48;
 }
 
 .gear-bead.is-lit {
   background: var(--gear-accent);
-  border-color: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 0 5px var(--gear-glow);
+  border-color: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 0 4px var(--gear-glow);
 }
 
 .gear-bead.is-current {
-  transform: scale(1.22);
-  box-shadow: 0 0 7px var(--gear-glow), 0 0 2px rgba(255, 255, 255, 0.85);
-}
-
-.gear-beads.is-at-cap .gear-tag {
-  text-shadow: 0 0 7px var(--gear-glow);
-}
-
-.gear-beads.is-aero-cap .gear-tag {
-  color: #ffcb86;
-}
-
-.gear-beads.is-well-cap .gear-tag {
-  color: #8ee4ff;
+  border-color: rgba(255, 255, 255, 0.85);
 }
 
 .speed-step-btn.is-at-limit {
-  opacity: 0.86;
+  width: auto;
+  min-width: 34px;
+  padding: 0 7px;
   font-size: 9.5px;
-  letter-spacing: 0.04em;
-}
-
-.speed-step-btn.is-at-limit.is-aero-cap {
-  color: #ffcb86;
-  border-color: rgba(255, 196, 118, 0.40);
-  background: rgba(255, 168, 76, 0.12);
-}
-
-.speed-step-btn.is-at-limit.is-well-cap {
-  color: #8ee4ff;
-  border-color: rgba(142, 228, 255, 0.40);
-  background: rgba(102, 204, 255, 0.12);
-}
-
-@keyframes capDetentBump {
-  0%   { transform: scale(1); }
-  35%  { transform: scale(0.90); }
-  70%  { transform: scale(1.06); }
-  100% { transform: scale(1); }
-}
-
-.is-cap-bump {
-  animation: capDetentBump 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  font-weight: 560;
+  letter-spacing: 0.02em;
+  color: rgba(220, 236, 255, 0.58);
+  border-color: rgba(215, 236, 255, 0.14);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .fr-val {

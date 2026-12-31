@@ -11570,14 +11570,13 @@
         this.syncGearFromSpeed(this.shipTargetMph);
       }
 
-      // Already at active atmospheric / gravity-well regime ceiling -> tactile limiter detent + visual bump (never silent!)
+      // Already at active atmospheric / gravity-well regime ceiling -> calm limiter detent (no UI pulsing!)
       if (this.shipTargetMph >= effMaxMph * 0.985) {
         this.shipTargetMph = Math.min(this.shipTargetMph, effMaxMph);
         this.syncGearFromSpeed(this.shipTargetMph);
         if (this.shipGear > maxGear) this.shipGear = maxGear;
         if (this.mode === 'survey') {
           this.sound.playThrottleCap(!!this.shipAeroLimitActive);
-          this.onThrottleCapBump?.(!!this.shipAeroLimitActive);
         }
         this.needsRender = true;
         return;
@@ -15253,14 +15252,17 @@
         this._throttleHoldDir = 0;
         this._throttleHoldT = 0;
       } else if (wHeld && !sHeld) {
-        // When actively breaching vertically (br > 0.08), continuous climb ceiling tracker handles acceleration smoothly without discrete click stutter!
+        // When actively breaching vertically (br > 0.08), continuous climb ceiling tracker handles acceleration smoothly!
         if (br <= 0.08) {
+          // Gear-paced hold interval: snappy on ground (G1-G2 ~0.18s), weighted in orbit/deep space (G3 0.45s, G4 0.95s, G5 2.5s -> ~22s to top G5!)
+          const gNow = this.shipGear || 1;
+          const upStepInt = gNow <= 2 ? 0.18 : (gNow === 3 ? 0.45 : (gNow === 4 ? 0.95 : 2.50));
           if (this._throttleHoldDir !== 1) {
             this._throttleHoldDir = 1;
-            this._throttleHoldT = -0.05; // crisp 160ms initial hold pause, then 110ms per 5-step notch!
+            this._throttleHoldT = -0.10;
           } else {
             this._throttleHoldT += dt;
-            if (this._throttleHoldT >= 0.11) {
+            if (this._throttleHoldT >= upStepInt) {
               this._throttleHoldT = 0;
               this.throttleStepUp();
             }
@@ -15604,11 +15606,12 @@
       }
 
       const vEnvMph = Math.min(vDriveMaxMph, vAeroEqMph);
-      // Continuous vertical ascent ceiling tracking: holding W/+/Space pitched up rides the opening envelope cleanly into space!
+      // Continuous vertical ascent ceiling tracking: smoothly breaches atmosphere (~10-12s to space) without rocketing instantaneously into G5 0.2c!
       if (br > 0.05 && breachPush) {
-        const climbCap = spaceHeld ? vEnvMph : vRegimeMph;
+        const climbCap = Math.min(spaceHeld ? vEnvMph : vRegimeMph, 1200000);
         if (this.shipTargetMph < climbCap) {
-          this.shipTargetMph += (climbCap - this.shipTargetMph) * (1 - Math.exp(-dt * (2.2 + br * 2.4)));
+          const climbSpool = this.shipTargetMph > 120000 ? 0.55 : (1.55 + br * 1.45);
+          this.shipTargetMph += (climbCap - this.shipTargetMph) * (1 - Math.exp(-dt * climbSpool));
           this.syncGearFromSpeed(this.shipTargetMph);
         }
       }
@@ -15655,9 +15658,24 @@
         this.shipSpeedMph = Math.max(Math.min(vAeroEqMph, desiredMph), this.shipSpeedMph - dvDragMph - brakeAdd);
         this.shipAeroBrakeG = aDragMps2 / G_SURFACE;
       } else {
-        const accelRate = xHeld ? 8.2 : (desiredMph > this.shipSpeedMph
-          ? (this.shipState === 'atmo' ? ((4.6 + br * 1.4) * (1.0 - denseDrag * 0.45)) : 7.2)
-          : (5.8 + denseDrag * 3.0));
+        let accelRate;
+        if (xHeld) {
+          accelRate = 8.2;
+        } else if (desiredMph > this.shipSpeedMph) {
+          // Weighted relativistic spool curve: snappy on ground (G1-G2), gradual deep-space climb taking >=20s to reach top G5 (0.2c)!
+          if (desiredMph > 1000000 || this.shipSpeedMph > 1000000) {
+            accelRate = 0.125; // ~20-24s smooth relativistic ramp from 1M mph to 134M mph (0.2c)
+          } else if (desiredMph > 100000 || this.shipSpeedMph > 100000) {
+            accelRate = 0.65;  // ~4-5s across G4 (100k -> 1M mph)
+          } else if (desiredMph > 10000 || this.shipSpeedMph > 10000) {
+            accelRate = 1.9;   // ~2s across G3 (10k -> 100k mph)
+          } else {
+            accelRate = this.shipState === 'atmo' ? ((4.2 + br * 1.1) * (1.0 - denseDrag * 0.45)) : 5.4;
+          }
+        } else {
+          // Braking stays crisp and dependable across all speeds
+          accelRate = 5.8 + denseDrag * 3.0;
+        }
         this.shipSpeedMph += (desiredMph - this.shipSpeedMph) * (1 - Math.exp(-dt * accelRate));
         this.shipAeroBrakeG = 0;
       }
@@ -24214,20 +24232,6 @@
   const btnTouchLevelEl   = document.getElementById('btnTouchLevel');
 
   let lastGearKey = '';
-  let capBumpTimer = null;
-  sim.onThrottleCapBump = () => {
-    if (!btnThrottleUp && !gearBeadsEl) return;
-    btnThrottleUp?.classList.remove('is-cap-bump');
-    gearBeadsEl?.classList.remove('is-cap-bump');
-    void (btnThrottleUp || gearBeadsEl).offsetWidth;
-    btnThrottleUp?.classList.add('is-cap-bump');
-    gearBeadsEl?.classList.add('is-cap-bump');
-    clearTimeout(capBumpTimer);
-    capBumpTimer = setTimeout(() => {
-      btnThrottleUp?.classList.remove('is-cap-bump');
-      gearBeadsEl?.classList.remove('is-cap-bump');
-    }, 200);
-  };
   const GEAR_BOUNDS_LO = [0, 1000, 10000, 100000, 1000000];
   const GEAR_BOUNDS_HI = [1000, 10000, 100000, 1000000, 134217728];
   const gearTrackEl = gearBeadsEl ? gearBeadsEl.querySelector('.gear-bead-track') : null;
@@ -24257,9 +24261,7 @@
       activeOpQ = Math.round((0.20 + frac * 0.80) * 50) * 2;
     }
     const atCap = !!sim.shipAtCap || ((sim.shipTargetMph >= effMaxMph * 0.98) && (g >= maxG));
-    const capKind = atCap ? (sim.shipAeroLimitActive ? 'aero' : (maxG < 5 ? 'well' : 'max')) : 'none';
-    const breaching = (sim.shipBreach || 0) > 0.14;
-    const key = `${g}:${maxG}:${activeOpQ}:${capKind}:${breaching ? 1 : 0}`;
+    const key = `${g}:${maxG}:${activeOpQ}:${atCap ? 1 : 0}`;
     if (key === lastGearKey) return;
     lastGearKey = key;
 
@@ -24267,13 +24269,8 @@
     gearBeadsEl.dataset.maxGear = String(maxG);
     gearBeadsEl.dataset.step = String(sim.shipGearStep || 0);
     gearBeadsEl.classList.toggle('is-at-cap', atCap);
-    gearBeadsEl.classList.toggle('is-aero-cap', capKind === 'aero');
-    gearBeadsEl.classList.toggle('is-well-cap', capKind === 'well');
-    gearBeadsEl.classList.toggle('is-breaching', breaching);
     if (gearTrackEl) gearTrackEl.style.setProperty('--avail-count', String(maxG));
-    if (gearTagEl) {
-      gearTagEl.textContent = g > 0 ? (atCap ? `G${g}·MAX` : `G${g}`) : 'N';
-    }
+    if (gearTagEl) gearTagEl.textContent = g > 0 ? `G${g}` : 'N';
     for (let i = 0; i < gearBeadNodes.length; i++) {
       const node = gearBeadNodes[i];
       const gearNum = i + 1;
@@ -24294,15 +24291,13 @@
     }
     if (btnThrottleUp) {
       btnThrottleUp.classList.toggle('is-at-limit', atCap);
-      btnThrottleUp.classList.toggle('is-aero-cap', capKind === 'aero');
-      btnThrottleUp.classList.toggle('is-well-cap', capKind === 'well');
       if (throttleUpLabel) {
-        throttleUpLabel.textContent = atCap ? (maxG < 5 ? '\u25B2' : 'MAX') : '+';
+        throttleUpLabel.textContent = atCap ? 'Max' : '+';
       }
       btnThrottleUp.title = atCap
         ? (maxG < 5
-          ? `At G${maxG} ${capKind === 'aero' ? 'Dense Air' : 'Gravity-Well'} Max — Pitch Up & Hold W to Breach into G${maxG + 1}`
-          : 'At 0.2c Maximum Cruise Speed')
+          ? `At G${maxG} Max — Pitch Up to Climb & Unlock G${maxG + 1}`
+          : 'At G5 Maximum Speed')
         : 'Step Up Speed / Shift Up Gear (W)';
     }
   }
@@ -25866,9 +25861,7 @@
         fltSpeedEl.textContent = spdText;
         lastSpeedText = spdText;
       }
-      const spdCol = sim.shipHeat > 0.55 ? '#ff8b4a'
-        : (sim.shipHeat > 0.18 ? '#ffbe78'
-        : (sim.shipAtCap && (sim.shipMaxGear || 5) < 5 ? (sim.shipAeroLimitActive ? '#ffcb86' : '#8ee4ff') : ''));
+      const spdCol = sim.shipHeat > 0.55 ? '#ff8b4a' : (sim.shipHeat > 0.18 ? '#ffbe78' : '');
       if (hudPrev.scol !== spdCol) { fltSpeedEl.style.color = spdCol; hudPrev.scol = spdCol; }
       if (surveyDockEl) {
         if (hudPrev.da !== altStr) { surveyDockEl.dataset.alt = altStr; hudPrev.da = altStr; }
