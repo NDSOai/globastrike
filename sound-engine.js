@@ -15,13 +15,13 @@
   }
 
   const DEFAULT_ENGINE_TUNE = {
-    wave: 'warm', baseHz: 30, revSpan: 24, subBass: 108, cutoff: 320, reso: 26, drive: 64,
-    fiveCyl: 12, fifth: 18, upper: 10, rasp: 68, turbine: 8, chords: 8,
+    wave: 'warm', baseHz: 30, revSpan: 24, subBass: 110, cutoff: 310, reso: 18, drive: 62,
+    fiveCyl: 6, fifth: 14, upper: 4, rasp: 64, turbine: 0, chords: 0,
     chugHz: 2.3, chugMinHz: 1.7, chugMaxHz: 3.1, chugVar: 62,
     pitchVar: 34, cutVar: 42,
     chugAmt: 72, lope: 78, drift: 58, idleHz: 26, idleLvl: 42, vol: 82,
     // Atmospheric Wind & Cabin Space
-    windVol: 78, windTone: 44, windGust: 56, crackleLvl: 100, cabinSpace: 46,
+    windVol: 78, windTone: 42, windGust: 56, crackleLvl: 100, cabinSpace: 18,
     // Roll / Yaw / Pitch Jets & Flight FX
     jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, foleyLvl: 95,
     // Per-Gear Profiles (0=N, 1=G1 .. 5=G5): custom=false follows automatic progression; custom=true overrides cleanly!
@@ -32,6 +32,11 @@
     const g = Math.max(0, Math.min(5, gearIdx | 0));
     const baseHz = tn.baseHz !== undefined ? tn.baseHz : 48;
     const idleHz = tn.idleHz !== undefined ? tn.idleHz : 42;
+    const baseChugAmt = tn.chugAmt !== undefined ? tn.chugAmt : 48;
+    const baseCutoff  = tn.cutoff  !== undefined ? tn.cutoff  : 380;
+    const baseSubBass = tn.subBass !== undefined ? tn.subBass : 78;
+    const baseRasp    = tn.rasp    !== undefined ? tn.rasp    : 36;
+    const baseTurbine = tn.turbine !== undefined ? tn.turbine : 0;
     const cMin = tn.chugMinHz !== undefined ? tn.chugMinHz : Math.max(0.8, (tn.chugHz || 4.4) * 0.78);
     const cMax = tn.chugMaxHz !== undefined ? tn.chugMaxHz : Math.min(18.0, (tn.chugHz || 4.4) * 1.24);
     const lo = Math.min(cMin, cMax), hi = Math.max(cMin, cMax);
@@ -41,10 +46,10 @@
         pitchHz: Math.round(idleHz),
         chugMinHz: +(Math.max(0.8, lo * 0.56)).toFixed(1),
         chugMaxHz: +(Math.max(1.4, hi * 0.68)).toFixed(1),
-        chugAmt: Math.round(Math.max(14, (tn.chugAmt || 48) * 0.55)),
-        cutoff: Math.round(Math.max(115, (tn.cutoff || 380) * 0.44)),
-        subBass: Math.round(Math.max(20, (tn.subBass || 78) * 0.78)),
-        rasp: Math.round(Math.max(4, (tn.rasp || 36) * 0.28)),
+        chugAmt: Math.round(Math.max(0, baseChugAmt * 0.55)),
+        cutoff: Math.round(Math.max(115, baseCutoff * 0.44)),
+        subBass: Math.round(Math.max(0, baseSubBass * 0.78)),
+        rasp: Math.round(Math.max(0, baseRasp * 0.28)),
         turbine: 0
       };
     }
@@ -56,11 +61,11 @@
       pitchHz: Math.round(Math.max(24, Math.min(160, baseHz + g * (baseHz * 0.135)))),
       chugMinHz: +(Math.max(0.8, Math.min(18.0, lo * gScale))).toFixed(1),
       chugMaxHz: +(Math.max(1.0, Math.min(18.0, hi * gScale * 1.08))).toFixed(1),
-      chugAmt: Math.round(Math.max(0, Math.min(100, (tn.chugAmt || 48) * chugAmtScale))),
-      cutoff: Math.round(Math.max(90, Math.min(2400, (tn.cutoff || 380) * cutScale))),
-      subBass: Math.round(Math.max(0, Math.min(140, tn.subBass !== undefined ? tn.subBass : 78))),
-      rasp: Math.round(Math.max(0, Math.min(120, (tn.rasp || 36) * (0.85 + g * 0.06)))),
-      turbine: Math.round(Math.max(0, Math.min(120, (tn.turbine || 24) * (0.55 + g * 0.18))))
+      chugAmt: Math.round(Math.max(0, Math.min(100, baseChugAmt * chugAmtScale))),
+      cutoff: Math.round(Math.max(90, Math.min(2400, baseCutoff * cutScale))),
+      subBass: Math.round(Math.max(0, Math.min(140, baseSubBass))),
+      rasp: Math.round(Math.max(0, Math.min(120, baseRasp * (0.85 + g * 0.06)))),
+      turbine: Math.round(Math.max(0, Math.min(120, baseTurbine * (0.55 + g * 0.18))))
     };
   }
 
@@ -143,7 +148,7 @@
   }
 
   const ENGINE_FACTORY_PRESETS = [
-    { id: 'builtin:continent',   name: 'Diesel Continent', builtin: true, data: normalizeEngineTune({ wave: 'warm', baseHz: 30, revSpan: 24, subBass: 108, cutoff: 320, reso: 26, drive: 64, fiveCyl: 12, fifth: 18, upper: 10, rasp: 68, turbine: 8, chords: 8, chugHz: 2.3, chugMinHz: 1.7, chugMaxHz: 3.1, chugVar: 62, pitchVar: 34, cutVar: 42, chugAmt: 72, lope: 78, drift: 58, idleHz: 26, idleLvl: 42, vol: 82, windVol: 78, windTone: 44, windGust: 56, jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, cabinSpace: 46 }) },
+    { id: 'builtin:continent',   name: 'Diesel Continent', builtin: true, data: normalizeEngineTune({ wave: 'warm', baseHz: 30, revSpan: 24, subBass: 110, cutoff: 310, reso: 18, drive: 62, fiveCyl: 6, fifth: 14, upper: 4, rasp: 64, turbine: 0, chords: 0, chugHz: 2.3, chugMinHz: 1.7, chugMaxHz: 3.1, chugVar: 62, pitchVar: 34, cutVar: 42, chugAmt: 72, lope: 78, drift: 58, idleHz: 26, idleLvl: 42, vol: 82, windVol: 78, windTone: 42, windGust: 56, jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, cabinSpace: 18 }) },
     { id: 'builtin:audi',        name: 'Inline-5 Sport',  builtin: true, data: normalizeEngineTune({ wave: 'velvet', baseHz: 48, revSpan: 42, subBass: 78,  cutoff: 400, reso: 36, drive: 48, fiveCyl: 64, fifth: 46, upper: 38, rasp: 36, turbine: 24, chords: 38, chugHz: 4.4, chugAmt: 48, lope: 46, drift: 36, idleHz: 42, idleLvl: 34, vol: 78, windVol: 75, windTone: 52, windGust: 48, jetsVol: 95, jetsPunch: 68, jetsTone: 55, jetsWidth: 85, burbleLvl: 95, cabinSpace: 34 }) },
     { id: 'builtin:podracer',    name: 'Twin-Chug',       builtin: true, data: normalizeEngineTune({ wave: 'hollow', baseHz: 40, revSpan: 36, subBass: 84,  cutoff: 540, reso: 72, drive: 66, fiveCyl: 30, fifth: 38, upper: 30, rasp: 64, turbine: 32, chords: 22, chugHz: 5.8, chugAmt: 90, lope: 82, drift: 44, idleHz: 36, idleLvl: 36, vol: 84, windVol: 88, windTone: 58, windGust: 72, jetsVol: 105, jetsPunch: 88, jetsTone: 62, jetsWidth: 92, burbleLvl: 115, cabinSpace: 28 }) },
     { id: 'builtin:v8',          name: 'Muscle V8',       builtin: true, data: normalizeEngineTune({ wave: 'warm',   baseHz: 36, revSpan: 32, subBass: 92,  cutoff: 380, reso: 46, drive: 72, fiveCyl: 16, fifth: 64, upper: 26, rasp: 56, turbine: 10, chords: 14, chugHz: 4.1, chugAmt: 76, lope: 88, drift: 48, idleHz: 34, idleLvl: 38, vol: 82, windVol: 72, windTone: 44, windGust: 54, jetsVol: 92, jetsPunch: 78, jetsTone: 46, jetsWidth: 80, burbleLvl: 120, cabinSpace: 32 }) },
@@ -174,7 +179,7 @@
 
     static defaultState() {
       return {
-        version: 3,
+        version: 4,
         activeEngineId: ENGINE_FACTORY_PRESETS[0].id,
         activeStrikeId: STRIKE_FACTORY_PRESETS[0].id,
         userEngine: [],
@@ -192,10 +197,10 @@
         const normStr = (p) => ({ id: p.id, name: p.name, builtin: false, data: normalizeStrikeTune(p.data) });
         const savedVer = parsed.version || 1;
         let actEng = typeof parsed.activeEngineId === 'string' ? parsed.activeEngineId : ENGINE_FACTORY_PRESETS[0].id;
-        // Migrate old factory default ('builtin:audi') cleanly to new 'builtin:continent' while preserving any custom user preset!
-        if (savedVer < 3 && actEng === 'builtin:audi') actEng = 'builtin:continent';
+        // Migrate old factory default ('builtin:audi') cleanly to 'builtin:continent' while preserving any custom user preset!
+        if (savedVer < 4 && actEng === 'builtin:audi') actEng = 'builtin:continent';
         return {
-          version: 3,
+          version: 4,
           activeEngineId: actEng,
           activeStrikeId: typeof parsed.activeStrikeId === 'string' ? parsed.activeStrikeId : STRIKE_FACTORY_PRESETS[0].id,
           userEngine: Array.isArray(parsed.userEngine) ? parsed.userEngine.filter(p => p && p.id && p.name && p.data).map(normEng) : [],
@@ -766,16 +771,16 @@
         this.nozzleBuf = nozzleBuf;
         this.hissBuf = nozzleBuf;
 
-        // 5. RESONANT AIRFRAME WIND & VORTEX BUFFER (3.6s stereo seamless loop: Karman eddies + warm low-Q fuselage cavity modes!)
+        // 5. NON-TONAL AIRFRAME WIND & VORTEX BUFFER (3.6s stereo seamless loop: Karman eddies + softly damped air pressure, ZERO whine!)
         const wLen = Math.floor(sr * 3.6);
         const windBuf = ctx.createBuffer(2, wLen, sr);
         for (let ch = 0; ch < 2; ch++) {
           const wd = windBuf.getChannelData(ch);
           const wTail = new Float32Array(fadeLen);
-          // 3 soft low-Q aerodynamic fuselage cavity modes (broad warm airframe pressure, ZERO metallic hum!)
-          const fModes = ch === 0 ? [148, 410, 980] : [160, 440, 1040];
-          const rModes = [0.945, 0.925, 0.890];
-          const gModes = [0.46, 0.32, 0.18];
+          // 3 heavily damped, non-ringing aerodynamic air-body contours (broad warm pressure, ZERO pitched whine!)
+          const fModes = ch === 0 ? [118, 280, 580] : [126, 298, 615];
+          const rModes = [0.84, 0.78, 0.70];
+          const gModes = [0.28, 0.16, 0.07];
           const a1 = fModes.map((f, m) => -2 * rModes[m] * Math.cos(6.283185 * f / sr));
           const a2 = rModes.map(r => r * r);
           const s1 = [0, 0, 0], s2 = [0, 0, 0];
@@ -863,7 +868,7 @@
         }
         this.jitterBuf = jitterBuf;
 
-        // 7B. PHYSICAL HEAVY MARINE-DIESEL PRIME MOVER BUFFER (4.6s stereo seamless loop: stochastic compression-ignition cylinder strokes + iron manifold resonance, ZERO synth buzz!)
+        // 7B. PHYSICAL HEAVY MARINE-DIESEL PRIME MOVER BUFFER (4.6s stereo seamless loop: solid cast-iron compression-ignition strokes, ZERO tinny ping!)
         const dLen = Math.floor(sr * 4.6);
         const dieselBuf = ctx.createBuffer(2, dLen, sr);
         for (let ch = 0; ch < 2; ch++) {
@@ -876,34 +881,35 @@
             const jitterSec = ((Math.random() - 0.5) * 0.024) + (ch === 1 ? 0.011 : 0);
             const tStart = Math.max(0, Math.floor(((s / nStrokes) * 4.6 + jitterSec) * sr));
             const amp = 0.68 + Math.random() * 0.52;
-            // Slight stroke-to-stroke compression pitch & knock variation (genuine heavy diesel lope!)
-            const thumpHz = 38 + Math.random() * 14;
-            const barkHz  = 96 + Math.random() * 38;
-            const knockHz = 275 + Math.random() * 165;
-            const strokeSamps = Math.floor(sr * 0.165);
-            let kLp = 0, pLp = 0;
+            // Solid heavy cast-iron stroke variation (zero ringing metallic sine pings!)
+            const thumpHz = 34 + Math.random() * 13;
+            const chestHz = 68 + Math.random() * 26;
+            const strokeSamps = Math.floor(sr * 0.175);
+            let kLp1 = 0, kLp2 = 0, bLp = 0, pLp = 0;
             for (let i = 0; i < strokeSamps; i++) {
               const idx = tStart + i;
               if (idx >= fullD.length) break;
               const t = i / sr;
-              const atk = i < 24 ? (i / 24) : 1.0;
-              // 1. Heavy piston/crank pressure slam (38-52 Hz)
-              const thump = Math.sin(6.283185 * thumpHz * t + 0.5 * Math.exp(-t * 28)) * Math.exp(-t / 0.058) * 0.92;
-              // 2. Cast-iron exhaust manifold chest bark (96-134 Hz)
-              const bark  = Math.sin(6.283185 * barkHz * t) * Math.exp(-t / 0.036) * 0.54;
-              // 3. Diesel compression-ignition knock transient (275-440 Hz damped broadband ping)
+              const atk = i < 28 ? (i / 28) : 1.0;
+              // 1. Massive piston/crank pressure slam (34-47 Hz)
+              const thump = Math.sin(6.283185 * thumpHz * t + 0.55 * Math.exp(-t * 24)) * Math.exp(-t / 0.064) * 0.96;
+              // 2. Thick damped cast-iron manifold chest punch (68-94 Hz + low-mid air thud)
               const rawN = Math.random() * 2 - 1;
-              kLp = kLp * 0.72 + rawN * 0.28;
-              const knock = (Math.sin(6.283185 * knockHz * t) * 0.45 + kLp * 0.85) * Math.exp(-t / 0.014) * 0.48;
-              // 4. Exhaust stack hot-gas breath tail
-              pLp = pLp * 0.93 + rawN * 0.07;
-              const puff = pLp * Math.exp(-t / 0.075) * 0.62;
-              fullD[idx] += (thump + bark + knock + puff) * atk * amp;
+              bLp = bLp * 0.89 + rawN * 0.11;
+              const chest = (Math.sin(6.283185 * chestHz * t) * 0.34 + bLp * 1.45) * Math.exp(-t / 0.032) * 0.56;
+              // 3. Pure broadband mechanical diesel compression crunch (2-pole warm LP noise, ZERO hollow metal ping!)
+              kLp1 = kLp1 * 0.78 + rawN * 0.22;
+              kLp2 = kLp2 * 0.74 + kLp1 * 0.26;
+              const crunch = kLp2 * Math.exp(-t / 0.013) * 0.92;
+              // 4. Heavy exhaust stack hot-gas breath tail
+              pLp = pLp * 0.945 + rawN * 0.055;
+              const puff = pLp * Math.exp(-t / 0.082) * 0.74;
+              fullD[idx] += (thump + chest + crunch + puff) * atk * amp;
             }
           }
           // Warm asymmetric cast-iron manifold saturation + seamless loop crossfade
-          for (let i = 0; i < dLen; i++) dd[i] = Math.tanh(fullD[i] * 0.82);
-          for (let i = 0; i < fadeLen; i++) dTail[i] = Math.tanh(fullD[dLen + i] * 0.82);
+          for (let i = 0; i < dLen; i++) dd[i] = Math.tanh(fullD[i] * 0.84);
+          for (let i = 0; i < fadeLen; i++) dTail[i] = Math.tanh(fullD[dLen + i] * 0.84);
           for (let i = 0; i < fadeLen; i++) {
             const ang = (i / fadeLen) * halfPi;
             dd[i] = dd[i] * Math.sin(ang) + dTail[i] * Math.cos(ang);
@@ -912,36 +918,40 @@
         normStereo(dieselBuf, 0.34, 0.94);
         this.dieselBuf = dieselBuf;
 
-        // 7C. TECTONIC CONTINENT HULL & SKY-DISPLACEMENT SUB-RUMBLE BUFFER (5.2s stereo seamless loop: cavernous moving landmass mass!)
+        // 7C. TECTONIC CONTINENT HULL & SKY-DISPLACEMENT SUB-RUMBLE BUFFER (5.2s stereo seamless loop: massive non-hollow earth/sky mass!)
         const hlLen = Math.floor(sr * 5.2);
         const hullBuf = ctx.createBuffer(2, hlLen, sr);
         for (let ch = 0; ch < 2; ch++) {
           const hd = hullBuf.getChannelData(ch);
           const hTail = new Float32Array(fadeLen);
-          // 3 ultra-low structural cavity modes (colossal moving steel/stone mass: 46 Hz, 84 Hz, 138 Hz)
-          const hModes = ch === 0 ? [44, 82, 136] : [47, 86, 141];
-          const hr = [0.9965, 0.9945, 0.9920];
-          const hg = [1.0, 0.56, 0.28];
+          // Heavily damped sub-tectonic body (pole radii <= 0.925: ZERO hollow steel-drum/trash-can ring!)
+          const hModes = ch === 0 ? [40, 72] : [43, 76];
+          const hr = [0.925, 0.885];
+          const hg = [0.36, 0.16];
           const ha1 = hModes.map((f, m) => -2 * hr[m] * Math.cos(6.283185 * f / sr));
           const ha2 = hr.map(r => r * r);
-          const hs1 = [0, 0, 0], hs2 = [0, 0, 0];
-          let subW = 0, midW = 0, dcH = 0;
+          const hs1 = [0, 0], hs2 = [0, 0];
+          let sub1 = 0, sub2 = 0, sub3 = 0, body1 = 0, body2 = 0, dcH = 0;
           const phH = ch * 1.9;
           for (let i = 0; i < hlLen + fadeLen; i++) {
             const x = Math.random() * 2 - 1;
-            subW = subW * 0.9945 + x * 0.0055; // cavernous 30-75 Hz pressure billows
-            midW = midW * 0.968 + x * 0.032;
+            // Cascaded 3-pole ultra-deep pressure billows (30-85 Hz) + warm non-resonant sky displacement (85-190 Hz)
+            sub1 = sub1 * 0.986 + x * 0.014;
+            sub2 = sub2 * 0.982 + sub1 * 0.018;
+            sub3 = sub3 * 0.976 + sub2 * 0.024;
+            body1 = body1 * 0.945 + x * 0.055;
+            body2 = body2 * 0.930 + body1 * 0.070;
             const tSec = i / sr;
-            const swell = 0.68 + 0.32 * Math.sin(6.283185 * (1 / 5.2) * tSec + phH) * Math.cos(6.283185 * (2 / 5.2) * tSec + 0.7);
+            const swell = 0.70 + 0.30 * Math.sin(6.283185 * (1 / 5.2) * tSec + phH) * Math.cos(6.283185 * (2 / 5.2) * tSec + 0.7);
             let cav = 0;
-            for (let m = 0; m < 3; m++) {
-              const y = midW * 0.028 - ha1[m] * hs1[m] - ha2[m] * hs2[m];
+            for (let m = 0; m < 2; m++) {
+              const y = body2 * 0.08 - ha1[m] * hs1[m] - ha2[m] * hs2[m];
               hs2[m] = hs1[m]; hs1[m] = y;
               cav += y * hg[m];
             }
-            const rawH = (subW * 8.5 + cav * 1.15) * swell;
+            const rawH = (sub3 * 22.0 + body2 * 3.4 + cav * 0.45) * swell;
             dcH = dcH * 0.9985 + rawH * 0.0015;
-            const out = Math.tanh((rawH - dcH) * 1.15);
+            const out = Math.tanh((rawH - dcH) * 1.12);
             if (i < hlLen) hd[i] = out;
             else hTail[i - hlLen] = out;
           }
@@ -978,28 +988,28 @@
         const cBuf = burbleBuf;
         const hBuf = nozzleBuf;
 
-        // 3. Pre-baked 0.18s Dark Cockpit Cabin Impulse Response (tight hull glue, lower CPU!)
-        const irLen = Math.floor(sr * 0.18);
+        // 3. Pre-baked 0.16s Plush Insulated Bridge Cabin Impulse Response (tight non-boxy glue, ZERO hollow metal slap!)
+        const irLen = Math.floor(sr * 0.16);
         const irBuf = ctx.createBuffer(2, irLen, sr);
         for (let ch = 0; ch < 2; ch++) {
           const d = irBuf.getChannelData(ch);
           let sm = 0;
           for (let i = 0; i < irLen; i++) {
             const t = i / irLen;
-            const env = Math.pow(1 - t, 3.2) * (i < 160 ? (i / 160) : 1.0);
+            const env = Math.pow(1 - t, 3.6) * (i < 180 ? (i / 180) : 1.0);
             const r = (Math.random() * 2 - 1) * env;
-            sm += (r - sm) * (0.16 - t * 0.10); // warm dark cockpit absorption
-            d[i] = sm * 0.9;
+            sm += (r - sm) * (0.11 - t * 0.075); // plush heavily-damped bridge absorption
+            d[i] = sm * 0.85;
           }
         }
         const cabinReverb = ctx.createConvolver();
         cabinReverb.buffer = irBuf;
         const reverbHP = ctx.createBiquadFilter();
         reverbHP.type = 'highpass';
-        reverbHP.frequency.value = 260;
+        reverbHP.frequency.value = 340;
         reverbHP.Q.value = 0.707;
         const cabinWet = ctx.createGain();
-        cabinWet.gain.value = 0.14;
+        cabinWet.gain.value = 0.07;
 
         // 4. Studio Mastering Bus (14.5 kHz silk ceiling -> punch-preserving glue comp -> true-peak safety limiter -> post-limiter masterOut!)
         const masterLP = ctx.createBiquadFilter();
@@ -1094,9 +1104,9 @@
 
         const mudNotchEQ = ctx.createBiquadFilter();
         mudNotchEQ.type = 'peaking';
-        mudNotchEQ.frequency.value = 285;
-        mudNotchEQ.Q.value = 1.05;
-        mudNotchEQ.gain.value = -4.5;
+        mudNotchEQ.frequency.value = 310;
+        mudNotchEQ.Q.value = 0.95;
+        mudNotchEQ.gain.value = -5.5;
 
         const fatigueDipEQ = ctx.createBiquadFilter();
         fatigueDipEQ.type = 'peaking';
@@ -1406,15 +1416,15 @@
         windShearGain.gain.value = 0.0001;
         windShearSrc.connect(windShearHP).connect(windShearLP).connect(windShearGain).connect(windBus);
 
-        // Wind Layer 3: Resonant Slipstream Edge / Haunting Mars Canyon Whistle / Reentry Plasma Roar
+        // Wind Layer 3: Broad Silky Slipstream Edge / Reentry Plasma Rush (low-Q non-tonal so it NEVER whines!)
         const windWhistleSrc = ctx.createBufferSource();
         windWhistleSrc.buffer = windBuf;
         windWhistleSrc.loop = true;
         windWhistleSrc.playbackRate.value = 0.96;
         const windWhistleBP = ctx.createBiquadFilter();
         windWhistleBP.type = 'bandpass';
-        windWhistleBP.frequency.value = 1550;
-        windWhistleBP.Q.value = 5.2;
+        windWhistleBP.frequency.value = 1050;
+        windWhistleBP.Q.value = 1.35;
         const windWhistleGain = ctx.createGain();
         windWhistleGain.gain.value = 0.0001;
         windWhistleSrc.connect(windWhistleBP).connect(windWhistleGain).connect(windBus);
@@ -1474,14 +1484,14 @@
         warpGain.connect(cabinReverb);
 
         // 8. Pre-Allocated Zero-GC Per-Maneuver Signature Buses
-        // 8A. Speed Up: Sporty Intake Valve & Induction / Turbo Spool Overtone
+        // 8A. Speed Up: Deep Diesel Induction Grunt & Intake Breath (warm triangle, low-Q — ZERO mid-high whine!)
         const intakeOsc = ctx.createOscillator();
-        intakeOsc.type = 'sawtooth';
-        intakeOsc.frequency.value = 180;
+        intakeOsc.type = 'triangle';
+        intakeOsc.frequency.value = 110;
         const intakeFilt = ctx.createBiquadFilter();
         intakeFilt.type = 'bandpass';
-        intakeFilt.frequency.value = 420;
-        intakeFilt.Q.value = 2.5;
+        intakeFilt.frequency.value = 260;
+        intakeFilt.Q.value = 1.15;
         const intakeAirSrc = ctx.createBufferSource();
         intakeAirSrc.buffer = hBuf;
         intakeAirSrc.loop = true;
@@ -2112,9 +2122,9 @@
         n.gChordA.gain.setTargetAtTime(Math.max(0.0001, chordScale * activeMix * (0.018 + inSpace * 0.145 + bankLoad * 0.035)), now, 0.08);
         n.gChordB.gain.setTargetAtTime(Math.max(0.0001, chordScale * activeMix * (0.012 + inSpace * 0.105 + turnMag * 0.025)), now, 0.08);
 
-        // Sculpted De-Hummed Cockpit Bass & Mid-Notch EQ
-        n.bodyEQ.gain.setTargetAtTime(1.4 + pitchUp * 0.5 - pitchDown * 0.3 + inSpace * 0.5, now, 0.065);
-        if (n.mudNotchEQ) n.mudNotchEQ.gain.setTargetAtTime(-4.5 - idleOnly * 1.2 + thUp * 0.8, now, 0.065);
+        // Sculpted De-Hummed Cockpit Bass & Hollow-Boxiness Notch EQ
+        n.bodyEQ.gain.setTargetAtTime(1.5 + pitchUp * 0.5 - pitchDown * 0.3 + inSpace * 0.5, now, 0.065);
+        if (n.mudNotchEQ) n.mudNotchEQ.gain.setTargetAtTime(-5.5 - idleOnly * 1.0 + thUp * 0.6, now, 0.065);
 
         // Normalized Pre-Shaper Drive Headroom [0.24..0.82] so WaveShaper stays inside smooth tanh tube knee
         const driveNorm = tn.drive / 100.0;
@@ -2185,12 +2195,12 @@
         // Unified Ignition Pitch-Bark across entire harmonic bank
         n.lfoPitchGain.gain.setTargetAtTime((17.0 + dLope * 8.0) * dChug, now, 0.045);
 
-        // Post-VCF Combustion Exhaust Rasp (+4.5 dB texture lift, strongly chug-pulsed + puffs on combustion stutters!)
+        // Post-VCF Combustion Exhaust Stack Breath (broad low-Q so it sounds like heavy diesel air, ZERO hollow pipe honk!)
         const effRaspPct = nSlot.rasp * idleOnly + gSlot.rasp * activeMix;
         const raspScale = effRaspPct / 100.0;
-        n.gritFilter.frequency.setTargetAtTime(320 + rpm * 410 + strain * 230 + (gSlot.cutoff / 1600) * 390 + this._rwTilt * 90, now, 0.045);
-        n.gritFilter.Q.setTargetAtTime(1.15 + resoScale * 0.65, now, 0.055);
-        const gritBase = (idleOnly * 0.42 + activeMix) * raspScale * (0.165 + rpm * 0.145 + thUp * 0.14 + misfire * 0.18) * (0.52 + inAtmo * 0.48);
+        n.gritFilter.frequency.setTargetAtTime(240 + rpm * 300 + strain * 180 + (gSlot.cutoff / 1600) * 320 + this._rwTilt * 75, now, 0.045);
+        n.gritFilter.Q.setTargetAtTime(0.76 + resoScale * 0.30, now, 0.055);
+        const gritBase = (idleOnly * 0.40 + activeMix) * raspScale * (0.155 + rpm * 0.135 + thUp * 0.13 + misfire * 0.16) * (0.52 + inAtmo * 0.48);
         n.gritVca.gain.setTargetAtTime(Math.max(0.0001, gritBase), now, 0.040);
         n.lfoGritGain.gain.setTargetAtTime(Math.max(0.0001, gritBase * 0.95 * Math.min(1.0, 0.30 + dChug * 1.1)), now, 0.040);
 
@@ -2200,24 +2210,25 @@
           n.panner.pan.setTargetAtTime(pan, now, 0.08);
         }
 
-        // Tunable 3-Harmonic Turbine / Ion Spool Overtone (completely muted in Neutral, halved ceiling 0.085 so it never whines!)
+        // Tunable 3-Harmonic Turbine / Ion Spool Overtone (strictly silent when turbine=0 so zero whine!)
         const effTurbPct = nSlot.turbine * idleOnly + gSlot.turbine * activeMix;
         const turbineScale = effTurbPct / 100.0;
         const strainFreq = f0 * (3.0 + gear * 0.58) + rpm * 165 + speedIntensity * 260 + (st.takeoffSpool || 0) * 120;
         n.strainOsc.frequency.setTargetAtTime(strainFreq, now, 0.055);
         n.strainLP.frequency.setTargetAtTime(Math.min(3000, strainFreq * 1.9), now, 0.055);
-        n.strainLP.Q.setTargetAtTime(1.25 + turbineScale * 0.75, now, 0.065);
-        n.strainGain.gain.setTargetAtTime(Math.max(0.0001, activeMix * Math.min(0.085, (0.020 + rpm * 0.038 + strain * 0.028 + speedIntensity * 0.025) * turbineScale * 1.15)), now, 0.060);
+        n.strainLP.Q.setTargetAtTime(1.15 + turbineScale * 0.55, now, 0.065);
+        const strainLvl = turbineScale <= 0.005 ? 0.0001 : Math.max(0.0001, activeMix * Math.min(0.085, (0.020 + rpm * 0.038 + strain * 0.028 + speedIntensity * 0.025) * turbineScale * 1.15));
+        n.strainGain.gain.setTargetAtTime(strainLvl, now, 0.060);
 
         // ---- Per-Maneuver Signature Buses ----
-        // 1. Speed Up: Sporty Intake Valve & Induction / Turbo Spool
+        // 1. Speed Up: Deep Diesel Induction Grunt & Pressurized Intake Breath
         const intakeActive = thUp > 0.015;
-        const intakeOscHz = f0 * 3.0 + thUp * 165 + speedIntensity * 75;
+        const intakeOscHz = f0 * 2.0 + thUp * 85 + speedIntensity * 40;
         n.intakeOsc.frequency.setTargetAtTime(intakeOscHz, now, 0.045);
-        n.intakeFilt.frequency.setTargetAtTime(380 + thUp * 640 + speedIntensity * 240, now, 0.045);
-        n.intakeGain.gain.setTargetAtTime(intakeActive ? Math.min(0.075, thUp * 0.065 * (0.50 + inAtmo * 0.50)) : 0.0001, now, 0.045);
-        n.intakeAirFilt.frequency.setTargetAtTime(960 + thUp * 1150, now, 0.050);
-        n.intakeAirGain.gain.setTargetAtTime(intakeActive ? Math.min(0.048, thUp * 0.042 * inAtmo) : 0.0001, now, 0.050);
+        n.intakeFilt.frequency.setTargetAtTime(240 + thUp * 380 + speedIntensity * 160, now, 0.045);
+        n.intakeGain.gain.setTargetAtTime(intakeActive ? Math.min(0.045, thUp * 0.040 * (0.50 + inAtmo * 0.50)) : 0.0001, now, 0.045);
+        n.intakeAirFilt.frequency.setTargetAtTime(760 + thUp * 820, now, 0.050);
+        n.intakeAirGain.gain.setTargetAtTime(intakeActive ? Math.min(0.042, thUp * 0.038 * inAtmo) : 0.0001, now, 0.050);
 
         // 2. Speed Down / Rev Release: Exotic Exhaust Overrun Burble + Retro-Brake Sigh (tunable via burbleLvl!)
         const burbleScale = (tn.burbleLvl !== undefined ? tn.burbleLvl : 90) / 90.0;
@@ -2382,19 +2393,19 @@
           shearLP = Math.max(650, Math.min(6400, (720 + Math.pow(spdWindNorm, 1.15) * 4400 + qDrive * 900 + bankLoad * 520) * toneMul * (isDenseWorld ? 0.76 : 1.0)));
           shearLvl = Math.min(0.24, (ambientBreeze * 0.45 + motionEnergy * 0.155 * (0.45 + densWeight * 0.55)));
 
-          // Layer 3: Slipstream Edge / Haunting Mars Canyon Whistle / Reentry Plasma Roar
-          if (heat > 0.08) {
-            whistleHz = 1150 + heat * 1650 + windToneNorm * 420;
-            whistleQ = 3.2 + heat * 2.4;
-            whistleLvl = Math.min(0.19, heat * 0.165);
+          // Layer 3: Broad Non-Tonal Air Rush / Reentry Plasma Roar (capped Q <= 2.2 so it NEVER creates a constant whine!)
+          if (heat > 0.10) {
+            whistleHz = 880 + heat * 1150 + windToneNorm * 320;
+            whistleQ = 1.65 + heat * 0.55;
+            whistleLvl = Math.min(0.15, (heat - 0.10) * 0.165);
           } else if (isThinAir) {
-            whistleHz = (980 + spdWindNorm * 1150 + bankLoad * 240) * (0.78 + windToneNorm * 0.45);
-            whistleQ = 5.4 + windGustNorm * 2.2;
-            whistleLvl = Math.min(0.13, (0.025 + motionEnergy * 0.088));
+            whistleHz = (760 + spdWindNorm * 780 + bankLoad * 180) * (0.78 + windToneNorm * 0.36);
+            whistleQ = 1.55 + windGustNorm * 0.35;
+            whistleLvl = Math.min(0.048, (0.008 + motionEnergy * 0.036));
           } else {
-            whistleHz = (1350 + spdWindNorm * 1450 + transonicPeak * 320) * (0.76 + windToneNorm * 0.48);
-            whistleQ = 4.6 + transonicPeak * 1.8;
-            whistleLvl = Math.min(0.10, motionEnergy * (0.022 + windToneNorm * 0.042 + transonicPeak * 0.045));
+            whistleHz = (880 + spdWindNorm * 820 + transonicPeak * 260) * (0.78 + windToneNorm * 0.36);
+            whistleQ = 1.15 + transonicPeak * 0.65;
+            whistleLvl = Math.min(0.045, motionEnergy * (0.006 + windToneNorm * 0.012) + transonicPeak * 0.034);
           }
 
           visWindHz = shearLP;
