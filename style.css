@@ -1613,20 +1613,22 @@ body.bright-world .impact-toast {
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  padding: 11px 13px 10px 14px;
+  min-height: 42px;
+  padding: 10px 12px 10px 14px;
   border-bottom: 1px solid var(--surface-hairline);
 }
 
 .header-title-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .header-icon {
-  width: 13.5px;
-  height: 13.5px;
+  width: 14px;
+  height: 14px;
   color: rgba(185, 228, 255, 0.84);
+  flex-shrink: 0;
 }
 
 .panel-header h2 {
@@ -1635,28 +1637,27 @@ body.bright-world .impact-toast {
   letter-spacing: -0.015em;
 }
 
-#surveyPanel .panel-body,
-#rightPanel .panel-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-#surveyPanel .control-group,
-#rightPanel .metric-grid,
-#rightPanel .legend-toggle {
-  margin-top: 0;
-  margin-bottom: 0;
-}
-
+/* Unified Side-Panel Design System across Strike, Globe, Survey & Telemetry */
 .panel-body {
   flex: 1;
   min-height: 0;
-  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px 13px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(210, 235, 255, 0.22) transparent;
+}
+
+.panel-body .control-group,
+.panel-body .metric-grid,
+.panel-body .legend-toggle,
+.panel-body .impactor-drawer,
+.panel-body .launch-action-row {
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .divider {
@@ -1844,16 +1845,20 @@ select::picker-icon {
   pointer-events: none;
 }
 
-/* Compact Sliders */
+/* Compact Sliders & Control Groups */
 .control-group {
-  margin-bottom: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
 }
 
 .control-row {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 3px;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
 }
 
 .control-row label {
@@ -3633,12 +3638,13 @@ body.bright-world .touch-roll-cluster {
   }
 
   .panel-header {
-    min-height: 44px;
-    padding: 10px 12px 9px 13px;
+    min-height: 46px;
+    padding: 10px 11px 10px 13px;
   }
 
   .panel-body {
-    padding: 10px 12px 12px;
+    padding: 11px 12px 12px;
+    gap: 10px;
   }
 
   body.survey-mode .top-bar .brand-logo {

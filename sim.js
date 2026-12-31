@@ -20118,9 +20118,22 @@
         this.camPos[1] = this.shipPos[1];
         this.camPos[2] = this.shipPos[2];
 
-        const totPitch = this.shipBufPitch + this.shipSwayPitch;
-        const totRoll  = this.shipBufRoll  + this.shipSwayRoll;
-        const totYaw   = this.shipSwayYaw;
+        // Slow, organic buoyant hover sway when stopped or crawling at very low speed (NOT a jittery shake!)
+        let hoverPitch = 0, hoverRoll = 0, hoverYaw = 0;
+        if (!this.splashBackdrop) {
+          const spdNow = this.shipSpeedMph || 0;
+          const hoverW = Math.max(0, 1.0 - spdNow / 140.0);
+          if (hoverW > 0.001) {
+            const ht = this.simTime || 0;
+            const sw = hoverW * hoverW;
+            hoverPitch = (Math.sin(ht * 0.56) * 0.65 + Math.sin(ht * 1.11 + 1.4) * 0.35) * 0.0044 * sw;
+            hoverRoll  = (Math.sin(ht * 0.42 + 0.8) * 0.70 + Math.cos(ht * 0.87) * 0.30) * 0.0056 * sw;
+            hoverYaw   = Math.sin(ht * 0.31 + 2.1) * 0.0024 * sw;
+          }
+        }
+        const totPitch = this.shipBufPitch + this.shipSwayPitch + hoverPitch;
+        const totRoll  = this.shipBufRoll  + this.shipSwayRoll  + hoverRoll;
+        const totYaw   = this.shipSwayYaw  + hoverYaw;
         if (Math.abs(totPitch) > 1e-5 || Math.abs(totRoll) > 1e-5 || Math.abs(totYaw) > 1e-5) {
           camFwdV = norm3(rotateAroundAxis(this.shipFwd, this.shipRight, totPitch, this._camFwdTmp));
           camUpV  = norm3(rotateAroundAxis(this.shipUp, this.shipRight, totPitch, this._camUpTmp));
@@ -26727,7 +26740,7 @@
         { title: 'Orbit & Inspect', desc: isTouchCopy ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
         { title: 'Configure Strike', desc: 'Open Strike on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
         { title: 'Aim & Strike', desc: isTouchCopy ? 'Tap Choose Target, tap anywhere on the planet to aim, then tap Strike on the bottom bar.' : 'Click Choose Target, click anywhere on the planet to aim, then click Strike on the bottom bar.' },
-        { title: 'Cutaway & Worlds', desc: 'Open Globe on the left to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet in Strike.' }
+        { title: 'Cutaway & Worlds', desc: 'Open Globe on the left to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet.' }
       ]
     },
     survey: {
