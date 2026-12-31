@@ -15,17 +15,24 @@
   }
 
   const DEFAULT_ENGINE_TUNE = {
-    wave: 'warm', baseHz: 30, revSpan: 24, subBass: 110, cutoff: 310, reso: 18, drive: 62,
-    fiveCyl: 6, fifth: 14, upper: 4, rasp: 64, turbine: 0, chords: 0,
-    chugHz: 2.3, chugMinHz: 1.7, chugMaxHz: 3.1, chugVar: 62,
-    pitchVar: 34, cutVar: 42,
-    chugAmt: 72, lope: 78, drift: 58, idleHz: 26, idleLvl: 42, vol: 82,
+    wave: 'warm', baseHz: 43, revSpan: 24, subBass: 18, cutoff: 340, reso: 28, drive: 14,
+    fiveCyl: 105, fifth: 104, upper: 118, rasp: 43, turbine: 0, chords: 16,
+    chugHz: 9.05, chugMinHz: 8.1, chugMaxHz: 10, chugVar: 45,
+    pitchVar: 71, cutVar: 78,
+    chugAmt: 34, lope: 79, drift: 50, idleHz: 26, idleLvl: 42, vol: 59,
     // Atmospheric Wind & Cabin Space
-    windVol: 78, windTone: 42, windGust: 56, crackleLvl: 100, cabinSpace: 18,
+    windVol: 18, windTone: 0, windGust: 28, crackleLvl: 100, cabinSpace: 18,
     // Roll / Yaw / Pitch Jets & Flight FX
     jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, foleyLvl: 95,
-    // Per-Gear Profiles (0=N, 1=G1 .. 5=G5): custom=false follows automatic progression; custom=true overrides cleanly!
-    gearMap: null
+    // Custom 6-Gear Profiles (0=N, 1=G1 .. 5=G5) baked from Diesel Continent Custom!
+    gearMap: [
+      { custom: true, pitchHz: 26,  chugMinHz: 0.8,  chugMaxHz: 1.4,  chugAmt: 2,  cutoff: 90,  subBass: 0,  rasp: 18, turbine: 0 },
+      { custom: true, pitchHz: 70,  chugMinHz: 1.3,  chugMaxHz: 3.7,  chugAmt: 9,  cutoff: 140, subBass: 17, rasp: 27, turbine: 0 },
+      { custom: true, pitchHz: 38,  chugMinHz: 1.7,  chugMaxHz: 3.4,  chugAmt: 24, cutoff: 298, subBass: 61, rasp: 3,  turbine: 0 },
+      { custom: true, pitchHz: 74,  chugMinHz: 5.2,  chugMaxHz: 8.5,  chugAmt: 10, cutoff: 330, subBass: 13, rasp: 62, turbine: 0 },
+      { custom: true, pitchHz: 92,  chugMinHz: 11.1, chugMaxHz: 13.4, chugAmt: 24, cutoff: 285, subBass: 7,  rasp: 34, turbine: 0 },
+      { custom: true, pitchHz: 112, chugMinHz: 7.5,  chugMaxHz: 8.6,  chugAmt: 2,  cutoff: 350, subBass: 7,  rasp: 9,  turbine: 2 }
+    ]
   };
 
   function computeAutoGearProfile(tn, gearIdx) {
@@ -2652,86 +2659,70 @@
       } catch (_) {}
     }
 
-    // Glued Heavy Starship / Mechanical Gear-Shift (deep chest thunk + DSG upshift exhaust brap + pneumatic wastegate hiss!)
+    // Colossal House-Sized Mechanical Planetary Gear-Shift (deep structural two-stage KA-THUNK + low hydraulic sigh, ZERO pop/click!)
     triggerGearShift(dir, inAtmo) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
         const foleyScale = (this.tune.foleyLvl !== undefined ? this.tune.foleyLvl : 95) / 95.0;
         if (foleyScale <= 0.02) return;
-        const bodyScale = (0.44 + inAtmo * 0.56) * foleyScale;
+        const bodyScale = (0.52 + inAtmo * 0.48) * foleyScale;
 
-        // 1. Clean mechanical engagement thunk (no sub-reverb mud!)
+        // 1. Primary Colossal Sub-Thud (deep bulkhead gear disengage/engage heave: 58 -> 21 Hz, 340ms)
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(dir > 0 ? 84 : 68, now);
-        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 32 : 26, now + 0.14);
+        sub.frequency.setValueAtTime(dir > 0 ? 58 : 48, now);
+        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 21 : 18, now + 0.28);
         const sg = ctx.createGain();
-        sg.gain.setValueAtTime(0.001, now);
-        sg.gain.linearRampToValueAtTime(0.165 * bodyScale, now + 0.009);
-        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.17);
+        sg.gain.setValueAtTime(0.0008, now);
+        sg.gain.linearRampToValueAtTime(0.24 * bodyScale, now + 0.018);
+        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
         sub.connect(sg).connect(this.nodes.master);
-        sub.start(now); sub.stop(now + 0.19);
+        sub.start(now); sub.stop(now + 0.38);
         this._autoDisconnect(sub, sg);
 
-        // 2. Crisp 22ms metallic dog-box latch click
-        const pop = ctx.createOscillator();
-        pop.type = 'triangle';
-        pop.frequency.setValueAtTime(dir > 0 ? 1180 : 860, now);
-        pop.frequency.exponentialRampToValueAtTime(dir > 0 ? 390 : 270, now + 0.022);
-        const pg = ctx.createGain();
-        pg.gain.setValueAtTime(0.001, now);
-        pg.gain.linearRampToValueAtTime(0.055 * bodyScale, now + 0.003);
-        pg.gain.exponentialRampToValueAtTime(0.0008, now + 0.030);
-        pop.connect(pg).connect(this.nodes.master);
-        pg.connect(this.nodes.cabinReverb);
-        pop.start(now); pop.stop(now + 0.038);
-        this._autoDisconnect(pop, pg);
+        // 2. Delayed Second-Stage Steel-Tooth Lock Clunk (+68ms, strictly low-passed <= 230 Hz -> massive thud, ZERO click/pop!)
+        const tLock = now + 0.068;
+        const lockOsc = ctx.createOscillator();
+        lockOsc.type = 'triangle';
+        lockOsc.frequency.setValueAtTime(dir > 0 ? 132 : 104, tLock);
+        lockOsc.frequency.exponentialRampToValueAtTime(dir > 0 ? 38 : 30, tLock + 0.19);
+        const lockLp = ctx.createBiquadFilter();
+        lockLp.type = 'lowpass';
+        lockLp.frequency.setValueAtTime(230, tLock);
+        lockLp.frequency.exponentialRampToValueAtTime(88, tLock + 0.21);
+        lockLp.Q.value = 1.25;
+        const lg = ctx.createGain();
+        lg.gain.setValueAtTime(0.0008, tLock);
+        lg.gain.linearRampToValueAtTime(0.18 * bodyScale, tLock + 0.014);
+        lg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.24);
+        lockOsc.connect(lockLp).connect(lg).connect(this.nodes.master);
+        lg.connect(this.nodes.cabinReverb);
+        lockOsc.start(tLock); lockOsc.stop(tLock + 0.28);
+        this._autoDisconnect(lockOsc, lockLp, lg);
 
-        // 2B. Snappy 52ms DSG exhaust ignition-cut brap on upshift!
-        if (dir > 0) {
-          const brap = ctx.createOscillator();
-          brap.type = 'sawtooth';
-          brap.frequency.setValueAtTime(125, now + 0.004);
-          brap.frequency.exponentialRampToValueAtTime(72, now + 0.056);
-          const bFlt = ctx.createBiquadFilter();
-          bFlt.type = 'bandpass';
-          bFlt.frequency.setValueAtTime(340, now + 0.004);
-          bFlt.frequency.exponentialRampToValueAtTime(210, now + 0.056);
-          bFlt.Q.value = 1.6;
-          const bg = ctx.createGain();
-          bg.gain.setValueAtTime(0.0008, now + 0.004);
-          bg.gain.linearRampToValueAtTime(0.095 * bodyScale, now + 0.014);
-          bg.gain.exponentialRampToValueAtTime(0.0008, now + 0.062);
-          brap.connect(bFlt).connect(bg).connect(this.nodes.master);
-          bg.connect(this.nodes.cabinReverb);
-          brap.start(now + 0.004); brap.stop(now + 0.068);
-          this._autoDisconnect(brap, bFlt, bg);
-        }
-
-        // 3. Pressurized pneumatic blow-off / wastegate hiss
-        if (this.hissBuf) {
+        // 3. Heavy Damped Hydraulic / Cavernous Casing Sigh (low-passed 360 -> 115 Hz, no bright hiss!)
+        if (this.noiseBuf) {
           const src = ctx.createBufferSource();
-          src.buffer = this.hissBuf;
+          src.buffer = this.noiseBuf;
           const flt = ctx.createBiquadFilter();
-          flt.type = 'bandpass';
-          flt.frequency.setValueAtTime(dir > 0 ? 1650 : 940, now);
-          flt.frequency.exponentialRampToValueAtTime(dir > 0 ? 540 : 320, now + 0.22);
-          flt.Q.value = 1.35;
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(dir > 0 ? 360 : 270, now + 0.03);
+          flt.frequency.exponentialRampToValueAtTime(115, now + 0.34);
+          flt.Q.value = 0.9;
           const g = ctx.createGain();
-          const hissGain = (dir > 0 ? 0.082 : 0.068) * (0.38 + inAtmo * 0.62) * foleyScale;
-          g.gain.setValueAtTime(0.001, now);
-          g.gain.linearRampToValueAtTime(hissGain, now + 0.016);
-          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+          g.gain.setValueAtTime(0.0008, now + 0.03);
+          g.gain.linearRampToValueAtTime(0.088 * bodyScale, now + 0.075);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
           src.connect(flt).connect(g).connect(this.nodes.master);
           g.connect(this.nodes.cabinReverb);
-          src.start(now, Math.random() * 2.2); src.stop(now + 0.26);
+          src.start(now + 0.03, Math.random() * 2.0); src.stop(now + 0.40);
           this._autoDisconnect(src, flt, g);
         }
       } catch (_) {}
     }
 
-    // Tactile pneumatic detent thunk + low hiss on discrete +/-/W/S throttle steps (suppressed right next to gear shifts!)
+    // Deep damped mechanical detent thump on discrete +/-/W/S throttle steps (zero pop/click!)
     playThrottleStep(dir, inAtmo = 0.8) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
@@ -2744,30 +2735,30 @@
 
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(dir > 0 ? 74 : 60, now);
-        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 32 : 26, now + 0.11);
+        sub.frequency.setValueAtTime(dir > 0 ? 54 : 44, now);
+        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 22 : 19, now + 0.15);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.0008, now);
-        sg.gain.linearRampToValueAtTime(0.095 * foleyScale, now + 0.008);
-        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+        sg.gain.linearRampToValueAtTime(0.115 * foleyScale, now + 0.014);
+        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
         sub.connect(sg).connect(this.nodes.master);
-        sub.start(now); sub.stop(now + 0.14);
+        sub.start(now); sub.stop(now + 0.20);
         this._autoDisconnect(sub, sg);
 
         if (this.noiseBuf) {
           const src = ctx.createBufferSource();
           src.buffer = this.noiseBuf;
           const flt = ctx.createBiquadFilter();
-          flt.type = 'bandpass';
-          flt.frequency.setValueAtTime(dir > 0 ? 390 : 285, now);
-          flt.frequency.exponentialRampToValueAtTime(dir > 0 ? 150 : 112, now + 0.16);
-          flt.Q.value = 1.25;
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(dir > 0 ? 220 : 175, now);
+          flt.frequency.exponentialRampToValueAtTime(85, now + 0.17);
+          flt.Q.value = 0.95;
           const ng = ctx.createGain();
           ng.gain.setValueAtTime(0.0008, now);
-          ng.gain.linearRampToValueAtTime(0.062 * foleyScale * (0.42 + inAtmo * 0.58), now + 0.015);
-          ng.gain.exponentialRampToValueAtTime(0.0006, now + 0.17);
+          ng.gain.linearRampToValueAtTime(0.055 * foleyScale * (0.45 + inAtmo * 0.55), now + 0.018);
+          ng.gain.exponentialRampToValueAtTime(0.0006, now + 0.19);
           src.connect(flt).connect(ng).connect(this.nodes.master);
-          src.start(now, Math.random() * 1.8); src.stop(now + 0.19);
+          src.start(now, Math.random() * 1.8); src.stop(now + 0.21);
           this._autoDisconnect(src, flt, ng);
         }
       } catch (_) {}
