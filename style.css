@@ -635,22 +635,24 @@ body.survey-mode .top-actions {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 6px 9px;
-  border-radius: 10px;
-  border: 1px solid rgba(220, 240, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-muted);
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 240, 255, 0.22);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.092), rgba(255, 255, 255, 0.045));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
   font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 540;
+  font-size: 11px;
+  font-weight: 560;
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, border-radius 0.22s var(--ease-silk), box-shadow 0.18s ease;
 }
 
 .more-toggle-btn:hover {
-  background: rgba(220, 242, 255, 0.085);
-  color: var(--text-primary);
-  border-color: rgba(220, 240, 255, 0.22);
+  background: linear-gradient(180deg, rgba(220, 242, 255, 0.14), rgba(220, 242, 255, 0.075));
+  color: #ffffff;
+  border-color: rgba(220, 240, 255, 0.36);
 }
 
 .more-toggle-btn .legend-chev {
@@ -658,12 +660,12 @@ body.survey-mode .top-actions {
 }
 
 .impactor-drawer.is-open .more-toggle-btn {
-  border-radius: 10px 10px 0 0;
-  background: linear-gradient(180deg, rgba(72, 168, 232, 0.22), rgba(28, 76, 128, 0.24));
-  border-color: rgba(164, 224, 255, 0.32);
-  border-bottom-color: rgba(164, 224, 255, 0.20);
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(180deg, rgba(72, 168, 232, 0.24), rgba(28, 76, 128, 0.26));
+  border-color: rgba(164, 224, 255, 0.36);
+  border-bottom-color: rgba(164, 224, 255, 0.22);
   color: #eef9ff;
-  box-shadow: inset 0 1px 0 rgba(235, 250, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(235, 250, 255, 0.20);
 }
 
 .more-toggle-btn[aria-expanded="true"] .legend-chev {
@@ -1693,25 +1695,27 @@ select::picker-icon {
 .glass-select {
   width: 100%;
   min-width: 0;
+  height: 32px;
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
-  background-image: none;
-  padding: 6px 28px 6px 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(220, 242, 255, 0.16);
+  padding: 0 30px 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 242, 255, 0.24);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.048));
   background-color: rgba(16, 24, 36, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 11px;
-  font-weight: 540;
+  font-weight: 560;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
 .glass-select::-ms-expand {
@@ -1719,7 +1723,8 @@ select::picker-icon {
 }
 
 .glass-select:hover {
-  border-color: rgba(215, 244, 255, 0.34);
+  border-color: rgba(215, 244, 255, 0.40);
+  background: linear-gradient(180deg, rgba(220, 242, 255, 0.14), rgba(220, 242, 255, 0.075));
   background-color: rgba(24, 36, 52, 0.85);
 }
 

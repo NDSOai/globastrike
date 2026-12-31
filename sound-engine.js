@@ -16,7 +16,7 @@
 
   const DEFAULT_ENGINE_TUNE = {
     wave: 'warm', baseHz: 43, revSpan: 24, subBass: 18, cutoff: 340, reso: 28, drive: 14,
-    fiveCyl: 105, fifth: 104, upper: 118, rasp: 43, turbine: 0, chords: 16,
+    fiveCyl: 22, fifth: 20, upper: 14, rasp: 43, turbine: 0, chords: 0,
     chugHz: 9.05, chugMinHz: 8.1, chugMaxHz: 10, chugVar: 45,
     pitchVar: 71, cutVar: 78,
     chugAmt: 34, lope: 79, drift: 50, idleHz: 26, idleLvl: 42, vol: 59,
@@ -24,14 +24,14 @@
     windVol: 18, windTone: 0, windGust: 28, crackleLvl: 100, cabinSpace: 18,
     // Roll / Yaw / Pitch Jets & Flight FX
     jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, foleyLvl: 95,
-    // Custom 6-Gear Profiles (0=N, 1=G1 .. 5=G5) baked from Diesel Continent Custom!
+    // Custom 6-Gear Profiles (0=N, 1=G1 .. 5=G5) baked from Diesel Continent Custom (whirring overtones tamed!)
     gearMap: [
       { custom: true, pitchHz: 26,  chugMinHz: 0.8,  chugMaxHz: 1.4,  chugAmt: 2,  cutoff: 90,  subBass: 0,  rasp: 18, turbine: 0 },
       { custom: true, pitchHz: 70,  chugMinHz: 1.3,  chugMaxHz: 3.7,  chugAmt: 9,  cutoff: 140, subBass: 17, rasp: 27, turbine: 0 },
       { custom: true, pitchHz: 38,  chugMinHz: 1.7,  chugMaxHz: 3.4,  chugAmt: 24, cutoff: 298, subBass: 61, rasp: 3,  turbine: 0 },
       { custom: true, pitchHz: 74,  chugMinHz: 5.2,  chugMaxHz: 8.5,  chugAmt: 10, cutoff: 330, subBass: 13, rasp: 62, turbine: 0 },
       { custom: true, pitchHz: 92,  chugMinHz: 11.1, chugMaxHz: 13.4, chugAmt: 24, cutoff: 285, subBass: 7,  rasp: 34, turbine: 0 },
-      { custom: true, pitchHz: 112, chugMinHz: 7.5,  chugMaxHz: 8.6,  chugAmt: 2,  cutoff: 350, subBass: 7,  rasp: 9,  turbine: 2 }
+      { custom: true, pitchHz: 112, chugMinHz: 7.5,  chugMaxHz: 8.6,  chugAmt: 2,  cutoff: 350, subBass: 7,  rasp: 9,  turbine: 0 }
     ]
   };
 
@@ -3233,40 +3233,39 @@
 
         if (kind === 'tick') {
           // Fine encoder wheel micro-detent (crisp 3ms dry click)
-          fireCarbonSnap(now, 3750, 1.85, 0.030, 1.18);
+          fireCarbonSnap(now, 4100, 1.95, 0.028, 1.22);
           return;
         }
 
         if (kind === 'confirm') {
-          // Tactile switch snap + low carbon seating thock + crisp 38ms fixed relay fifth (880 + 1320 Hz)
-          fireCarbonSnap(now, 3050, 1.35, 0.056, 1.04);
-          fireFixedThock(now, 175, 0.036, 0.012, 'sine');
-          fireFixedThock(now + 0.003, 880, 0.022, 0.042, 'sine');
-          fireFixedThock(now + 0.006, 1320, 0.014, 0.038, 'sine');
+          // Crisp PBT mechanical switch click + dry wooden mid-thock (NO bass kick!) + subtle relay ping
+          fireCarbonSnap(now, 3650, 1.55, 0.054, 1.12);
+          fireFixedThock(now, 460, 0.022, 0.008, 'triangle');
+          fireFixedThock(now + 0.003, 980, 0.018, 0.032, 'sine');
+          fireFixedThock(now + 0.006, 1470, 0.011, 0.028, 'sine');
           return;
         }
 
         if (kind === 'cancel') {
-          // Dry muted low double-tap (carbon key release feel)
-          fireCarbonSnap(now, 1450, 1.25, 0.044, 0.86);
-          fireFixedThock(now, 155, 0.028, 0.011, 'triangle');
-          fireCarbonSnap(now + 0.022, 920, 1.40, 0.026, 0.74);
+          // Dry muted mechanical key-up clack (NO low drum thump!)
+          fireCarbonSnap(now, 2150, 1.45, 0.042, 0.94);
+          fireFixedThock(now, 340, 0.018, 0.007, 'triangle');
+          fireCarbonSnap(now + 0.018, 1450, 1.55, 0.024, 0.82);
           return;
         }
 
         if (kind === 'toggleOn' || kind === 'toggleOff') {
-          // Crisp 2-stage mechanical avionics rocker switch ("click-clack", 11ms apart!)
+          // Crisp 2-stage mechanical keycap switch ("click-thock", 9ms apart, zero bass thump!)
           const isOn = kind === 'toggleOn';
-          fireCarbonSnap(now, isOn ? 2750 : 2300, 1.50, 0.042, isOn ? 1.02 : 0.92);
-          fireCarbonSnap(now + 0.011, isOn ? 3850 : 1850, 1.65, 0.048, isOn ? 1.14 : 0.84);
-          fireFixedThock(now + 0.011, isOn ? 1420 : 960, 0.014, 0.012, 'triangle');
-          fireFixedThock(now, isOn ? 210 : 160, 0.022, 0.009, 'sine');
+          fireCarbonSnap(now, isOn ? 3350 : 2700, 1.65, 0.042, isOn ? 1.08 : 0.96);
+          fireCarbonSnap(now + 0.009, isOn ? 4300 : 2250, 1.75, 0.046, isOn ? 1.18 : 0.88);
+          fireFixedThock(now + 0.009, isOn ? 520 : 390, 0.016, 0.007, 'triangle');
           return;
         }
 
-        // Default 'click': razor-clean mechanical micro-switch (crisp carbon snap + 9ms damped matte housing thock!)
-        fireCarbonSnap(now, 2950, 1.40, 0.052, 1.02);
-        fireFixedThock(now, 195, 0.026, 0.009, 'sine');
+        // Default 'click': razor-clean mechanical keycap click/thock (zero bass kick!)
+        fireCarbonSnap(now, 3550, 1.55, 0.050, 1.10);
+        fireFixedThock(now, 430, 0.019, 0.007, 'triangle');
       } catch (_) {}
     }
 
