@@ -1084,11 +1084,13 @@ body.survey-pick-mode #simCanvas {
 }
 
 .legend-drawer-body {
-  padding: 8px 9px 9px;
+  padding: 0;
 }
 
 .legend-drawer-body .layer-legend {
   margin-top: 0;
+  padding-top: 0;
+  border-top: none;
 }
 
 .dock-strike-group {
@@ -2069,24 +2071,39 @@ input[type="range"]::-moz-range-thumb {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin-top: 7px;
-  padding-top: 6px;
-  border-top: 1px solid var(--surface-hairline);
+  gap: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  overflow: hidden;
 }
 
 .layer-legend li {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 3px 8px;
-  padding: 6px 9px;
-  border-radius: 8px;
-  font-size: 10.5px;
-  line-height: 1.3;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 4px rgba(0, 0, 0, 0.24);
+  gap: 6px;
+  min-height: 23px;
+  padding: 3px 9px;
+  border-radius: 0;
+  font-size: 10px;
+  line-height: 1.2;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: filter 0.14s ease;
+}
+
+.layer-legend li:first-child {
+  border-top: none;
+}
+
+.layer-legend li:hover,
+.layer-legend li:focus-visible {
+  filter: brightness(1.10);
+  outline: none;
 }
 
 .layer-legend li.is-dark-stripe {
@@ -2096,39 +2113,46 @@ input[type="range"]::-moz-range-thumb {
 
 .layer-legend li.is-light-stripe {
   color: #0b1322;
-  border-color: rgba(12, 22, 38, 0.16);
+  border-top-color: rgba(12, 22, 38, 0.14);
   text-shadow: 0 0 8px rgba(255, 255, 255, 0.82), 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .layer-legend b {
-  font-weight: 660;
+  font-weight: 640;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
-.layer-legend .leg-meta {
+.layer-legend .leg-badges {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 3px;
-  margin-left: auto;
-  text-align: right;
-  font-size: 9.8px;
-  font-weight: 540;
-  opacity: 0.94;
+  flex-shrink: 0;
 }
 
-/* Periodic-table element badge inside Layers & Seismic stripes */
+.layer-legend .leg-info-dot {
+  font-size: 9px;
+  opacity: 0.62;
+  margin-left: 2px;
+  font-weight: 600;
+}
+
+/* Periodic-table element badge inside Layers & Seismic slices */
 .el-badge {
   appearance: none;
   display: inline-flex;
   align-items: baseline;
   gap: 1px;
-  padding: 1px 4.5px;
-  margin: 0 1px;
-  border-radius: 4px;
+  padding: 0.5px 4px;
+  margin: 0;
+  border-radius: 3.5px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 8.8px;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: 0.01em;
@@ -2254,6 +2278,30 @@ input[type="range"]::-moz-range-thumb {
   font-size: 10.5px;
   line-height: 1.4;
   color: rgba(224, 238, 255, 0.84);
+}
+
+.el-tip-layer-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  margin-bottom: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.el-tip-meta {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #9ad8ff;
+  margin: 2px 0 6px;
+}
+
+.el-tip-seismic {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(220, 240, 255, 0.12);
+  font-size: 9.8px;
+  line-height: 1.38;
+  color: rgba(196, 224, 255, 0.86);
 }
 
 #spawnAltWrap.is-overridden {
@@ -3177,9 +3225,15 @@ body.bright-world .touch-roll-cluster {
     font-size: 12px;
   }
 
+  .layer-legend li {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
   .el-badge {
-    padding: 3px 6px;
-    font-size: 10px;
+    padding: 2px 5.5px;
+    font-size: 9.5px;
   }
 
   .pref-thumb {

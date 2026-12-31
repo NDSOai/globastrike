@@ -24949,34 +24949,91 @@
         return `<button type="button" class="el-badge${isSingle ? '' : ' is-compound'}" data-el="${key}" aria-label="${info.name} (${info.sym})">${isSingle ? `<sup>${info.num}</sup>` : ''}${info.sym}</button>`;
       };
 
-      const badgeElements = (str) => {
-        if (!str) return '';
-        const TOKEN_RE = /H₂SO₄|H₂O|CO₂|CH₄|NH₃|FeS|N₂|H₂|\b(?:Fe|Ni|He|CO|Hydrogen|Helium|Iron|Nickel|Sulfur|Nitrogen)\b|(?<![A-Za-z])(H)(?=→)|(?<=-)(S)(?=\b)/g;
+      const extractElementKeys = (str) => {
+        if (!str) return [];
+        const TOKEN_RE = /H₂SO₄|H₂O|CO₂|CH₄|NH₃|FeS|N₂|H₂|\b(?:Fe|Ni|He|CO|Hydrogen|Helium|Iron|Nickel|Sulfur|Nitrogen|Methane|Ammonia|Water)\b|(?<![A-Za-z])(H)(?=→)|(?<=-)(S)(?=\b)/g;
         const WORD_MAP = {
           'H₂SO₄': 'H2SO4', 'H₂O': 'H2O', 'CO₂': 'CO2', 'CH₄': 'CH4', 'NH₃': 'NH3',
           'FeS': 'FeS', 'N₂': 'N2', 'H₂': 'H2', 'Fe': 'Fe', 'Ni': 'Ni', 'He': 'He', 'CO': 'CO',
           'H': 'H', 'S': 'S',
-          'Hydrogen': 'H', 'Helium': 'He', 'Iron': 'Fe', 'Nickel': 'Ni', 'Sulfur': 'S', 'Nitrogen': 'N'
+          'Hydrogen': 'H', 'Helium': 'He', 'Iron': 'Fe', 'Nickel': 'Ni', 'Sulfur': 'S', 'Nitrogen': 'N',
+          'Methane': 'CH4', 'Ammonia': 'NH3', 'Water': 'H2O'
         };
-        return str.replace(TOKEN_RE, (m) => {
+        const seen = new Set();
+        const out = [];
+        str.replace(TOKEN_RE, (m) => {
           const k = WORD_MAP[m];
-          return k ? makeElBadge(k) : m;
+          if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+          return m;
         });
+        return out;
       };
 
-      const fmtLayerMeta = (meta) => {
-        if (!meta) return meta;
+      const describeLayer = (name, meta) => {
+        const n = (name || '').toLowerCase();
+        const m = (meta || '').toLowerCase();
+        let summary = 'Distinct interior or atmospheric shell that responds to impact shockwaves and thermal heating.';
+        if (n.includes('fusion core')) summary = 'Ultra-dense nuclear furnace fusing hydrogen into helium under immense gravity and heat.';
+        else if (n.includes('radiative')) summary = 'Dense plasma shell where photons bounce for thousands of years carrying energy outward.';
+        else if (n.includes('convective')) summary = 'Boiling plasma currents that rise, cool, and sink to transport stellar heat to the surface.';
+        else if (n.includes('photosphere')) summary = 'Visible glowing surface of the star patterned with continent-sized boiling plasma granules.';
+        else if (n.includes('corona')) summary = 'Superheated outer plasma halo streaming outward as the solar wind.';
+        else if (n.includes('inner core')) summary = 'Crushing pressure locks this scorching metal sphere solid even at surface-of-the-Sun temperatures.';
+        else if (n.includes('outer core') || (n.includes('liquid') && n.includes('core'))) summary = 'Churning molten metal shell whose currents generate the planet’s protective magnetic field.';
+        else if (n.includes('core')) summary = 'Dense central heart of the world where the heaviest metals and rocks sank during formation.';
+        else if (n.includes('lower mantle')) summary = 'High-pressure solid silicate rock slowly creeping over millions of years under huge impacts.';
+        else if (n.includes('upper mantle')) summary = 'Rigid-to-ductile silicate rock just beneath the crust; melts locally when massive craters excavate it.';
+        else if (n.includes('metallic hydrogen')) summary = 'Hydrogen crushed so hard it turns into an electrically conductive liquid metal, powering giant magnetic fields.';
+        else if (n.includes('superionic') || n.includes('ionic ice')) summary = 'Exotic hot, high-pressure water-ammonia-methane ice mantle that conducts electricity.';
+        else if (n.includes('mantle')) summary = 'Thick intermediate shell between the core and outer crust that absorbs and transmits deep shockwaves.';
+        else if (n.includes('ocean')) summary = 'Liquid water layer that flashes to steam plumes and massive tsunami waves on impact.';
+        else if (n.includes('dual crust')) summary = 'Thin, dense basalt ocean floor (~7 km) paired with thick, buoyant granite continents (~40 km).';
+        else if (n.includes('crust') || n.includes('regolith') || n.includes('ice shell') || n.includes('bedrock')) summary = 'Brittle outer shell that fractures into craters, ejecta rays, and tectonic cracks when struck.';
+        else if (n.includes('cloud') || n.includes('band') || n.includes('deck') || n.includes('storm') || n.includes('haze')) summary = 'Suspended weather and aerosol layer where incoming impactors superheat, airburst, and punch shock holes.';
+        else if (n.includes('atmosphere')) summary = 'Gaseous envelope that creates aerodynamic drag, atmospheric heating, shockwaves, and sky scattering.';
+        else if (n.includes('rubble')) summary = 'Loosely bound primordial rock and dust held together mainly by weak self-gravity.';
+        else if (n.includes('melt')) summary = 'Partially molten deep silicate zone softened by internal heat or tidal flexing.';
+
+        let seismic = '';
+        const vpM = meta && meta.match(/vP\s*([\d.]+)/i);
+        const vsM = meta && meta.match(/vS\s*([\d.]+)/i);
+        if (vpM) {
+          seismic = `Seismic P-waves (compression) race through this layer at ${vpM[1]} km/s.`;
+        } else if (vsM) {
+          const vsVal = parseFloat(vsM[1]);
+          seismic = vsVal <= 0.01
+            ? 'Seismic S-waves (shear) drop to 0 here — liquid layers cannot transmit sideways shaking.'
+            : `Seismic S-waves (shear) travel at ${vsM[1]} km/s, proving this rock is solid.`;
+        } else if (m.includes('solid')) {
+          seismic = 'Solid layer — transmits both compression (P) and shear (S) seismic waves.';
+        } else if (m.includes('liquid') || m.includes('molten')) {
+          seismic = 'Fluid layer — transmits compression waves but blocks shear (S) waves.';
+        }
+        return { summary, seismic };
+      };
+
+      const fmtLayerMetaPlain = (meta) => {
+        if (!meta) return '';
         let out = formatTempMeta(meta);
         if (unitSystem === 'mi') {
           out = out
             .replace('100 km Deep Liquid', '62 mi Deep Liquid')
             .replace('2,100 km/h Winds', '1,305 mph Winds');
         }
-        return badgeElements(out);
+        return out;
       };
-      layerLegendEl.innerHTML = def.layers.map(([sw, name, meta]) => {
-        const cls = isLightSwatch(sw) ? 'is-light-stripe' : 'is-dark-stripe';
-        return `<li class="${cls}" style="background:${sw}"><b>${badgeElements(name)}</b><span class="leg-meta">${fmtLayerMeta(meta)}</span></li>`;
+
+      window._GS_LAYER_INFO = def.layers.map(([sw, name, meta]) => {
+        const metaPlain = fmtLayerMetaPlain(meta);
+        const els = extractElementKeys(`${name} ${meta}`);
+        const d = describeLayer(name, meta);
+        return { sw, name, meta: metaPlain, els, summary: d.summary, seismic: d.seismic };
+      });
+
+      layerLegendEl.innerHTML = window._GS_LAYER_INFO.map((item, idx) => {
+        const cls = isLightSwatch(item.sw) ? 'is-light-stripe' : 'is-dark-stripe';
+        const badgesHtml = item.els.slice(0, 3).map(makeElBadge).join('');
+        return `<li class="${cls}" style="background:${item.sw}" data-layer-idx="${idx}" tabindex="0"><b>${item.name}</b><span class="leg-badges">${badgesHtml}<span class="leg-info-dot" aria-hidden="true">›</span></span></li>`;
       }).join('');
     }
     syncSpawnAltLabels(def);
@@ -24985,28 +25042,18 @@
   }
   sim.onBodyChange = syncBodyUI;
 
-  // Interactive Periodic-Table Element Badge Tooltip (hover on desktop, tap on touchscreens)
+  // Interactive Periodic-Table Element & Layer Slice Popout (hover on desktop, tap on touchscreens)
   const elTooltipEl = document.createElement('div');
   elTooltipEl.id = 'elTooltip';
   elTooltipEl.className = 'el-tooltip hidden';
   elTooltipEl.setAttribute('role', 'tooltip');
   document.body.appendChild(elTooltipEl);
-  let activeElBadge = null;
+  let activeTipTarget = null;
 
-  function showElTooltip(badge) {
-    const info = badge && window._GS_ELEMENT_INFO && window._GS_ELEMENT_INFO[badge.dataset.el];
-    if (!info) { hideElTooltip(); return; }
-    activeElBadge = badge;
-    elTooltipEl.innerHTML =
-      `<div class="el-tip-head">` +
-        `<div class="el-tip-tile"><span class="el-tip-num">${info.num}</span><span class="el-tip-sym">${info.sym}</span></div>` +
-        `<div class="el-tip-titles"><strong class="el-tip-name">${info.name}</strong><span class="el-tip-cat">${info.cat}</span></div>` +
-      `</div>` +
-      `<p class="el-tip-desc">${info.desc}</p>`;
-    elTooltipEl.classList.remove('hidden');
-    const r = badge.getBoundingClientRect();
-    const tw = elTooltipEl.offsetWidth || 228;
-    const th = elTooltipEl.offsetHeight || 96;
+  function positionTipNear(el) {
+    const r = el.getBoundingClientRect();
+    const tw = elTooltipEl.offsetWidth || 232;
+    const th = elTooltipEl.offsetHeight || 104;
     let left = r.right + 10;
     if (left + tw > window.innerWidth - 10) left = Math.max(10, r.left - tw - 10);
     if (left < 10) left = Math.max(10, Math.min(window.innerWidth - tw - 10, r.left + r.width * 0.5 - tw * 0.5));
@@ -25016,34 +25063,85 @@
     elTooltipEl.style.left = `${Math.round(left)}px`;
     elTooltipEl.style.top = `${Math.round(top)}px`;
   }
+
+  function showElTooltip(badge) {
+    const info = badge && window._GS_ELEMENT_INFO && window._GS_ELEMENT_INFO[badge.dataset.el];
+    if (!info) { hideElTooltip(); return; }
+    activeTipTarget = badge;
+    elTooltipEl.innerHTML =
+      `<div class="el-tip-head">` +
+        `<div class="el-tip-tile"><span class="el-tip-num">${info.num}</span><span class="el-tip-sym">${info.sym}</span></div>` +
+        `<div class="el-tip-titles"><strong class="el-tip-name">${info.name}</strong><span class="el-tip-cat">${info.cat}</span></div>` +
+      `</div>` +
+      `<p class="el-tip-desc">${info.desc}</p>`;
+    elTooltipEl.classList.remove('hidden');
+    positionTipNear(badge);
+  }
+
+  function showLayerTooltip(li) {
+    const idx = li ? parseInt(li.dataset.layerIdx, 10) : -1;
+    const info = (window._GS_LAYER_INFO && idx >= 0) ? window._GS_LAYER_INFO[idx] : null;
+    if (!info) { hideElTooltip(); return; }
+    activeTipTarget = li;
+    elTooltipEl.innerHTML =
+      `<div class="el-tip-layer-bar" style="background:${info.sw}"></div>` +
+      `<strong class="el-tip-name">${info.name}</strong>` +
+      (info.meta ? `<div class="el-tip-meta">${info.meta}</div>` : '') +
+      `<p class="el-tip-desc">${info.summary}</p>` +
+      (info.seismic ? `<div class="el-tip-seismic">${info.seismic}</div>` : '');
+    elTooltipEl.classList.remove('hidden');
+    positionTipNear(li);
+  }
+
   function hideElTooltip() {
-    activeElBadge = null;
+    activeTipTarget = null;
     elTooltipEl.classList.add('hidden');
   }
+
   layerLegendEl?.addEventListener('pointerover', (e) => {
     if (e.pointerType === 'touch') return;
     const badge = e.target.closest('.el-badge');
-    if (badge) showElTooltip(badge);
+    if (badge) { showElTooltip(badge); return; }
+    const li = e.target.closest('li[data-layer-idx]');
+    if (li) showLayerTooltip(li);
   });
   layerLegendEl?.addEventListener('pointerout', (e) => {
     if (e.pointerType === 'touch') return;
-    const badge = e.target.closest('.el-badge');
-    if (badge && (!e.relatedTarget || !badge.contains(e.relatedTarget))) hideElTooltip();
+    const rel = e.relatedTarget;
+    if (rel && layerLegendEl.contains(rel)) {
+      const badge = rel.closest && rel.closest('.el-badge');
+      if (badge) { showElTooltip(badge); return; }
+      const li = rel.closest && rel.closest('li[data-layer-idx]');
+      if (li) { showLayerTooltip(li); return; }
+    }
+    hideElTooltip();
   });
   layerLegendEl?.addEventListener('focusin', (e) => {
     const badge = e.target.closest('.el-badge');
-    if (badge) showElTooltip(badge);
+    if (badge) { showElTooltip(badge); return; }
+    const li = e.target.closest('li[data-layer-idx]');
+    if (li) showLayerTooltip(li);
   });
-  layerLegendEl?.addEventListener('focusout', () => hideElTooltip());
+  layerLegendEl?.addEventListener('focusout', (e) => {
+    if (!e.relatedTarget || !layerLegendEl.contains(e.relatedTarget)) hideElTooltip();
+  });
   layerLegendEl?.addEventListener('click', (e) => {
     const badge = e.target.closest('.el-badge');
-    if (!badge) return;
-    e.stopPropagation();
-    if (activeElBadge === badge && !elTooltipEl.classList.contains('hidden')) hideElTooltip();
-    else showElTooltip(badge);
+    if (badge) {
+      e.stopPropagation();
+      if (activeTipTarget === badge && !elTooltipEl.classList.contains('hidden')) hideElTooltip();
+      else showElTooltip(badge);
+      return;
+    }
+    const li = e.target.closest('li[data-layer-idx]');
+    if (li) {
+      e.stopPropagation();
+      if (activeTipTarget === li && !elTooltipEl.classList.contains('hidden')) hideElTooltip();
+      else showLayerTooltip(li);
+    }
   });
   document.addEventListener('pointerdown', (e) => {
-    if (activeElBadge && !e.target.closest('.el-badge')) hideElTooltip();
+    if (activeTipTarget && !e.target.closest('#layerLegend')) hideElTooltip();
   });
 
   function selectBodyByKey(destKey) {
