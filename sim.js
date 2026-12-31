@@ -24513,34 +24513,119 @@
 
     drawImpactGeomCanvas();
     updateGeomTumbleLoop();
+    syncPillSliders();
+  }
+
+  function syncPillSlider(inputEl) {
+    if (!inputEl) return;
+    const wrap = inputEl.closest('.pill-slider');
+    const fill = wrap ? wrap.querySelector('.pill-slider-fill') : null;
+    if (!fill) return;
+    const min = parseFloat(inputEl.min) || 0;
+    const max = parseFloat(inputEl.max) || 100;
+    const val = parseFloat(inputEl.value);
+    const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+    fill.style.width = `${pct.toFixed(2)}%`;
+  }
+  function syncPillSliders() {
+    syncPillSlider(sliderSize);
+    syncPillSlider(sliderSpeed);
+    syncPillSlider(sliderAngle);
+    syncPillSlider(sliderShapePitch);
+  }
+
+  let presetAnimRaf = 0;
+  let presetGlowTimer = 0;
+  function cancelPresetAnim() {
+    if (presetAnimRaf) { cancelAnimationFrame(presetAnimRaf); presetAnimRaf = 0; }
+  }
+  function pulsePresetGlow(els) {
+    if (presetGlowTimer) clearTimeout(presetGlowTimer);
+    document.querySelectorAll('.is-preset-glow').forEach(el => el.classList.remove('is-preset-glow'));
+    els.forEach(el => { if (el) { void el.offsetWidth; el.classList.add('is-preset-glow'); } });
+    presetGlowTimer = setTimeout(() => {
+      els.forEach(el => el && el.classList.remove('is-preset-glow'));
+    }, 780);
   }
 
   function setCustomPreset() {
+    cancelPresetAnim();
     if (presetSelect) presetSelect.value = 'custom';
   }
 
-  function applyPreset(key) {
+  function applyPreset(key, animate = true) {
     const p = PRESETS[key];
     if (!p) return;
-    sim.cfg.diam   = p.diam;
-    sim.cfg.speed  = p.speed;
-    sim.cfg.angle  = p.angle;
+    cancelPresetAnim();
+    const fromSize  = parseFloat(sliderSize.value);
+    const fromSpeed = parseFloat(sliderSpeed.value);
+    const fromAngle = parseFloat(sliderAngle.value);
+    const toSize  = diamToSlider(p.diam);
+    const toSpeed = speedToSlider(p.speed);
+    const toAngle = p.angle;
+
     sim.cfg.mat    = p.mat;
     sim.cfg.shape  = p.shape || 'sphere';
     sim.cfg.orient = p.orient || 'headon';
     sim.cfg.shapeTumble = sim.cfg.orient === 'tumbling';
     sim.cfg.shapePitch  = sim.cfg.orient === 'broadside' ? 90 : (sim.cfg.orient === 'angled' ? 45 : 0);
-    sliderSize.value  = diamToSlider(p.diam);
-    sliderSpeed.value = speedToSlider(p.speed);
-    sliderAngle.value = p.angle;
+    if (sliderShapePitch) sliderShapePitch.value = sim.cfg.shapePitch;
     if (presetSelect) presetSelect.value = key;
     document.querySelectorAll('#matSelector .mat-btn').forEach(el => el.classList.toggle('is-active', el.dataset.mat === sim.cfg.mat));
     document.querySelectorAll('#shapeSelector .shape-btn').forEach(el => el.classList.toggle('is-active', el.dataset.shape === sim.cfg.shape));
-    syncImpactorUI();
+
+    const finishPreset = () => {
+      sim.cfg.diam  = p.diam;
+      sim.cfg.speed = p.speed;
+      sim.cfg.angle = p.angle;
+      sliderSize.value  = toSize;
+      sliderSpeed.value = toSpeed;
+      sliderAngle.value = toAngle;
+      syncImpactorUI();
+      sim.needsRender = true;
+    };
+
+    if (!animate) {
+      finishPreset();
+      return;
+    }
+
+    const glowTargets = [
+      sliderSize?.closest('.pill-slider'),
+      sliderSpeed?.closest('.pill-slider'),
+      sliderAngle?.closest('.pill-slider'),
+      document.querySelector(`#matSelector .mat-btn[data-mat="${sim.cfg.mat}"]`),
+      document.querySelector(`#shapeSelector .shape-btn[data-shape="${sim.cfg.shape}"]`)
+    ];
+    pulsePresetGlow(glowTargets);
+
+    const t0 = performance.now();
+    const dur = 380;
+    const step = (now) => {
+      const u = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - u, 3);
+      const curSize  = fromSize  + (toSize  - fromSize)  * e;
+      const curSpeed = fromSpeed + (toSpeed - fromSpeed) * e;
+      const curAngle = fromAngle + (toAngle - fromAngle) * e;
+      sliderSize.value  = curSize;
+      sliderSpeed.value = curSpeed;
+      sliderAngle.value = Math.round(curAngle);
+      sim.cfg.diam  = sliderToDiam(curSize);
+      sim.cfg.speed = sliderToSpeed(curSpeed);
+      sim.cfg.angle = Math.round(curAngle);
+      syncImpactorUI();
+      if (u < 1) {
+        presetAnimRaf = requestAnimationFrame(step);
+      } else {
+        presetAnimRaf = 0;
+        finishPreset();
+      }
+    };
+    presetAnimRaf = requestAnimationFrame(step);
   }
 
   presetSelect?.addEventListener('change', () => {
-    if (presetSelect.value !== 'custom') applyPreset(presetSelect.value);
+    if (presetSelect.value !== 'custom') applyPreset(presetSelect.value, true);
   });
 
   sliderSize.addEventListener('input', () => {
@@ -26237,7 +26322,7 @@
       steps: [
         { title: 'Choose a Drop Zone', desc: isTouchCopy ? 'Tap any point (or crater pin) on the globe, then tap Fly to deploy.' : 'Click any point (or crater pin) on the globe, then press Fly to deploy your ship.' },
         { title: 'Throttle & 5-Gear Drive', desc: isTouchCopy ? 'Tap + on the bottom dock to climb Gears 1–5. Tap − or × to slow down.' : 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
-        { title: 'Steer, Roll & Level', desc: isTouchCopy ? 'Steer with the left thumbstick, roll with the right buttons, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
+        { title: 'Steer, Roll & Level', desc: isTouchCopy ? 'Drag anywhere on screen to steer, roll with the right buttons, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
         { title: 'Call a Ground Strike', desc: isTouchCopy ? 'Open Strike on the left, tap Choose Target, tap the terrain to aim, then tap Strike on the bottom bar.' : 'Open Strike on the left, click Choose Target, click the terrain to aim, then click Strike on the bottom bar.' }
       ]
     }
@@ -27301,7 +27386,7 @@
   syncUnitsUI();
   syncTempUnitsUI();
   syncPresetLabels();
-  applyPreset('chicxulub');
+  applyPreset('chicxulub', false);
   syncBodyUI(sim.body);
   setSpaceNavMode('off');
   syncPausePrefs();

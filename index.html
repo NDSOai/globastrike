@@ -157,7 +157,7 @@
     html, body { background: #04070e; margin: 0; overflow: hidden; }
     body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
   </style>
-  <link rel="stylesheet" href="style.css?v=62" />
+  <link rel="stylesheet" href="style.css?v=63" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -303,10 +303,10 @@
 
                 <div class="control-group preset-row">
                   <div class="control-row">
-                    <label for="presetSelect">Scenario</label>
+                    <label for="presetSelect">Preset Scenario</label>
                   </div>
                   <div class="select-wrap">
-                    <select id="presetSelect" class="glass-select" aria-label="Impactor Scenario Preset">
+                    <select id="presetSelect" class="glass-select" aria-label="Impactor Preset Scenario">
                       <option value="custom">Custom</option>
                       <option value="chelyabinsk">Chelyabinsk &middot; 20 m Airburst</option>
                       <option value="tunguska">Tunguska &middot; 65 m Ice Comet</option>
@@ -338,19 +338,21 @@
                 </div>
 
                 <div class="control-group">
-                  <div class="control-row">
-                    <label for="sliderSize">Diameter</label>
-                    <span class="val" id="valSize">12 km</span>
+                  <div class="pill-slider" data-slider="sliderSize">
+                    <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
+                    <span class="pill-slider-label">Diameter</span>
+                    <span class="pill-slider-val val" id="valSize">12 km</span>
+                    <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" aria-label="Diameter" />
                   </div>
-                  <input type="range" id="sliderSize" min="0" max="100" step="0.5" value="58" />
                 </div>
 
                 <div class="control-group">
-                  <div class="control-row">
-                    <label for="sliderSpeed">Velocity</label>
-                    <span class="val" id="valSpeed">20.0 km/s</span>
+                  <div class="pill-slider" data-slider="sliderSpeed">
+                    <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
+                    <span class="pill-slider-label">Velocity</span>
+                    <span class="pill-slider-val val" id="valSpeed">20.0 km/s</span>
+                    <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" aria-label="Velocity" />
                   </div>
-                  <input type="range" id="sliderSpeed" min="0" max="100" step="0.5" value="44" />
                 </div>
 
                 <div id="impactorDrawer" class="impactor-drawer">
@@ -391,12 +393,14 @@
                         <div class="control-group is-disabled" id="orientGroup">
                           <div class="control-row">
                             <label for="sliderShapePitch">Shape Rotation</label>
-                            <span class="pitch-row-right">
-                              <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
-                              <span class="val" id="valShapePitch">Symmetric</span>
-                            </span>
+                            <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
                           </div>
-                          <input type="range" id="sliderShapePitch" min="-90" max="90" step="1" value="0" />
+                          <div class="pill-slider is-compact" data-slider="sliderShapePitch">
+                            <span class="pill-slider-fill" style="width:50%" aria-hidden="true"></span>
+                            <span class="pill-slider-label">Pitch</span>
+                            <span class="pill-slider-val val" id="valShapePitch">Symmetric</span>
+                            <input type="range" id="sliderShapePitch" class="pill-range-input" min="-90" max="90" step="1" value="0" aria-label="Shape Rotation" />
+                          </div>
                         </div>
 
                         <div class="impact-geom-wrap">
@@ -404,11 +408,12 @@
                         </div>
 
                         <div class="control-group">
-                          <div class="control-row">
-                            <label for="sliderAngle">Approach Angle</label>
-                            <span class="val" id="valAngle">55&deg; &middot; Oblique</span>
+                          <div class="pill-slider" data-slider="sliderAngle">
+                            <span class="pill-slider-fill" style="width:58.8%" aria-hidden="true"></span>
+                            <span class="pill-slider-label">Approach Angle</span>
+                            <span class="pill-slider-val val" id="valAngle">55&deg; &middot; Oblique</span>
+                            <input type="range" id="sliderAngle" class="pill-range-input" min="5" max="90" step="1" value="55" aria-label="Approach Angle" />
                           </div>
-                          <input type="range" id="sliderAngle" min="5" max="90" step="1" value="55" />
                         </div>
 
                         <div class="control-group countdown-group">
@@ -748,14 +753,8 @@
       </div>
     </div>
 
-    <!-- Mobile Touch Flight Pad (Shown ONLY on touch/narrow screens in Survey Mode) -->
-    <div id="mobileFlightPad" class="mobile-flight-pad hud-el" aria-label="Touch Flight Steering Controls">
-      <div id="touchStickZone" class="touch-stick-zone" role="application" aria-label="Pitch and Yaw Thumbstick">
-        <svg class="touch-stick-reticle" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.42" aria-hidden="true">
-          <path d="M44.5 13.5L48 9.5L51.5 13.5" />
-        </svg>
-        <div id="touchStickKnob" class="touch-stick-knob"></div>
-      </div>
+    <!-- Mobile Touch Roll/Level Cluster (Shown ONLY on touch/narrow screens in Survey Mode; steering uses direct touch-drag anywhere) -->
+    <div id="mobileFlightPad" class="mobile-flight-pad hud-el" aria-label="Touch Flight Roll Controls">
       <div class="touch-roll-cluster" role="group" aria-label="Roll and Level Craft">
         <button id="btnTouchRollL" class="touch-roll-btn" type="button" title="Roll Left" aria-label="Roll Left">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -1209,6 +1208,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=12"></script>
-  <script src="sim.js?v=148"></script>
+  <script src="sim.js?v=149"></script>
 </body>
 </html>
