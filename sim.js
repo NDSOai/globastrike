@@ -26305,24 +26305,73 @@
     setTimeout(unlockSplashReady, 3200);
   }
 
-  function dismissSplash(enableAudio = true) {
-    if (!splashVisible) return;
+  const transitionCurtain  = document.getElementById('transitionCurtain');
+
+  function dismissSplash(enableAudio = true, onAfterSwap = null) {
+    if (!splashVisible) {
+      if (onAfterSwap) onAfterSwap();
+      return;
+    }
     splashVisible = false;
     window.gsTrack?.('play_start', { world: sim.bodyKey });
-    sim.exitSplashSkyline();
-    setModePills(sim.mode);
-    document.body.classList.remove('splash-open');
-    if (splashOverlay) {
-      splashOverlay.classList.add('is-exiting');
-      setTimeout(() => {
-        splashOverlay.classList.add('hidden');
-        splashOverlay.classList.remove('is-exiting');
-      }, 700);
-    }
+    // Unlock Web Audio synchronously inside user gesture
     if (enableAudio && !sim.sound.enabled) toggleAudio();
     sim.sound.playUiSound('confirm');
-    updateHUD();
-    sim.needsRender = true;
+
+    const finishIntoGame = () => {
+      splashOverlay?.classList.add('hidden');
+      splashOverlay?.classList.remove('is-exiting');
+      sim.exitSplashSkyline();
+      setModePills(sim.mode);
+      document.body.classList.remove('splash-open');
+      if (onAfterSwap) onAfterSwap();
+      updateHUD();
+      sim.needsRender = true;
+
+      if (!transitionCurtain) return;
+      // Only show the mini spinning Earth if settling takes >180ms on a slower device
+      const spinTimer = setTimeout(() => {
+        if (transitionCurtain.classList.contains('is-black')) {
+          transitionCurtain.classList.add('show-spinner');
+        }
+      }, 180);
+
+      let revealed = false;
+      const revealGame = () => {
+        if (revealed) return;
+        revealed = true;
+        clearTimeout(spinTimer);
+        transitionCurtain.classList.remove('is-black', 'show-spinner');
+        transitionCurtain.classList.add('is-revealing');
+        setTimeout(() => transitionCurtain.classList.remove('is-revealing'), 380);
+      };
+
+      // Wait for 3 smooth rendered Globe frames behind pure black so the user sees ZERO stutter!
+      let lastT = performance.now();
+      let smooth = 0;
+      const waitGlobeReady = (now) => {
+        if (revealed) return;
+        const dt = now - lastT;
+        lastT = now;
+        if (dt < 75) smooth++;
+        else smooth = 0;
+        if (smooth >= 3) {
+          revealGame();
+          return;
+        }
+        requestAnimationFrame(waitGlobeReady);
+      };
+      requestAnimationFrame(waitGlobeReady);
+      setTimeout(revealGame, 1400);
+    };
+
+    if (transitionCurtain) {
+      transitionCurtain.classList.remove('is-revealing', 'show-spinner');
+      transitionCurtain.classList.add('is-black');
+      setTimeout(finishIntoGame, 230);
+    } else {
+      finishIntoGame();
+    }
   }
 
   function openLegalModal() {
@@ -26414,25 +26463,27 @@
   }
 
   function startTutorial(kind) {
-    dismissSplash(true);
-    if (pauseMenuOpen) closePauseMenu(true);
-    activeTutorial = { kind, idx: 0, startImpacts: (sim.impacts?.length || 0) + (sim.projectiles?.length || 0) };
-    if (kind === 'strike') {
-      if (sim.mode === 'survey') {
-        sim.setMode('globe');
-        setModePills('globe');
+    const setupTut = () => {
+      if (pauseMenuOpen) closePauseMenu(true);
+      activeTutorial = { kind, idx: 0, startImpacts: (sim.impacts?.length || 0) + (sim.projectiles?.length || 0) };
+      if (kind === 'strike') {
+        if (sim.mode === 'survey') {
+          sim.setMode('globe');
+          setModePills('globe');
+        }
+        if (sim.surveyPickMode) cancelSurveyPickMode();
+        if (window.innerWidth > 680) setActiveLeftDrawer('strike');
+        else setActiveLeftDrawer(null);
+      } else if (kind === 'survey') {
+        if (sim.mode !== 'survey') {
+          enterSurveyPickMode();
+        } else {
+          activeTutorial.idx = 1;
+        }
       }
-      if (sim.surveyPickMode) cancelSurveyPickMode();
-      if (window.innerWidth > 680) setActiveLeftDrawer('strike');
-      else setActiveLeftDrawer(null);
-    } else if (kind === 'survey') {
-      if (sim.mode !== 'survey') {
-        enterSurveyPickMode();
-      } else {
-        activeTutorial.idx = 1;
-      }
-    }
-    renderTutorialStep();
+      renderTutorialStep();
+    };
+    dismissSplash(true, setupTut);
   }
 
   document.getElementById('btnSplashPlay')?.addEventListener('click', () => dismissSplash(true));
