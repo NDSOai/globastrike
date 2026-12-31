@@ -13563,20 +13563,20 @@
           if (isCoreChunk) {
             r0 = 0.05 + Math.random() * Math.max(0.18, (b.coreR || 0.24) * 0.85);
             const bSz = 0.08 + Math.random() * 0.095;
-            sx = bSz * (0.85 + Math.random() * 0.45); sy = bSz * (0.78 + Math.random() * 0.42); sz = bSz * (0.85 + Math.random() * 0.45);
+            sx = bSz * (0.76 + Math.random() * 0.56); sy = bSz * (0.70 + Math.random() * 0.52); sz = bSz * (0.76 + Math.random() * 0.56);
             col = isIceGiant ? [0.46, 0.56, 0.66] : (isIcyMoon ? [0.54, 0.50, 0.46] : [0.95, 0.78, 0.48]);
             heat = (isIceGiant || isIcyMoon) ? 0.28 : 1.18;
             speed = 0.022 + Math.random() * 0.068;
-            lumpy = 0.15; viscous = 0.75; chunkMesh = 'core';
+            lumpy = 0.28 + Math.random() * 0.16; viscous = 0.75; chunkMesh = 'core';
             rho = (isIceGiant || isIcyMoon) ? 1.80 : 2.15;
           } else {
             r0 = 0.28 + Math.random() * 0.44;
             const bSz = 0.11 + Math.random() * 0.13;
-            sx = bSz * (0.85 + Math.random() * 0.45); sy = bSz * (0.78 + Math.random() * 0.35); sz = bSz * (0.85 + Math.random() * 0.45);
+            sx = bSz * (0.72 + Math.random() * 0.62); sy = bSz * (0.68 + Math.random() * 0.54); sz = bSz * (0.72 + Math.random() * 0.62);
             col = (isIceGiant || isIcyMoon) ? [0.18, 0.54, 0.86] : [0.84, 0.24, 0.06];
             heat = (isIceGiant || isIcyMoon) ? 0.45 : 1.05;
             speed = 0.045 + Math.random() * 0.115;
-            lumpy = 0.24; viscous = 1.0; chunkMesh = 'mantle';
+            lumpy = 0.36 + Math.random() * 0.20; viscous = 1.0; chunkMesh = 'mantle';
             rho = (isIceGiant || isIcyMoon) ? 0.90 : 1.10;
           }
           const vol = sx * sy * sz;
@@ -16769,7 +16769,7 @@
         let mergeParticlesLeft = 16;
         let anyMerged = false;
 
-        // 0. Continuous Liquid/Molten Tidal Absorption (small blobs pull into large body, stretch into a liquid bridge, and grow the large body smoothly — ZERO pop!)
+        // 0. Planetary-Scale Slow Molten Absorption (ONLY starts once >=42% submerged; takes ~12-35s real time to melt in; keeps proto-core lumpy & irregular!)
         for (let i = 0; i < nCh; i++) {
           const ch = chunks[i];
           if (!ch.absorbTarget) continue;
@@ -16782,14 +16782,14 @@
             continue;
           }
           ch.absorbTarget = tgt;
-          const durA = Math.max(0.32, ch.absorbDur || 0.62);
+          const durA = Math.max(3.8, ch.absorbDur || 5.8);
           ch.absorbProg = Math.min(1.0, (ch.absorbProg || 0) + dtG / durA);
           const p = ch.absorbProg;
           const massF = p * p * (3.0 - 2.0 * p);
           const df = Math.max(0, massF - (ch.absorbDoneFrac || 0));
           ch.absorbDoneFrac = massF;
 
-          // Continuously transfer volume, mass, momentum, color & heat into the growing larger body every frame!
+          // Continuously transfer volume, mass, momentum, color & heat into the growing larger body while preserving irregular planetary lumpiness!
           if (df > 1e-6) {
             const dVol = (ch.absorbStartVol || 0) * df;
             const dMass = (ch.absorbStartMass || 0) * df;
@@ -16802,13 +16802,22 @@
             tgt.vz = tgt.vz * w1 + ch.vz * w2;
             const vNew = (tgt.vol || 0) + dVol;
             const rNew = Math.cbrt(Math.max(1e-7, vNew));
-            let ax = tgt.chunkMesh === 'crust' ? 1.15 : (tgt.sx / Math.max(1e-4, tgt.req || 0.1));
-            let ay = tgt.chunkMesh === 'crust' ? 0.80 : (tgt.sy / Math.max(1e-4, tgt.req || 0.1));
-            let az = tgt.chunkMesh === 'crust' ? 1.15 : (tgt.sz / Math.max(1e-4, tgt.req || 0.1));
-            const relax = Math.min(0.45, df * (0.65 + 0.85 * Math.min(1.0, rNew / 0.45)));
-            ax += (1.0 - ax) * relax;
-            ay += (1.0 - ay) * relax;
-            az += (1.0 - az) * relax;
+            let ax = tgt.chunkMesh === 'crust' ? 1.24 : (tgt.sx / Math.max(1e-4, tgt.req || 0.1));
+            let ay = tgt.chunkMesh === 'crust' ? 0.76 : (tgt.sy / Math.max(1e-4, tgt.req || 0.1));
+            let az = tgt.chunkMesh === 'crust' ? 1.18 : (tgt.sz / Math.max(1e-4, tgt.req || 0.1));
+            // Mergers slightly bulge/lump the accreting body along the impact/fusion side instead of snapping it to a cueball!
+            const sRelB = ch.absorbStartRel;
+            if (sRelB) {
+              const sLB = Math.hypot(sRelB[0], sRelB[1], sRelB[2]) || 1;
+              const bxA = Math.abs(sRelB[0] / sLB), byA = Math.abs(sRelB[1] / sLB), bzA = Math.abs(sRelB[2] / sLB);
+              const bulge = Math.min(0.18, w2 * 0.45);
+              ax += (bxA - 0.33) * bulge;
+              ay += (byA - 0.33) * bulge;
+              az += (bzA - 0.33) * bulge;
+            }
+            ax = Math.max(0.64, Math.min(1.48, ax));
+            ay = Math.max(0.64, Math.min(1.48, ay));
+            az = Math.max(0.64, Math.min(1.48, az));
             const normA = Math.cbrt(Math.max(1e-6, ax * ay * az));
             tgt.sx = (rNew * ax) / normA;
             tgt.sy = (rNew * ay) / normA;
@@ -16817,7 +16826,7 @@
             tgt.req = rNew;
             tgt.mass = mNew;
             tgt.coreMass = (tgt.coreMass || 0) + dCore;
-            tgt.lumpy = Math.max(0.025, (tgt.lumpy || 0.14) * (1.0 - relax * 0.60));
+            tgt.lumpy = Math.min(0.56, Math.max(0.16, (tgt.lumpy || 0.32) + w2 * 0.35));
             tgt.color[0] = tgt.color[0] * w1 + ch.color[0] * w2;
             tgt.color[1] = tgt.color[1] * w1 + ch.color[1] * w2;
             tgt.color[2] = tgt.color[2] * w1 + ch.color[2] * w2;
@@ -16834,20 +16843,19 @@
               : Math.min(1.28, hBase + kinHeat + gravHeat);
           }
 
-          // Pull small droplet smoothly along an accelerating inward path right into target's swelling interior!
+          // Slowly sink the submerged lobe deeper into target's swelling interior over 12-35 seconds!
           const sRel = ch.absorbStartRel || [ch.x - tgt.x, ch.y - tgt.y, ch.z - tgt.z];
           const sLen = Math.hypot(sRel[0], sRel[1], sRel[2]) || 1e-4;
           const dirX = sRel[0] / sLen, dirY = sRel[1] / sLen, dirZ = sRel[2] / sLen;
-          const pullP = Math.pow(p, 1.32);
-          const endDist = Math.min(sLen * 0.22, (tgt.req || 0.15) * 0.24);
-          const curDist = sLen + (endDist - sLen) * pullP;
+          const pullP = massF;
+          const curDist = sLen * (1.0 - 0.92 * pullP);
           ch.x = tgt.x + dirX * curDist;
           ch.y = tgt.y + dirY * curDist;
           ch.z = tgt.z + dirZ * curDist;
           ch.vx = tgt.vx; ch.vy = tgt.vy; ch.vz = tgt.vz;
 
-          // Shrink remaining droplet volume smoothly while tidally stretching a liquid neck toward target!
-          const remFrac = Math.max(0.008, 1.0 - massF);
+          // Shrink remaining lobe slowly as its volume feeds into target, with restrained molten neck stretch
+          const remFrac = Math.max(0.006, 1.0 - massF);
           const remR = Math.cbrt(remFrac);
           ch.sx = (ch.absorbStartSX || ch.sx) * remR;
           ch.sy = (ch.absorbStartSY || ch.sy) * remR;
@@ -16855,7 +16863,7 @@
           ch.vol = (ch.absorbStartVol || 0) * remFrac;
           ch.req = (ch.absorbStartReq || ch.req) * remR;
           ch.mass = (ch.absorbStartMass || 0) * remFrac;
-          ch.absorbStretch = (ch.viscous > 0.55 ? 0.95 : 0.35) * Math.sin(p * Math.PI);
+          ch.absorbStretch = (ch.viscous > 0.55 ? 0.36 : 0.16) * Math.sin(p * Math.PI);
           if (!ch.absorbDir) ch.absorbDir = [0, 1, 0];
           ch.absorbDir[0] = -dirX; ch.absorbDir[1] = -dirY; ch.absorbDir[2] = -dirZ;
 
@@ -16863,6 +16871,27 @@
             tgt.accCount = (tgt.accCount || 1) + (ch.accCount || 1);
             ch._merged = true;
             anyMerged = true;
+          }
+        }
+
+        // 0B. Very Slow Planetary Hydrostatic Relaxation (~75-125s real time to round out into a smooth sphere!)
+        for (let i = 0; i < nCh; i++) {
+          const c = chunks[i];
+          if (c._merged || c.absorbTarget || (c.launchDelay || 0) > 0 || c.chunkMesh === 'crust') continue;
+          if ((c.viscous || 0) > 0.70 && (c.req || 0) > 0.08) {
+            const rSphRate = 0.020 + 0.018 * Math.min(1.0, c.req / 0.55); // dtImp rate (~0.007..0.014 / real sec -> tau ~75-135s!)
+            const kSph = 1.0 - Math.exp(-dtG * rSphRate);
+            const ax = c.sx / c.req, ay = c.sy / c.req, az = c.sz / c.req;
+            const nAx = ax + (1.0 - ax) * kSph;
+            const nAy = ay + (1.0 - ay) * kSph;
+            const nAz = az + (1.0 - az) * kSph;
+            const normS = Math.cbrt(Math.max(1e-6, nAx * nAy * nAz));
+            c.sx = (c.req * nAx) / normS;
+            c.sy = (c.req * nAy) / normS;
+            c.sz = (c.req * nAz) / normS;
+            if ((c.lumpy || 0) > 0.015) {
+              c.lumpy = Math.max(0.015, c.lumpy * Math.exp(-dtG * (rSphRate * 0.80)));
+            }
           }
         }
 
@@ -16884,14 +16913,8 @@
 
             // Post-blast expansion grace period (0.45 dtImp ≈ 1.25s) so core fragments separate visually before coalescing back!
             if ((a.age || 0) < 0.45 || (b.age || 0) < 0.45) continue;
-            // Slightly generous tidal capture envelope (1.12x contact) so droplets visibly stream & pull into the larger body BEFORE touching!
-            let rTouch = (a.req + b.req) * 1.12;
-            if ((a.chunkMesh === 'crust') !== (b.chunkMesh === 'crust')) {
-              const bigR = a.mass >= b.mass ? a.req : b.req;
-              const smlR = a.mass >= b.mass ? b.req : a.req;
-              rTouch = Math.max(rTouch, bigR + smlR * 0.72);
-            }
-            if (d2 >= rTouch * rTouch) continue;
+            const rContact = a.req + b.req;
+            if (d2 >= rContact * rContact) continue;
 
             const dist = Math.sqrt(d2) || 1e-4;
             const rvx = b.vx - a.vx, rvy = b.vy - a.vy, rvz = b.vz - a.vz;
@@ -16905,16 +16928,36 @@
               || (!aMol && bMol && b.mass >= 0.40 * a.mass)
               || (a.heat > 0.85 && b.heat > 0.85);
 
-            if (canCoalesce && (vDot < 0.025 * dist || dist < rTouch * 0.72) && vRel2 <= vEsc2 * 1.55 + 0.015) {
-              // Begin smooth continuous tidal pull-and-swell absorption (no 1-frame pop!)
-              const surv = a.mass >= b.mass ? a : b;
-              const absb = a.mass >= b.mass ? b : a;
+            const surv = a.mass >= b.mass ? a : b;
+            const absb = a.mass >= b.mass ? b : a;
+            // Strict >=40% submergence gate: leading 0.84*smlR of 2*smlR diameter (42%!) MUST be submerged inside surv before absorption starts!
+            const rSubmerge = surv.req + 0.16 * absb.req;
+
+            if (canCoalesce && vRel2 <= vEsc2 * 1.55 + 0.015) {
+              if (dist > rSubmerge) {
+                // Immersing through outer molten surface (0% -> 42% submerged): viscous magma drag slows bounce & draws lobe smoothly past 40% submergence!
+                const invD = 1.0 / dist;
+                const nxC = dx * invD, nyC = dy * invD, nzC = dz * invD;
+                const dragK = 1.0 - Math.exp(-dtG * 2.2);
+                const wA = b.mass / mSum, wB = a.mass / mSum;
+                a.vx += rvx * dragK * wA; a.vy += rvy * dragK * wA; a.vz += rvz * dragK * wA;
+                b.vx -= rvx * dragK * wB; b.vy -= rvy * dragK * wB; b.vz -= rvz * dragK * wB;
+                // Gentle viscous surface-tension pull once touching so contacting lobes sink slowly past 40% instead of stalling at the rim
+                const sinkPull = (0.045 * dtG) / Math.max(0.12, rContact);
+                a.vx += nxC * sinkPull * wA; a.vy += nyC * sinkPull * wA; a.vz += nzC * sinkPull * wA;
+                b.vx -= nxC * sinkPull * wB; b.vy -= nyC * sinkPull * wB; b.vz -= nzC * sinkPull * wB;
+                continue;
+              }
+
+              // >=42% submerged! Begin planetary-scale slow absorption (~12-35s real time, >=8x slower than before!)
               const w2Init = absb.mass / Math.max(1e-7, surv.mass + absb.mass);
               const midX = 0.5 * (surv.x + absb.x), midY = 0.5 * (surv.y + absb.y), midZ = 0.5 * (surv.z + absb.z);
+              const sizeRatio = absb.req / Math.max(0.08, surv.req);
+              const scaleTerm = Math.max(0.45, absb.req / 0.12);
               absb.absorbTarget = surv;
               absb.absorbProg = 0.0;
               absb.absorbDoneFrac = 0.0;
-              absb.absorbDur = Math.max(0.45, Math.min(0.92, 0.45 + (absb.req / Math.max(0.08, surv.req)) * 0.44));
+              absb.absorbDur = Math.max(4.2, Math.min(13.5, 4.0 + sizeRatio * 5.2 + scaleTerm * 1.6));
               absb.absorbStartVol = absb.vol;
               absb.absorbStartMass = absb.mass;
               absb.absorbStartCore = absb.coreMass || 0;
@@ -16928,7 +16971,7 @@
               const sL = Math.hypot(absb.absorbStartRel[0], absb.absorbStartRel[1], absb.absorbStartRel[2]) || 1;
               absb.absorbDir = [-absb.absorbStartRel[0] / sL, -absb.absorbStartRel[1] / sL, -absb.absorbStartRel[2] / sL];
 
-              // Subtle incandescent ember / cryo-steam wisp as the liquid neck makes contact
+              // Subtle incandescent ember / cryo-steam wisp as the submerged lobe begins dissolving
               if (mergeParticlesLeft > 0 && (w2Init > 0.04 || vRel2 > 0.004)) {
                 const nMp = Math.min(mergeParticlesLeft, w2Init > 0.14 ? 4 : 2);
                 mergeParticlesLeft -= nMp;
@@ -16948,7 +16991,7 @@
                 }
               }
               if (surv === b) break;
-            } else if (vDot < 0 && dist < (a.req + b.req) * 0.90) {
+            } else if (vDot < 0 && dist < rContact * 0.90) {
               // Inelastic rigid bounce for grazing/high-speed crust-crust impacts
               const invD = 1.0 / dist;
               const nxC = dx * invD, nyC = dy * invD, nzC = dz * invD;
