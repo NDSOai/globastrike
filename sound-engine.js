@@ -3295,7 +3295,7 @@
           const g = ctx.createGain();
           g.gain.setValueAtTime(amp, tAt);
           src.connect(bp).connect(g).connect(dest);
-          src.start(tAt); src.stop(tAt + 0.015);
+          src.start(tAt); src.stop(tAt + 0.022);
           this._autoDisconnect(src, bp, g);
         };
 
@@ -3313,40 +3313,42 @@
         };
 
         if (kind === 'tick') {
-          // Fine encoder wheel micro-detent (crisp 3ms dry click)
-          fireCarbonSnap(now, 4100, 1.95, 0.028, 1.22);
+          // Fine encoder wheel micro-detent (crisp dry click, speaker-audible!)
+          fireCarbonSnap(now, 3900, 1.45, 0.072, 1.18);
           return;
         }
 
         if (kind === 'confirm') {
-          // Crisp PBT mechanical switch click + dry wooden mid-thock (NO bass kick!) + subtle relay ping
-          fireCarbonSnap(now, 3650, 1.55, 0.054, 1.12);
-          fireFixedThock(now, 460, 0.022, 0.008, 'triangle');
-          fireFixedThock(now + 0.003, 980, 0.018, 0.032, 'sine');
-          fireFixedThock(now + 0.006, 1470, 0.011, 0.028, 'sine');
+          // Crisp PBT mechanical switch click + dry mid-thock + subtle relay ping
+          fireCarbonSnap(now, 3400, 1.25, 0.145, 1.12);
+          fireCarbonSnap(now + 0.003, 1950, 1.30, 0.078, 0.96);
+          fireFixedThock(now, 480, 0.062, 0.012, 'triangle');
+          fireFixedThock(now + 0.004, 980, 0.044, 0.036, 'sine');
+          fireFixedThock(now + 0.008, 1470, 0.028, 0.032, 'sine');
           return;
         }
 
         if (kind === 'cancel') {
           // Dry muted mechanical key-up clack (NO low drum thump!)
-          fireCarbonSnap(now, 2150, 1.45, 0.042, 0.94);
-          fireFixedThock(now, 340, 0.018, 0.007, 'triangle');
-          fireCarbonSnap(now + 0.018, 1450, 1.55, 0.024, 0.82);
+          fireCarbonSnap(now, 2300, 1.25, 0.120, 0.94);
+          fireFixedThock(now, 360, 0.052, 0.011, 'triangle');
+          fireCarbonSnap(now + 0.018, 1550, 1.35, 0.068, 0.82);
           return;
         }
 
         if (kind === 'toggleOn' || kind === 'toggleOff') {
-          // Crisp 2-stage mechanical keycap switch ("click-thock", 9ms apart, zero bass thump!)
+          // Crisp 2-stage mechanical keycap switch ("click-thock", 9ms apart, speaker-clear!)
           const isOn = kind === 'toggleOn';
-          fireCarbonSnap(now, isOn ? 3350 : 2700, 1.65, 0.042, isOn ? 1.08 : 0.96);
-          fireCarbonSnap(now + 0.009, isOn ? 4300 : 2250, 1.75, 0.046, isOn ? 1.18 : 0.88);
-          fireFixedThock(now + 0.009, isOn ? 520 : 390, 0.016, 0.007, 'triangle');
+          fireCarbonSnap(now, isOn ? 3250 : 2600, 1.30, 0.115, isOn ? 1.08 : 0.96);
+          fireCarbonSnap(now + 0.009, isOn ? 4150 : 2200, 1.35, 0.128, isOn ? 1.18 : 0.88);
+          fireFixedThock(now + 0.009, isOn ? 520 : 390, 0.048, 0.011, 'triangle');
           return;
         }
 
-        // Default 'click': razor-clean mechanical keycap click/thock (zero bass kick!)
-        fireCarbonSnap(now, 3550, 1.55, 0.050, 1.10);
-        fireFixedThock(now, 430, 0.019, 0.007, 'triangle');
+        // Default 'click': crisp tactile mechanical keycap click/thock (clearly audible on speakers!)
+        fireCarbonSnap(now, 3300, 1.22, 0.140, 1.10);
+        fireCarbonSnap(now + 0.0025, 1850, 1.28, 0.075, 0.94);
+        fireFixedThock(now, 440, 0.055, 0.011, 'triangle');
       } catch (_) {}
     }
 
