@@ -10433,8 +10433,8 @@
       this.shipBreach = 0;
       this.shipAtCap = false;
       this._uiThrottleDir = 0;
-      this.showImpactPins = true;
-      this.showImpactData = true;
+      this.showImpactPins = false;
+      this.showImpactData = false;
       this.shipGear = 0;     // 0 = Neutral (0 mph), 1..5 = 5-Gear x 5-Speed Transmission
       this.shipGearStep = 0; // 0 when stopped, 1..5 = current step inside active gear
       this.shipMaxGear = 5;  // 1..5 currently engageable gear ceiling (with Schmitt hysteresis!)
@@ -16821,8 +16821,8 @@
             break;
           }
         }
-        // Direct high-speed free flight toward the Sun from ANY planet or moon!
-        if (!handedOff && this.bodyKey !== 'sun') {
+        // Direct high-speed free flight toward the Sun from ANY planet or moon (ONLY when Space Nav / Warp Lock is switched ON!)
+        if (!handedOff && this.warpLockEnabled && this.bodyKey !== 'sun') {
           const rCurSun = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
           const sunAlign = this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2];
           if (rCurSun > 7.5 && this.shipSpeedMph > 120000 && sunAlign > 0.955) {
@@ -24784,7 +24784,11 @@
       }
       const opt = document.createElement('option');
       opt.value = key;
-      opt.textContent = def.selectLabel || def.name;
+      const isStar     = def.kind === 'star';
+      const isAsteroid = def.group === 'Asteroid Belt';
+      const isMoon     = !!def.parent;
+      const prefix     = isStar ? '☼ ' : (isMoon ? '\u00A0\u00A0\u00A0☾ ' : (isAsteroid ? '❖ ' : '● '));
+      opt.textContent  = `${prefix}${def.name}`;
       if (key === 'earth') opt.selected = true;
       groups.get(gName).appendChild(opt);
     }
