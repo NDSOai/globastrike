@@ -181,6 +181,26 @@ html, body {
   border-color: rgba(215, 244, 255, 0.30);
 }
 
+.telemetry-pill-btn .icon {
+  color: rgba(178, 226, 255, 0.92);
+}
+
+.telemetry-pill-btn.is-active {
+  background: linear-gradient(180deg, rgba(64, 174, 240, 0.32), rgba(24, 96, 166, 0.38));
+  border-color: rgba(168, 232, 255, 0.48);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), 0 0 14px rgba(102, 204, 255, 0.20), inset 0 1px 0 rgba(235, 250, 255, 0.30);
+  color: #ffffff;
+}
+
+.telemetry-pill-btn.is-active .icon {
+  color: #ffffff;
+}
+
+body.survey-mode .telemetry-pill-btn,
+body.survey-pick-mode .telemetry-pill-btn {
+  display: none;
+}
+
 #btnWarpLock.warp-lock-pill {
   display: none;
   padding: 5.5px 12px;
@@ -517,38 +537,87 @@ body.survey-mode .top-actions {
   color: #ffffff;
 }
 
+.impactor-drawer {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+}
+
 .more-toggle-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 5px 8px;
-  border-radius: 9px;
-  border: 1px solid rgba(220, 240, 255, 0.10);
-  background: rgba(255, 255, 255, 0.035);
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 240, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted);
   font-family: inherit;
   font-size: 10.5px;
   font-weight: 540;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, border-radius 0.22s var(--ease-silk), box-shadow 0.18s ease;
 }
 
 .more-toggle-btn:hover {
-  background: rgba(220, 242, 255, 0.08);
+  background: rgba(220, 242, 255, 0.085);
   color: var(--text-primary);
-  border-color: rgba(220, 240, 255, 0.20);
+  border-color: rgba(220, 240, 255, 0.22);
+}
+
+.more-toggle-btn .legend-chev {
+  transition: transform 0.26s var(--ease-silk);
+}
+
+.impactor-drawer.is-open .more-toggle-btn {
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(180deg, rgba(72, 168, 232, 0.22), rgba(28, 76, 128, 0.24));
+  border-color: rgba(164, 224, 255, 0.32);
+  border-bottom-color: rgba(164, 224, 255, 0.20);
+  color: #eef9ff;
+  box-shadow: inset 0 1px 0 rgba(235, 250, 255, 0.18);
 }
 
 .more-toggle-btn[aria-expanded="true"] .legend-chev {
   transform: rotate(180deg);
 }
 
-.more-opts {
+.more-opts-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.28s var(--ease-silk), opacity 0.20s ease;
+}
+
+.impactor-drawer.is-open .more-opts-drawer {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.more-opts-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.more-opts-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 2px;
+  padding: 10px 9px 10px;
+  background: linear-gradient(180deg, rgba(14, 24, 38, 0.52), rgba(9, 15, 24, 0.38));
+  border: 1px solid rgba(164, 224, 255, 0.24);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.22);
+  transform: translateY(-8px);
+  transition: transform 0.28s var(--ease-silk);
+}
+
+.impactor-drawer.is-open .more-opts-body {
+  transform: translateY(0);
 }
 
 /* During Survey Strike targeting, subtly dim flight buttons so Pick Spot / Confirm / Cancel lead the eye */
@@ -2607,7 +2676,7 @@ body.bright-world .touch-roll-cluster {
 
 @media (max-width: 640px) {
   .top-bar .brand-logo {
-    display: none;
+    height: 11px;
   }
 }
 

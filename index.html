@@ -120,7 +120,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=46" />
+  <link rel="stylesheet" href="style.css?v=47" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -172,68 +172,12 @@
         <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo" draggable="false" />
       </div>
 
-      <div class="flow-nav-wrap">
-        <div class="glass-pill-group mode-switch" role="group" aria-label="Overview 3D View">
-          <button id="modeGlobe" class="g-pill is-active" aria-pressed="true" title="Full 360° 3D Planet">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="8.8" />
-              <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
-              <path d="M3.6 9h16.8M3.6 15h16.8" />
-            </svg>
-            <span>Globe</span>
-          </button>
-          <button id="modeCutaway" class="g-pill" aria-pressed="false" title="90° cutaway revealing all interior layers">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
-              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
-            </svg>
-            <span>Cutaway</span>
-          </button>
-          <button id="modeHemi" class="g-pill" aria-pressed="false" title="180° cross-section through planetary core">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="8.8" />
-              <circle cx="12" cy="12" r="5.3" opacity="0.72" />
-              <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
-            </svg>
-            <span>Slice</span>
-          </button>
-          <button id="modeHorizon" class="g-pill" aria-pressed="false" title="Wide 3D flat-horizon atmosphere-to-core cutaway">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 16.5h18" />
-              <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
-              <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
-            </svg>
-            <span>Horizon</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="glass-pill-group top-actions">
-        <button id="btnThermal" class="g-pill icon-only-pill" aria-pressed="false" title="Thermal FLIR View" aria-label="Toggle Thermal FLIR View">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z" />
-            <circle cx="12" cy="17.5" r="1.4" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
-        <button id="btnSound" class="g-pill icon-only-pill" aria-pressed="false" title="Toggle living ship synthesizer &amp; distant impact audio (M)" aria-label="Toggle Audio">
-          <svg id="iconSoundOff" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            <line x1="22" y1="9" x2="16" y2="15" />
-            <line x1="16" y1="9" x2="22" y2="15" />
-          </svg>
-          <svg id="iconSoundOn" class="icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" opacity="0.65" />
-          </svg>
-        </button>
-        <button id="btnCinema" class="g-pill icon-only-pill" aria-pressed="false" title="Hide HUD / Cinema Mode (H)" aria-label="Cinema Mode">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
-            <circle cx="12" cy="12" r="2.8" />
-          </svg>
-        </button>
-      </div>
+      <!-- Top-Right Telemetry Toggle (Minimalist Planet View) -->
+      <button id="btnOpenRight" class="g-pill icon-only-pill menu-pill-btn telemetry-pill-btn" aria-label="Toggle Telemetry" aria-expanded="false" title="Telemetry">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
+        </svg>
+      </button>
 
       <!-- Subtle Active Indicator Pill (Shown ONLY in Survey Mode when Warp Lock is actively toggled ON) -->
       <button id="btnWarpLock" class="g-pill warp-lock-pill" aria-pressed="false" title="Warp Lock active — click to toggle off">
@@ -246,21 +190,14 @@
       </button>
     </header>
 
-    <!-- Floating Glassed Panel Launchers (Shown when Side Panels are Collapsed) -->
-    <button id="btnOpenLeft" class="panel-fab panel-fab-left hud-el hidden" aria-label="Open Impactor Details" title="Open Impactor Details">
+    <!-- Floating Glassed Panel Launcher (Shown when Left Strike Panel is Collapsed) -->
+    <button id="btnOpenLeft" class="panel-fab panel-fab-left hud-el hidden" aria-label="Open Strike Panel" title="Open Strike Panel">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
         <circle cx="12" cy="12" r="7.5" />
         <circle cx="12" cy="12" r="1.8" />
         <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
       </svg>
-      <span>Details</span>
-    </button>
-
-    <button id="btnOpenRight" class="panel-fab panel-fab-right hud-el" aria-label="Open Telemetry" title="Open Telemetry">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
-      </svg>
-      <span>Telemetry</span>
+      <span>Strike</span>
     </button>
 
     <!-- Compact Floating Left Glass Card: Impactor Controls -->
@@ -274,7 +211,7 @@
               <circle cx="12" cy="12" r="2" />
               <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
             </svg>
-            <h2 id="leftPanelTitle">Details</h2>
+            <h2 id="leftPanelTitle">Strike</h2>
           </div>
           <button id="btnCollapseLeft" class="g-icon-btn" title="Collapse controls" aria-label="Collapse impactor panel">
             <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -361,67 +298,73 @@
             <input type="range" id="sliderSpeed" min="0" max="100" step="0.5" value="44" />
           </div>
 
-          <button id="btnMoreImpactor" class="more-toggle-btn" type="button" aria-expanded="false">
-            <span>Angle, Shape &amp; Details</span>
-            <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-          </button>
+          <div id="impactorDrawer" class="impactor-drawer">
+            <button id="btnMoreImpactor" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="moreImpactorOpts">
+              <span>Angle, Shape &amp; Details</span>
+              <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <path d="M4 6l4 4 4-4" />
+              </svg>
+            </button>
 
-          <div id="moreImpactorOpts" class="more-opts hidden">
-            <div class="control-group">
-              <div class="control-row">
-                <label>Shape</label>
-                <span class="val" id="valShape">Sphere</span>
-              </div>
-              <div class="shape-selector" id="shapeSelector">
-                <button class="shape-btn is-active" data-shape="sphere" title="Sphere">
-                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5" /></svg>
-                </button>
-                <button class="shape-btn" data-shape="rod" title="Kinetic Rod (5.5:1 Cylinder)">
-                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="12" height="4" rx="2" transform="rotate(-35 9 9)" /></svg>
-                </button>
-                <button class="shape-btn" data-shape="cube" title="Monolithic Cube">
-                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><polygon points="9,2.8 14.4,5.8 14.4,12.2 9,15.2 3.6,12.2 3.6,5.8" /><path d="M9 8.8v6.4M9 8.8l5.4-3M9 8.8l-5.4-3" opacity="0.55" /></svg>
-                </button>
-                <button class="shape-btn" data-shape="disc" title="Flat Disc / Plate (4:1)">
-                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="9" cy="9" rx="6.5" ry="2.6" /></svg>
-                </button>
-                <button class="shape-btn" data-shape="fragment" title="Jagged Irregular Boulder">
-                  <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="9,2.8 14.2,5.6 15,11.6 9.8,15.2 4.2,12.8 3.5,6.8" /></svg>
-                </button>
-              </div>
-            </div>
+            <div id="moreImpactorOpts" class="more-opts-drawer" aria-hidden="true">
+              <div class="more-opts-inner">
+                <div class="more-opts-body">
+                  <div class="control-group">
+                    <div class="control-row">
+                      <label>Shape</label>
+                      <span class="val" id="valShape">Sphere</span>
+                    </div>
+                    <div class="shape-selector" id="shapeSelector">
+                      <button class="shape-btn is-active" data-shape="sphere" title="Sphere">
+                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5" /></svg>
+                      </button>
+                      <button class="shape-btn" data-shape="rod" title="Kinetic Rod (5.5:1 Cylinder)">
+                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="12" height="4" rx="2" transform="rotate(-35 9 9)" /></svg>
+                      </button>
+                      <button class="shape-btn" data-shape="cube" title="Monolithic Cube">
+                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><polygon points="9,2.8 14.4,5.8 14.4,12.2 9,15.2 3.6,12.2 3.6,5.8" /><path d="M9 8.8v6.4M9 8.8l5.4-3M9 8.8l-5.4-3" opacity="0.55" /></svg>
+                      </button>
+                      <button class="shape-btn" data-shape="disc" title="Flat Disc / Plate (4:1)">
+                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="9" cy="9" rx="6.5" ry="2.6" /></svg>
+                      </button>
+                      <button class="shape-btn" data-shape="fragment" title="Jagged Irregular Boulder">
+                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="9,2.8 14.2,5.6 15,11.6 9.8,15.2 4.2,12.8 3.5,6.8" /></svg>
+                      </button>
+                    </div>
+                  </div>
 
-            <div class="impact-geom-wrap">
-              <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
-            </div>
+                  <div class="control-group is-disabled" id="orientGroup">
+                    <div class="control-row">
+                      <label for="sliderShapePitch">Shape Rotation</label>
+                      <span class="pitch-row-right">
+                        <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
+                        <span class="val" id="valShapePitch">Symmetric</span>
+                      </span>
+                    </div>
+                    <input type="range" id="sliderShapePitch" min="-90" max="90" step="1" value="0" />
+                  </div>
 
-            <div class="control-group">
-              <div class="control-row">
-                <label for="sliderAngle">Approach Angle</label>
-                <span class="val" id="valAngle">55&deg; &middot; Oblique</span>
-              </div>
-              <input type="range" id="sliderAngle" min="5" max="90" step="1" value="55" />
-            </div>
+                  <div class="impact-geom-wrap">
+                    <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
+                  </div>
 
-            <div class="control-group is-disabled" id="orientGroup">
-              <div class="control-row">
-                <label for="sliderShapePitch">Shape Rotation</label>
-                <span class="pitch-row-right">
-                  <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
-                  <span class="val" id="valShapePitch">Symmetric</span>
-                </span>
-              </div>
-              <input type="range" id="sliderShapePitch" min="-90" max="90" step="1" value="0" />
-            </div>
+                  <div class="control-group">
+                    <div class="control-row">
+                      <label for="sliderAngle">Approach Angle</label>
+                      <span class="val" id="valAngle">55&deg; &middot; Oblique</span>
+                    </div>
+                    <input type="range" id="sliderAngle" min="5" max="90" step="1" value="55" />
+                  </div>
 
-            <div class="energy-strip">
-              <div class="es-top">
-                <strong id="previewTnt">&mdash;</strong>
-                <span id="previewEnergy">&mdash;</span>
+                  <div class="energy-strip">
+                    <div class="es-top">
+                      <strong id="previewTnt">&mdash;</strong>
+                      <span id="previewEnergy">&mdash;</span>
+                    </div>
+                    <div class="es-meta" id="previewMeta">&mdash;</div>
+                  </div>
+                </div>
               </div>
-              <div class="es-meta" id="previewMeta">&mdash;</div>
             </div>
           </div>
 
@@ -639,9 +582,18 @@
     </div>
 
     <!-- Floating Glass Intent Dock (Bottom Center) -->
-    <nav class="glass-pane intent-dock hud-el" aria-label="Playback and Camera Controls">
+    <nav class="glass-pane intent-dock hud-el" aria-label="Survey, Playback and Camera Controls">
       <div class="pane-surface"></div>
       <div class="pane-content dock-inner">
+        <button id="modeSurvey" class="dock-btn survey-dock-btn" aria-pressed="false" title="Choose a strike site or surface drop zone and fly">
+          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+          </svg>
+          <span>Survey</span>
+        </button>
+
+        <span class="dock-divider" aria-hidden="true"></span>
+
         <button id="btnPlayPause" class="dock-btn" title="Pause / Resume (Space)">
           <svg id="iconPause" class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
             <line x1="7.5" y1="5" x2="7.5" y2="15" />
@@ -660,10 +612,6 @@
           </svg>
         </button>
 
-        <button id="btnSpeedCycle" class="dock-btn mono-btn speed-cycle-btn" title="Cycle Simulation Speed (0.15× – 2×)" aria-label="Cycle Simulation Speed">1&times;</button>
-
-        <span class="dock-divider" aria-hidden="true"></span>
-
         <button id="btnSunStep" class="dock-btn dock-icon-only" title="Rotate Sun Terminator (or Shift+Drag)" aria-label="Rotate Sun">
           <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
             <circle cx="10" cy="10" r="3.4" />
@@ -672,13 +620,6 @@
         </button>
 
         <button id="btnResetCam" class="dock-btn mono-btn hidden" title="Reset Camera View">100%</button>
-
-        <button id="modeSurvey" class="dock-btn survey-dock-btn" aria-pressed="false" title="Choose a strike site or surface drop zone and fly">
-          <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
-          </svg>
-          <span>Survey</span>
-        </button>
 
         <span class="dock-divider" aria-hidden="true"></span>
 
@@ -796,6 +737,19 @@
                       <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M4 6l4 4 4-4" />
                       </svg>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Sim Speed</strong>
+                      <span>Playback time scale</span>
+                    </div>
+                    <div id="prefSpeed" class="pref-segmented" role="group" aria-label="Simulation Speed">
+                      <button type="button" class="pref-seg-btn" data-speed="0.25">0.25&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="0.5">0.5&times;</button>
+                      <button type="button" class="pref-seg-btn is-active" data-speed="1">1&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="2">2&times;</button>
                     </div>
                   </div>
 
@@ -1099,6 +1053,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=6"></script>
-  <script src="sim.js?v=128"></script>
+  <script src="sim.js?v=129"></script>
 </body>
 </html>
