@@ -15700,13 +15700,21 @@
         : (51.5 + orbFovBias + speedFov + (spaceHeld ? 4.2 : 0) + br * 2.4 + this.shipHeat * 2.2);
       this.shipFov += (Math.min(62.0, targetFov) - this.shipFov) * (1 - Math.exp(-dt * 4.2));
 
-      // Smooth dual-sine angular cockpit micro-buffet (Max-Q transonic + vertical breach + reentry + subtle shockwave tremor!)
+      // Taut, faster subtle airframe vibration during normal flight — ramps up cleanly ONLY when breaking through an atmosphere (breach/reentry)!
       const transonicBuf = atmo.rho > 0.02 ? Math.exp(-Math.pow((atmo.mach - 1.0) / 0.14, 2)) * Math.min(1, atmo.qPa / 28000) : 0;
-      const maxQBuf = (hasAir && br > 0.05) ? br * Math.min(1, atmo.qPa / 600000) * 0.0022 : 0;
-      const totalBuf = this.shipHeat * 0.0038 + transonicBuf * 0.0026 + maxQBuf + this.shipBounceShake * 0.0042 + this.shipTakeoffSpool * 0.0018 + this.shipCloudFog * 0.0010 + floorTurbulence;
+      const maxQBuf = (hasAir && br > 0.05) ? br * Math.min(1, atmo.qPa / 520000) * 0.0028 : 0;
+      const atmoBreakAmt = hasAir ? Math.max(br * Math.min(1, atmo.qPa / 280000), this.shipHeat * atmoBlend) : 0;
+      const breakBuf = atmoBreakAmt * 0.0032 + maxQBuf;
+      const subtleBuf = transonicBuf * 0.00095 + this.shipBounceShake * 0.0019 + this.shipTakeoffSpool * 0.00075 + this.shipCloudFog * 0.00042 + floorTurbulence * 0.55;
+      const totalBuf = breakBuf + subtleBuf;
       const tBuf = this.simTime || 0;
-      this.shipBufPitch = totalBuf > 0.00008 ? (Math.sin(tBuf * 33.7) * 0.62 + Math.sin(tBuf * 21.1 + 1.3) * 0.38) * totalBuf : 0;
-      this.shipBufRoll  = totalBuf > 0.00008 ? (Math.cos(tBuf * 28.9 + 0.6) * 0.60 + Math.sin(tBuf * 17.3 + 2.4) * 0.40) * totalBuf * 1.25 : 0;
+      // Faster (~8-12 Hz) taut vibration instead of slow camera wobble; heavier low-frequency kick blends in during atmospheric breach!
+      const vibP = Math.sin(tBuf * 74.3) * 0.58 + Math.sin(tBuf * 51.7 + 1.3) * 0.42;
+      const vibR = Math.cos(tBuf * 68.1 + 0.6) * 0.56 + Math.sin(tBuf * 46.9 + 2.4) * 0.44;
+      const brkP = Math.sin(tBuf * 37.2 + 0.4) * 0.55 + Math.sin(tBuf * 23.8 + 1.9) * 0.45;
+      const brkR = Math.cos(tBuf * 33.4 + 1.1) * 0.55 + Math.sin(tBuf * 21.6 + 2.7) * 0.45;
+      this.shipBufPitch = totalBuf > 0.00005 ? (vibP * subtleBuf + (vibP * 0.55 + brkP * 0.45) * breakBuf) : 0;
+      this.shipBufRoll  = totalBuf > 0.00005 ? (vibR * subtleBuf * 0.90 + (vibR * 0.55 + brkR * 0.45) * breakBuf * 1.18) : 0;
 
       // Advance 64-bit position along true velocity direction + VTOL vertical thrust + clip-proof treeline floor!
       const minAglBody = this.getMinSurveyAgl();
@@ -19448,9 +19456,9 @@
         let camZ = this.dist * cp * sy;
         if (this.shake > 0.0002) {
           const tSh = this.simTime || 0;
-          const shAmp = this.shake * Math.max(0.5, this.dist * 0.30);
-          const oscX = Math.sin(tSh * 31.0) * 0.62 + Math.sin(tSh * 19.3 + 1.4) * 0.38;
-          const oscY = Math.cos(tSh * 27.4 + 0.7) * 0.65 + Math.sin(tSh * 15.8 + 2.1) * 0.35;
+          const shAmp = this.shake * Math.max(0.34, this.dist * 0.17);
+          const oscX = Math.sin(tSh * 71.3) * 0.58 + Math.sin(tSh * 47.9 + 1.4) * 0.42;
+          const oscY = Math.cos(tSh * 64.7 + 0.7) * 0.60 + Math.sin(tSh * 43.1 + 2.1) * 0.40;
           camX += (-sy * oscX - sp * cy * oscY) * shAmp;
           camY += (cp * oscY) * shAmp;
           camZ += (cy * oscX - sp * sy * oscY) * shAmp;
