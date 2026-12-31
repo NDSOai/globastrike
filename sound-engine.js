@@ -15,8 +15,8 @@
   }
 
   const DEFAULT_ENGINE_TUNE = {
-    wave: 'warm', baseHz: 43, revSpan: 24, subBass: 18, cutoff: 340, reso: 28, drive: 14,
-    fiveCyl: 22, fifth: 20, upper: 14, rasp: 43, turbine: 0, chords: 0,
+    wave: 'warm', baseHz: 43, revSpan: 24, subBass: 18, cutoff: 340, reso: 16, drive: 14,
+    fiveCyl: 0, fifth: 6, upper: 0, rasp: 43, turbine: 0, chords: 0,
     chugHz: 9.05, chugMinHz: 8.1, chugMaxHz: 10, chugVar: 45,
     pitchVar: 71, cutVar: 78,
     chugAmt: 34, lope: 79, drift: 50, idleHz: 26, idleLvl: 42, vol: 59,
@@ -348,6 +348,8 @@
       this._rollBurnStartT = 0;
       this._yawBurnStartT = 0;
       this._pitchBurnStartT = 0;
+      this._rollVar = { lpHz: 4400, hpHz: 28, bpMul: 1.0, bodyMul: 1.0 };
+      this._yawVar  = { lpHz: 4400, hpHz: 28, bpMul: 1.0, bodyMul: 1.0 };
       this._lastImpactT = -1;
       this._lastWhooshT = -1;
       this._lastUiSfxT = 0;
@@ -1660,15 +1662,23 @@
 
         const rollGain = ctx.createGain();
         rollGain.gain.value = 0.0001;
+        const rollVarHP = ctx.createBiquadFilter();
+        rollVarHP.type = 'highpass';
+        rollVarHP.frequency.value = 28;
+        rollVarHP.Q.value = 0.707;
+        const rollVarLP = ctx.createBiquadFilter();
+        rollVarLP.type = 'lowpass';
+        rollVarLP.frequency.value = 4400;
+        rollVarLP.Q.value = 0.707;
         const rollPanner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
         rollJetSrc.connect(rollBP).connect(rollJetG).connect(rollFlutterMod);
         rollToneOsc.connect(rollToneLP).connect(rollToneG).connect(rollFlutterMod);
         rollBodySrc.connect(rollBodyLP).connect(rollBodyG).connect(rollFlutterMod);
-        rollFlutterMod.connect(rollGain);
+        rollFlutterMod.connect(rollGain).connect(rollVarHP).connect(rollVarLP);
         if (rollPanner) {
-          rollGain.connect(rollPanner).connect(jetsHP);
+          rollVarLP.connect(rollPanner).connect(jetsHP);
         } else {
-          rollGain.connect(jetsHP);
+          rollVarLP.connect(jetsHP);
         }
 
         // 8D. Yaw Rocket Thrusters (Left/Right): Mid Stereo ±0.50, deeper heavy side-thruster crackle + 58 Hz chamber rumble!
@@ -1705,14 +1715,23 @@
 
         const yawGain = ctx.createGain();
         yawGain.gain.value = 0.0001;
+        const yawVarHP = ctx.createBiquadFilter();
+        yawVarHP.type = 'highpass';
+        yawVarHP.frequency.value = 28;
+        yawVarHP.Q.value = 0.707;
+        const yawVarLP = ctx.createBiquadFilter();
+        yawVarLP.type = 'lowpass';
+        yawVarLP.frequency.value = 4400;
+        yawVarLP.Q.value = 0.707;
         const yawPanner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
         yawJetSrc.connect(yawVaneBP).connect(yawVaneGain).connect(yawGain);
         yawTorqueOsc.connect(yawTorqueLP).connect(yawTorqueG).connect(yawGain);
         yawBodySrc.connect(yawLP).connect(yawBodyG).connect(yawGain);
+        yawGain.connect(yawVarHP).connect(yawVarLP);
         if (yawPanner) {
-          yawGain.connect(yawPanner).connect(jetsHP);
+          yawVarLP.connect(yawPanner).connect(jetsHP);
         } else {
-          yawGain.connect(jetsHP);
+          yawVarLP.connect(jetsHP);
         }
 
         // 8E. Pitch Up / Down Rocket Thrusters (on jetsBus!): Massive ventral/dorsal chamber sub + fiery rocket crackle!
@@ -1787,8 +1806,8 @@
           burbleOsc, burbleLP, burbleVca, burbleLfo, burbleLfoGain,
           brakeFilt, brakeGain,
           jetsHP, jetsBus, valvePanRoll, valvePanYaw, valvePanPitch,
-          rollBP, rollJetG, rollToneOsc, rollToneLP, rollToneG, rollBodyLP, rollBodyG, rollFlutterG, rollGain, rollPanner,
-          yawLP, yawVaneBP, yawVaneGain, yawTorqueOsc, yawTorqueG, yawBodyG, yawGain, yawPanner,
+          rollBP, rollJetG, rollToneOsc, rollToneLP, rollToneG, rollBodyLP, rollBodyG, rollFlutterG, rollGain, rollVarHP, rollVarLP, rollPanner,
+          yawLP, yawVaneBP, yawVaneGain, yawTorqueOsc, yawTorqueG, yawBodyG, yawGain, yawVarHP, yawVarLP, yawPanner,
           pitchSubOsc, pitchHarmOsc, pitchHarmG, pitchSubGain, pitchAirFilt, pitchAirGain
         };
         this.applyTuneSettings();
@@ -1950,7 +1969,7 @@
       const jv = t.jetsVol !== undefined ? t.jetsVol : 95;
       if (jv !== this._lastJetsVol && n.jetsBus) {
         this._lastJetsVol = jv;
-        n.jetsBus.gain.setTargetAtTime(Math.max(0.0001, (jv / 100) * 1.38), now, 0.03);
+        n.jetsBus.gain.setTargetAtTime(Math.max(0.0001, (jv / 100) * 0.78), now, 0.03);
       }
       // Force immediate synth update on next tick so Sound Studio drags respond with zero lag
       this._synthAccum = 0.05;
@@ -2227,7 +2246,7 @@
         const chugCutPull = 1.0 - dChug * 0.28;
         const cut1 = neutralCut * idleOnly + activeCut * chugCutPull * activeMix;
         const safeCut = Math.max(85, Math.min(3400, cut1));
-        const vcfQ = 0.72 + activeMix * (resoScale * 1.35 + dChug * 0.45 + thUp * 0.25);
+        const vcfQ = 0.68 + activeMix * (resoScale * 0.68 + dChug * 0.22 + thUp * 0.14);
         n.engineLP1.frequency.setTargetAtTime(safeCut, now, 0.040);
         n.engineLP1.Q.setTargetAtTime(vcfQ, now, 0.050);
 
@@ -2273,14 +2292,14 @@
         n.strainGain.gain.setTargetAtTime(strainLvl, now, 0.060);
 
         // ---- Per-Maneuver Signature Buses ----
-        // 1. Speed Up: Deep Diesel Induction Grunt & Pressurized Intake Breath
+        // 1. Speed Up: Deep Diesel Induction Grunt & Pressurized Intake Breath (strictly low-mid grunt, ZERO high whine!)
         const intakeActive = thUp > 0.015;
-        const intakeOscHz = f0 * 2.0 + thUp * 85 + speedIntensity * 40;
+        const intakeOscHz = Math.min(135, f0 * 1.0 + thUp * 26 + speedIntensity * 14);
         n.intakeOsc.frequency.setTargetAtTime(intakeOscHz, now, 0.045);
-        n.intakeFilt.frequency.setTargetAtTime(240 + thUp * 380 + speedIntensity * 160, now, 0.045);
-        n.intakeGain.gain.setTargetAtTime(intakeActive ? Math.min(0.045, thUp * 0.040 * (0.50 + inAtmo * 0.50)) : 0.0001, now, 0.045);
-        n.intakeAirFilt.frequency.setTargetAtTime(760 + thUp * 820, now, 0.050);
-        n.intakeAirGain.gain.setTargetAtTime(intakeActive ? Math.min(0.042, thUp * 0.038 * inAtmo) : 0.0001, now, 0.050);
+        n.intakeFilt.frequency.setTargetAtTime(160 + thUp * 140 + speedIntensity * 60, now, 0.045);
+        n.intakeGain.gain.setTargetAtTime(intakeActive ? Math.min(0.032, thUp * 0.028 * (0.50 + inAtmo * 0.50)) : 0.0001, now, 0.045);
+        n.intakeAirFilt.frequency.setTargetAtTime(520 + thUp * 420, now, 0.050);
+        n.intakeAirGain.gain.setTargetAtTime(intakeActive ? Math.min(0.030, thUp * 0.026 * inAtmo) : 0.0001, now, 0.050);
 
         // 2. Speed Down / Rev Release: Exotic Exhaust Overrun Burble + Retro-Brake Sigh (tunable via burbleLvl!)
         const burbleScale = (tn.burbleLvl !== undefined ? tn.burbleLvl : 90) / 90.0;
@@ -2317,13 +2336,15 @@
         const pSign = nextSign(pitchRate / 1.25, this._prevPitchSign);
 
         if (rSign !== 0 && rSign !== this._prevRollSign) {
-          this.triggerRcsValve(rollPan, 0.88, 'roll', rSign, aeroLoad);
+          this._rollVar = this._rollJetVariant();
+          this.triggerRcsValve(rollPan, 0.88, 'roll', rSign, aeroLoad, this._rollVar);
           this._rollBurnStartT = now;
         } else if (rSign === 0 && this._prevRollSign !== 0 && (now - this._rollBurnStartT) > 0.18) {
           this.triggerRcsRelease(rollPan, 'roll', aeroLoad);
         }
         if (ySign !== 0 && ySign !== this._prevYawSign) {
-          this.triggerRcsValve(yawPan, 0.78, 'yaw', ySign, aeroLoad);
+          this._yawVar = this._rollJetVariant();
+          this.triggerRcsValve(yawPan, 0.78, 'yaw', ySign, aeroLoad, this._yawVar);
           this._yawBurnStartT = now;
         } else if (ySign === 0 && this._prevYawSign !== 0 && (now - this._yawBurnStartT) > 0.18) {
           this.triggerRcsRelease(yawPan, 'yaw', aeroLoad);
@@ -2338,30 +2359,36 @@
         this._prevYawSign = ySign;
         this._prevPitchSign = pSign;
 
-        // 3. Roll Rocket Thrusters (A/D): Wide stereo, deep crackling rocket exhaust + chamber growl + ragged 13.5 Hz combustion burble!
+        // 3. Roll Rocket Thrusters (A/D): Wide stereo, deep crackling rocket exhaust + subtle per-burn LP/HP nozzle variance!
         const rollActive = rollMag > 0.015;
-        const rollBaseHz = (460 + rollMag * 280) * (1.0 - aeroLoad * 0.22) * jetsToneScale;
-        n.rollBP.frequency.setTargetAtTime(Math.max(220, Math.min(1250, rollBaseHz)), now, 0.032);
+        const rv = this._rollVar;
+        const rollBaseHz = (460 + rollMag * 280) * (1.0 - aeroLoad * 0.22) * jetsToneScale * rv.bpMul;
+        n.rollBP.frequency.setTargetAtTime(Math.max(200, Math.min(1350, rollBaseHz)), now, 0.032);
         n.rollBP.Q.setTargetAtTime(0.84 - aeroLoad * 0.16, now, 0.045);
         n.rollToneOsc.frequency.setTargetAtTime((58 + rollMag * 28) * (1.0 - aeroLoad * 0.10), now, 0.036);
         n.rollToneLP.frequency.setTargetAtTime(170 + rollMag * 65, now, 0.036);
-        n.rollToneG.gain.setTargetAtTime(0.28 + aeroLoad * 0.10, now, 0.040);
+        n.rollToneG.gain.setTargetAtTime((0.28 + aeroLoad * 0.10) * rv.bodyMul, now, 0.040);
         n.rollBodyLP.frequency.setTargetAtTime(155 + rollMag * 95 + aeroLoad * 65, now, 0.038);
-        n.rollBodyG.gain.setTargetAtTime(0.85 + aeroLoad * 0.32, now, 0.045);
+        n.rollBodyG.gain.setTargetAtTime((0.85 + aeroLoad * 0.32) * rv.bodyMul, now, 0.045);
         n.rollFlutterG.gain.setTargetAtTime(0.18 * (1.0 - aeroLoad * 0.45), now, 0.045);
-        n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.175, rollMag * 0.165) : 0.0001, now, rollActive ? 0.024 : jetRelTau);
+        n.rollVarHP.frequency.setTargetAtTime(rv.hpHz, now, 0.025);
+        n.rollVarLP.frequency.setTargetAtTime(rv.lpHz, now, 0.025);
+        n.rollGain.gain.setTargetAtTime(rollActive ? Math.min(0.118, rollMag * 0.112) : 0.0001, now, rollActive ? 0.024 : jetRelTau);
         if (n.rollPanner) n.rollPanner.pan.setTargetAtTime(rollPan, now, 0.032);
 
-        // 4. Yaw Rocket Thrusters (Left/Right): Mid stereo, deeper heavy side-thruster crackle + 54-78 Hz chamber rumble!
+        // 4. Yaw Rocket Thrusters (Left/Right): Mid stereo, deeper heavy side-thruster crackle + subtle per-burn LP/HP nozzle variance!
         const yawActive = yawMag > 0.015;
-        const yawBaseHz = (340 + yawMag * 240) * (1.0 - aeroLoad * 0.22) * jetsToneScale;
-        n.yawVaneBP.frequency.setTargetAtTime(Math.max(190, Math.min(1050, yawBaseHz)), now, 0.036);
+        const yv = this._yawVar;
+        const yawBaseHz = (340 + yawMag * 240) * (1.0 - aeroLoad * 0.22) * jetsToneScale * yv.bpMul;
+        n.yawVaneBP.frequency.setTargetAtTime(Math.max(175, Math.min(1150, yawBaseHz)), now, 0.036);
         n.yawVaneBP.Q.setTargetAtTime(0.88 - aeroLoad * 0.18, now, 0.045);
         n.yawTorqueOsc.frequency.setTargetAtTime(52 + yawMag * 24 + aeroLoad * 8, now, 0.036);
-        n.yawTorqueG.gain.setTargetAtTime(0.34 + aeroLoad * 0.12, now, 0.045);
+        n.yawTorqueG.gain.setTargetAtTime((0.34 + aeroLoad * 0.12) * yv.bodyMul, now, 0.045);
         n.yawLP.frequency.setTargetAtTime(140 + yawMag * 75 + aeroLoad * 55, now, 0.040);
-        n.yawBodyG.gain.setTargetAtTime(0.88 + aeroLoad * 0.32, now, 0.045);
-        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.165, yawMag * 0.155) : 0.0001, now, yawActive ? 0.026 : jetRelTau);
+        n.yawBodyG.gain.setTargetAtTime((0.88 + aeroLoad * 0.32) * yv.bodyMul, now, 0.045);
+        n.yawVarHP.frequency.setTargetAtTime(yv.hpHz, now, 0.025);
+        n.yawVarLP.frequency.setTargetAtTime(yv.lpHz, now, 0.025);
+        n.yawGain.gain.setTargetAtTime(yawActive ? Math.min(0.112, yawMag * 0.106) : 0.0001, now, yawActive ? 0.026 : jetRelTau);
         if (n.yawPanner) n.yawPanner.pan.setTargetAtTime(yawPan, now, 0.034);
 
         // 5. Pitch Up / Down Rocket Thrusters (on jetsBus!): Heavy ventral/dorsal rocket roar & crackle (ZERO aerosol hiss!)
@@ -2446,19 +2473,15 @@
           shearLP = Math.max(650, Math.min(6400, (720 + Math.pow(spdWindNorm, 1.15) * 4400 + qDrive * 900 + bankLoad * 520) * toneMul * (isDenseWorld ? 0.76 : 1.0)));
           shearLvl = Math.min(0.24, (ambientBreeze * 0.45 + motionEnergy * 0.155 * (0.45 + densWeight * 0.55)));
 
-          // Layer 3: Broad Non-Tonal Air Rush / Reentry Plasma Roar (capped Q <= 2.2 so it NEVER creates a constant whine!)
-          if (heat > 0.10) {
-            whistleHz = 880 + heat * 1150 + windToneNorm * 320;
-            whistleQ = 1.65 + heat * 0.55;
-            whistleLvl = Math.min(0.15, (heat - 0.10) * 0.165);
-          } else if (isThinAir) {
-            whistleHz = (760 + spdWindNorm * 780 + bankLoad * 180) * (0.78 + windToneNorm * 0.36);
-            whistleQ = 1.55 + windGustNorm * 0.35;
-            whistleLvl = Math.min(0.048, (0.008 + motionEnergy * 0.036));
+          // Layer 3: Reentry Plasma Roar ONLY (muted during normal cruise so zero high-frequency wind whine!)
+          if (heat > 0.14) {
+            whistleHz = 820 + heat * 1050 + windToneNorm * 280;
+            whistleQ = 1.35 + heat * 0.40;
+            whistleLvl = Math.min(0.14, (heat - 0.14) * 0.16);
           } else {
-            whistleHz = (880 + spdWindNorm * 820 + transonicPeak * 260) * (0.78 + windToneNorm * 0.36);
-            whistleQ = 1.15 + transonicPeak * 0.65;
-            whistleLvl = Math.min(0.045, motionEnergy * (0.006 + windToneNorm * 0.012) + transonicPeak * 0.034);
+            whistleHz = 720;
+            whistleQ = 0.90;
+            whistleLvl = 0.0001;
           }
 
           visWindHz = shearLP;
@@ -2659,64 +2682,93 @@
       } catch (_) {}
     }
 
-    // Colossal House-Sized Mechanical Planetary Gear-Shift (deep structural two-stage KA-THUNK + low hydraulic sigh, ZERO pop/click!)
+    // Colossal House-Sized Cast-Iron Planetary Gearshift (massive chest-punch THUD + low steel-tooth KA-CHUNK + deep hydraulic vent, ZERO clink!)
     triggerGearShift(dir, inAtmo) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
         const foleyScale = (this.tune.foleyLvl !== undefined ? this.tune.foleyLvl : 95) / 95.0;
         if (foleyScale <= 0.02) return;
-        const bodyScale = (0.52 + inAtmo * 0.48) * foleyScale;
+        const bodyScale = (0.65 + inAtmo * 0.35) * foleyScale;
 
-        // 1. Primary Colossal Sub-Thud (deep bulkhead gear disengage/engage heave: 58 -> 21 Hz, 340ms)
+        // 1. Primary Colossal Chest-Punch & Sub-Bass Bulkhead Heave (audible on ALL speakers + deep sub below!)
+        const punch = ctx.createOscillator();
+        punch.type = 'triangle';
+        punch.frequency.setValueAtTime(dir > 0 ? 118 : 96, now);
+        punch.frequency.exponentialRampToValueAtTime(dir > 0 ? 34 : 26, now + 0.24);
+        const punchLP = ctx.createBiquadFilter();
+        punchLP.type = 'lowpass';
+        punchLP.frequency.setValueAtTime(240, now);
+        punchLP.frequency.exponentialRampToValueAtTime(75, now + 0.28);
+        punchLP.Q.value = 0.85;
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(0.0008, now);
+        pg.gain.linearRampToValueAtTime(0.32 * bodyScale, now + 0.012);
+        pg.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+        punch.connect(punchLP).connect(pg).connect(this.nodes.master);
+        pg.connect(this.nodes.cabinReverb);
+        punch.start(now); punch.stop(now + 0.36);
+        this._autoDisconnect(punch, punchLP, pg);
+
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(dir > 0 ? 58 : 48, now);
-        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 21 : 18, now + 0.28);
+        sub.frequency.setValueAtTime(dir > 0 ? 64 : 52, now);
+        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 22 : 18, now + 0.32);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.0008, now);
-        sg.gain.linearRampToValueAtTime(0.24 * bodyScale, now + 0.018);
-        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+        sg.gain.linearRampToValueAtTime(0.28 * bodyScale, now + 0.016);
+        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
         sub.connect(sg).connect(this.nodes.master);
-        sub.start(now); sub.stop(now + 0.38);
+        sub.start(now); sub.stop(now + 0.40);
         this._autoDisconnect(sub, sg);
 
-        // 2. Delayed Second-Stage Steel-Tooth Lock Clunk (+68ms, strictly low-passed <= 230 Hz -> massive thud, ZERO click/pop!)
-        const tLock = now + 0.068;
-        const lockOsc = ctx.createOscillator();
-        lockOsc.type = 'triangle';
-        lockOsc.frequency.setValueAtTime(dir > 0 ? 132 : 104, tLock);
-        lockOsc.frequency.exponentialRampToValueAtTime(dir > 0 ? 38 : 30, tLock + 0.19);
-        const lockLp = ctx.createBiquadFilter();
-        lockLp.type = 'lowpass';
-        lockLp.frequency.setValueAtTime(230, tLock);
-        lockLp.frequency.exponentialRampToValueAtTime(88, tLock + 0.21);
-        lockLp.Q.value = 1.25;
+        // 2. Delayed Second-Stage Giant Cast-Steel Tooth Slam (+56ms: heavy inharmonic low-iron KA-CHUNK, strictly LP <= 340 Hz!)
+        const tLock = now + 0.056;
+        const lockLP = ctx.createBiquadFilter();
+        lockLP.type = 'lowpass';
+        lockLP.frequency.setValueAtTime(340, tLock);
+        lockLP.frequency.exponentialRampToValueAtTime(92, tLock + 0.24);
+        lockLP.Q.value = 1.05;
         const lg = ctx.createGain();
         lg.gain.setValueAtTime(0.0008, tLock);
-        lg.gain.linearRampToValueAtTime(0.18 * bodyScale, tLock + 0.014);
-        lg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.24);
-        lockOsc.connect(lockLp).connect(lg).connect(this.nodes.master);
+        lg.gain.linearRampToValueAtTime(0.28 * bodyScale, tLock + 0.010);
+        lg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.30);
+        lockLP.connect(lg).connect(this.nodes.master);
         lg.connect(this.nodes.cabinReverb);
-        lockOsc.start(tLock); lockOsc.stop(tLock + 0.28);
-        this._autoDisconnect(lockOsc, lockLp, lg);
 
-        // 3. Heavy Damped Hydraulic / Cavernous Casing Sigh (low-passed 360 -> 115 Hz, no bright hiss!)
+        const ironA = ctx.createOscillator();
+        ironA.type = 'sawtooth';
+        ironA.frequency.setValueAtTime(dir > 0 ? 148 : 118, tLock);
+        ironA.frequency.exponentialRampToValueAtTime(dir > 0 ? 44 : 34, tLock + 0.22);
+        const ironB = ctx.createOscillator();
+        ironB.type = 'triangle';
+        ironB.frequency.setValueAtTime(dir > 0 ? 204 : 162, tLock); // inharmonic 1.38x iron-ring ratio, heavy & dull!
+        ironB.frequency.exponentialRampToValueAtTime(dir > 0 ? 61 : 48, tLock + 0.19);
+        const ironBG = ctx.createGain();
+        ironBG.gain.value = 0.55;
+        ironA.connect(lockLP);
+        ironB.connect(ironBG).connect(lockLP);
+        ironA.start(tLock); ironA.stop(tLock + 0.32);
+        ironB.start(tLock); ironB.stop(tLock + 0.28);
+        this._autoDisconnect(ironA, ironB, ironBG, lockLP, lg);
+
+        // 3. Cavernous Steel-Casing Impact Burst & Heavy Hydraulic Sigh (strictly low-passed <= 290 Hz)
         if (this.noiseBuf) {
           const src = ctx.createBufferSource();
           src.buffer = this.noiseBuf;
           const flt = ctx.createBiquadFilter();
           flt.type = 'lowpass';
-          flt.frequency.setValueAtTime(dir > 0 ? 360 : 270, now + 0.03);
-          flt.frequency.exponentialRampToValueAtTime(115, now + 0.34);
-          flt.Q.value = 0.9;
+          flt.frequency.setValueAtTime(dir > 0 ? 290 : 225, now);
+          flt.frequency.exponentialRampToValueAtTime(82, now + 0.38);
+          flt.Q.value = 0.95;
           const g = ctx.createGain();
-          g.gain.setValueAtTime(0.0008, now + 0.03);
-          g.gain.linearRampToValueAtTime(0.088 * bodyScale, now + 0.075);
-          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+          g.gain.setValueAtTime(0.0008, now);
+          g.gain.linearRampToValueAtTime(0.18 * bodyScale, now + 0.018);
+          g.gain.linearRampToValueAtTime(0.14 * bodyScale, now + 0.075);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.42);
           src.connect(flt).connect(g).connect(this.nodes.master);
           g.connect(this.nodes.cabinReverb);
-          src.start(now + 0.03, Math.random() * 2.0); src.stop(now + 0.40);
+          src.start(now, Math.random() * 2.0); src.stop(now + 0.44);
           this._autoDisconnect(src, flt, g);
         }
       } catch (_) {}
@@ -2947,8 +2999,35 @@
       } catch (_) {}
     }
 
+    // Subtle per-burn RCS nozzle timbre variance: ~40% neutral, ~30% warm low-passed, ~30% crisp high-passed
+    _rollJetVariant() {
+      const r = Math.random();
+      if (r < 0.30) {
+        return {
+          lpHz: 680 + Math.random() * 440,
+          hpHz: 28,
+          bpMul: 0.78 + Math.random() * 0.10,
+          bodyMul: 1.04 + Math.random() * 0.10
+        };
+      }
+      if (r < 0.60) {
+        return {
+          lpHz: 4400,
+          hpHz: 145 + Math.random() * 115,
+          bpMul: 1.12 + Math.random() * 0.16,
+          bodyMul: 0.76 + Math.random() * 0.12
+        };
+      }
+      return {
+        lpHz: 4400,
+        hpHz: 28,
+        bpMul: 0.94 + Math.random() * 0.12,
+        bodyMul: 0.94 + Math.random() * 0.12
+      };
+    }
+
     // Axis-distinct hull-conducted RCS solenoid valve punch + pressurized cold-gas / aerodynamic flap burst (±7% organic pitch jitter!)
-    triggerRcsValve(pan = 0, amp = 0.78, axis = 'roll', dir = 1, aeroLoad = 0) {
+    triggerRcsValve(pan = 0, amp = 0.78, axis = 'roll', dir = 1, aeroLoad = 0, variant = null) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
@@ -2962,6 +3041,8 @@
 
         const a = Math.max(0.2, Math.min(1.15, amp)) * punchScale;
         const jitter = 0.93 + Math.random() * 0.14; // ±7% organic valve variance!
+        const bpMul = variant ? variant.bpMul : 1.0;
+        const bodyMul = variant ? variant.bodyMul : 1.0;
         const panNode = axis === 'yaw' ? this.nodes.valvePanYaw : (axis === 'pitch' ? this.nodes.valvePanPitch : this.nodes.valvePanRoll);
         if (panNode) panNode.pan.setTargetAtTime(Math.max(-0.82, Math.min(0.82, pan)), now, 0.006);
         const dest = panNode || this.nodes.jetsHP;
@@ -2976,7 +3057,7 @@
         osc.frequency.exponentialRampToValueAtTime(fEnd, now + dur);
         const og = ctx.createGain();
         og.gain.setValueAtTime(0.0008, now);
-        og.gain.linearRampToValueAtTime(0.115 * a, now + 0.006);
+        og.gain.linearRampToValueAtTime(0.082 * a * bodyMul, now + 0.006);
         og.gain.exponentialRampToValueAtTime(0.0008, now + dur + 0.024);
         osc.connect(og).connect(dest);
         osc.start(now); osc.stop(now + dur + 0.032);
@@ -2989,15 +3070,15 @@
           src.buffer = ignBuf;
           const bp = ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          const nStart = (axis === 'roll' ? 620 : (axis === 'yaw' ? 460 : (dir > 0 ? 520 : 720))) * (1.0 - aeroLoad * 0.22) * toneScale * jitter;
-          const nEnd = Math.max(180, nStart * 0.52);
+          const nStart = (axis === 'roll' ? 620 : (axis === 'yaw' ? 460 : (dir > 0 ? 520 : 720))) * (1.0 - aeroLoad * 0.22) * toneScale * jitter * bpMul;
+          const nEnd = Math.max(170, nStart * 0.52);
           const nDur = 0.082 + aeroLoad * 0.035;
-          bp.frequency.setValueAtTime(Math.min(1400, nStart), now);
+          bp.frequency.setValueAtTime(Math.min(1450, nStart), now);
           bp.frequency.exponentialRampToValueAtTime(nEnd, now + nDur);
           bp.Q.value = Math.max(0.70, 0.90 - aeroLoad * 0.18);
           const hg = ctx.createGain();
           hg.gain.setValueAtTime(0.0006, now);
-          hg.gain.linearRampToValueAtTime(0.115 * a, now + 0.007);
+          hg.gain.linearRampToValueAtTime(0.082 * a, now + 0.007);
           hg.gain.exponentialRampToValueAtTime(0.0006, now + nDur + 0.024);
           src.connect(bp).connect(hg).connect(dest);
           src.start(now, Math.random() * 2.4); src.stop(now + nDur + 0.032);

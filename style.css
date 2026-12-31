@@ -4331,7 +4331,7 @@ body.splash-open .hud-el {
   display: none !important;
 }
 
-/* Silky fade-to-black curtain between Homescreen & Game (mini spinning Earth only fades in if load > 180ms) */
+/* Instant cut-to-black curtain between Homescreen & Game, then silky fade-in reveal (zero laggy button!) */
 .transition-curtain {
   position: fixed;
   inset: 0;
@@ -4342,18 +4342,19 @@ body.splash-open .hud-el {
   background: #04070e;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: none;
 }
 
 .transition-curtain.is-black {
   opacity: 1;
   pointer-events: auto;
+  transition: none;
 }
 
 .transition-curtain.is-revealing {
   opacity: 0;
   pointer-events: none;
-  transition-duration: 0.34s;
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mini-globe-spinner {

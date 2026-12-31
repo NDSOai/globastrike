@@ -116,7 +116,7 @@
     venus: {
       id: 2, key: 'venus', name: 'Venus', group: 'Inner Planets', subtitle: 'Greenhouse World', kind: 'terrestrial',
       radiusKm: 6052, gravity: 8.87, eBind: 1.60e32,
-      hasSolidSurface: true, hasOcean: false, hasAtmo: true, atmoDens: 1.30, atmoOptical: 3.8, hasClouds: true, cloudAlpha: 0.96, cloudAltKm: [48, 66],
+      hasSolidSurface: true, hasOcean: false, hasAtmo: true, atmoDens: 1.30, atmoOptical: 3.4, hasClouds: true, cloudAlpha: 0.96, cloudAltKm: [48, 66],
       rho0: 65.0, scaleH_km: 15.9, karmanKm: 250, soundCoeff: 15.6, sgK: 1.896e-4, flightFloorKm: 0,
       interiorType: 0, coreR: 0.24, outerCoreR: 0.51, crustR: 0.965, lowMR: 0.88, coreColor: [1.62, 1.44, 0.96], hasShearInterior: true, dSC_m: 3540,
       impactArchetype: 'terrestrial', isBrightWorld: true, telemetryLabels: { primary: 'Basalt Crust', secondary: 'Cloud Deck' },
@@ -244,7 +244,7 @@
     jupiter: {
       id: 6, key: 'jupiter', name: 'Jupiter', group: 'Jupiter System', subtitle: 'Gas Giant', kind: 'gas',
       radiusKm: 69911, gravity: 24.79, eBind: 2.00e36,
-      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.15, hasClouds: true, cloudAlpha: 0.24,
+      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.15, atmoOptical: 0.42, hasClouds: true, cloudAlpha: 0.24,
       rho0: 0.16, scaleH_km: 27.0, karmanKm: 420, soundCoeff: 72.0, sgK: 6.55e-5, flightFloorKm: 85,
       coreR: 0.18, outerCoreR: 0.76, coreColor: [1.45, 1.38, 1.28], hasShearInterior: false, dSC_m: 0,
       impactArchetype: 'gas', isBrightWorld: false, telemetryLabels: { primary: 'Cloud Bands', secondary: 'Metallic H₂' },
@@ -315,7 +315,7 @@
     saturn: {
       id: 7, key: 'saturn', name: 'Saturn', group: 'Saturn System', subtitle: 'Ringed Giant', kind: 'gas',
       radiusKm: 58232, gravity: 10.44, eBind: 2.20e35,
-      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.05, hasClouds: true, cloudAlpha: 0.18,
+      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.05, atmoOptical: 0.24, hasClouds: true, cloudAlpha: 0.18,
       rho0: 0.19, scaleH_km: 59.5, karmanKm: 620, soundCoeff: 72.0, sgK: 6.55e-5, flightFloorKm: 110,
       coreR: 0.20, outerCoreR: 0.62, coreColor: [1.48, 1.40, 1.26], hasShearInterior: false, dSC_m: 0,
       impactArchetype: 'gas', isBrightWorld: false, telemetryLabels: { primary: 'Cloud Bands', secondary: 'Ring System' },
@@ -380,7 +380,7 @@
       key: 'titan', name: 'Titan', selectLabel: '↳ Titan', group: 'Saturn System', parent: 'saturn',
       subtitle: 'Methane-Haze World', radiusKm: 2575, gravity: 1.35, eBind: 2.8e29,
       isIcy: true, interiorType: 2, coreR: 0.0, outerCoreR: 0.76, crustR: 0.94, specialFeat: 2,
-      hasAtmo: true, atmoDens: 1.25, atmoOptical: 2.4, hasClouds: true, cloudAlpha: 0.76, cloudAltKm: [24, 44],
+      hasAtmo: true, atmoDens: 1.25, atmoOptical: 1.65, hasClouds: true, cloudAlpha: 0.76, cloudAltKm: [24, 44],
       rho0: 5.3, scaleH_km: 21.0, karmanKm: 280, soundCoeff: 19.6, sgK: 1.65e-4,
       atmoDay: [0.96, 0.58, 0.18], atmoNight: [0.18, 0.09, 0.03], cloudTint: [0.95, 0.64, 0.24],
       baseTempK: 94, coreTempK: 1200, orbitAU: 9.508, orbitAng: 1.460, navColor: '#f0a850',
@@ -408,7 +408,7 @@
     uranus: {
       id: 8, key: 'uranus', name: 'Uranus', group: 'Uranus System', subtitle: 'Ice Giant', kind: 'ice',
       radiusKm: 25362, gravity: 8.69, eBind: 1.20e34,
-      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 0.95, hasClouds: true, cloudAlpha: 0.14,
+      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 0.95, atmoOptical: 0.38, hasClouds: true, cloudAlpha: 0.14,
       rho0: 0.42, scaleH_km: 27.7, karmanKm: 320, soundCoeff: 64.0, sgK: 7.2e-5, flightFloorKm: 60,
       coreR: 0.22, outerCoreR: 0.78, coreColor: [1.12, 0.90, 0.68], hasShearInterior: false, dSC_m: 0,
       impactArchetype: 'ice', isBrightWorld: false, telemetryLabels: { primary: 'Methane Deck', secondary: 'Ice Mantle' },
@@ -466,7 +466,7 @@
     neptune: {
       id: 9, key: 'neptune', name: 'Neptune', group: 'Neptune System', subtitle: 'Ice Giant', kind: 'ice',
       radiusKm: 24622, gravity: 11.15, eBind: 1.70e34,
-      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.0, hasClouds: true, cloudAlpha: 0.22,
+      hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 1.0, atmoOptical: 0.48, hasClouds: true, cloudAlpha: 0.22,
       rho0: 0.45, scaleH_km: 19.7, karmanKm: 260, soundCoeff: 64.0, sgK: 7.2e-5, flightFloorKm: 55,
       coreR: 0.24, outerCoreR: 0.78, coreColor: [1.15, 0.92, 0.72], hasShearInterior: false, dSC_m: 0,
       impactArchetype: 'ice', isBrightWorld: false, telemetryLabels: { primary: 'Storm Bands', secondary: 'Ice Mantle' },
@@ -491,7 +491,7 @@
       key: 'triton', name: 'Triton', selectLabel: '↳ Triton', group: 'Neptune System', parent: 'neptune',
       subtitle: 'Retrograde Nitrogen Moon', radiusKm: 1353, gravity: 0.78, eBind: 1.0e28,
       isIcy: true, interiorType: 2, coreR: 0.0, outerCoreR: 0.68, crustR: 0.92,
-      hasAtmo: true, atmoDens: 0.16, atmoOptical: 0.18, rho0: 0.00014, scaleH_km: 15.0, karmanKm: 120, soundCoeff: 12.0, sgK: 1.5e-4,
+      hasAtmo: true, atmoDens: 0.16, atmoOptical: 0.14, rho0: 0.00014, scaleH_km: 15.0, karmanKm: 120, soundCoeff: 12.0, sgK: 1.5e-4,
       atmoDay: [0.68, 0.80, 0.96], atmoNight: [0.06, 0.10, 0.18],
       baseTempK: 38, coreTempK: 950, orbitAU: 30.103, orbitAng: 2.853, navColor: '#e2ccd2',
       orbitDistR: 6.4, orbitPhase: 3.6, orbitSpeed: -0.015, orbitIncl: 0.38, // retrograde inclined orbit!
@@ -504,7 +504,7 @@
       key: 'pluto', name: 'Pluto', group: 'Kuiper Belt',
       subtitle: 'Kuiper Dwarf Planet', radiusKm: 1188, gravity: 0.62, eBind: 5.0e27,
       isIcy: true, interiorType: 2, coreR: 0.0, outerCoreR: 0.70, crustR: 0.94,
-      hasAtmo: true, atmoDens: 0.18, atmoOptical: 0.18, rho0: 0.0001, scaleH_km: 50.0, karmanKm: 200, soundCoeff: 12.0, sgK: 1.4e-4,
+      hasAtmo: true, atmoDens: 0.18, atmoOptical: 0.14, rho0: 0.0001, scaleH_km: 50.0, karmanKm: 200, soundCoeff: 12.0, sgK: 1.4e-4,
       atmoDay: [0.52, 0.74, 0.98], atmoNight: [0.04, 0.09, 0.18],
       baseTempK: 44, coreTempK: 750, orbitAU: 39.5, orbitAng: 0.55, navColor: '#d8bca6',
       surfColA: [0.42, 0.22, 0.15], surfColB: [0.78, 0.68, 0.58], surfColC: [0.96, 0.94, 0.90],
@@ -1468,21 +1468,30 @@
       float dx = x0 - x1;
       return abs(dx) < 0.01 ? exp(-0.5 * (x0 + x1)) : (exp(-x1) - exp(-x0)) / dx;
     }
+    float expSegAvgPre(float x0, float e0, float x1, float e1) {
+      float dx = x0 - x1;
+      return abs(dx) < 0.01 ? exp(-0.5 * (x0 + x1)) : (e1 - e0) / dx;
+    }
     // Pure spectral Beer-Lambert atmospheric transmittance T(d) for additive plasma/spark passes (never adds double airlight!)
     vec3 evalSurveyTrans(float distUnits, float surfAltKm, vec3 surfDir, vec3 VtoCam, vec3 atmoParams, float atmoHealth) {
       float h0 = max(0.0, atmoParams.x);
-      if (atmoHealth <= 0.005 || atmoParams.z <= 0.05 || h0 >= 2400.0) return vec3(1.0);
+      float hiFade = 1.0 - smoothstep(480.0, 1400.0, h0);
+      if (atmoHealth <= 0.005 || atmoParams.z <= 0.05 || hiFade <= 0.001) return vec3(1.0);
       float rBodyKm = max(1.0, atmoParams.y);
       float H_R = max(0.5, atmoParams.z);
       float H_M = max(0.22, H_R * 0.19);
       float h1 = max(-H_M * 0.75, surfAltKm);
       float r1 = 1.0 + h1 / rBodyKm;
       float hMid = max(-H_M * 0.75, (length(surfDir * r1 + VtoCam * (distUnits * 0.5)) - 1.0) * rBodyKm);
-      float avgR = 0.5 * (expSegAvg(h0, hMid, H_R) + expSegAvg(hMid, h1, H_R));
-      float avgM = 0.5 * (expSegAvg(h0, hMid, H_M) + expSegAvg(hMid, h1, H_M));
-      float effDistKm = max(0.0, distUnits * rBodyKm - 0.08);
-      vec3 tauR = vec3(0.43, 1.00, 2.45) * (effDistKm * 0.0115 * avgR * atmoHealth);
-      float tauM = effDistKm * (0.026 * avgM) * atmoHealth;
+      float x0R = max(-0.75, h0 / H_R), xMR = max(-0.75, hMid / H_R), x1R = max(-0.75, h1 / H_R);
+      float e0R = exp(-x0R), eMR = exp(-xMR), e1R = exp(-x1R);
+      float x0M = max(-0.75, h0 / H_M), xMM = max(-0.75, hMid / H_M), x1M = max(-0.75, h1 / H_M);
+      float e0M = exp(-x0M), eMM = exp(-xMM), e1M = exp(-x1M);
+      float avgR = 0.5 * (expSegAvgPre(x0R, e0R, xMR, eMR) + expSegAvgPre(xMR, eMR, x1R, e1R));
+      float avgM = 0.5 * (expSegAvgPre(x0M, e0M, xMM, eMM) + expSegAvgPre(xMM, eMM, x1M, e1M));
+      float effDistKm = max(0.0, distUnits * rBodyKm - 0.22);
+      vec3 tauR = vec3(0.43, 1.00, 2.45) * (effDistKm * 0.0115 * avgR * atmoHealth * hiFade);
+      float tauM = effDistKm * (0.0125 * avgM) * atmoHealth * hiFade;
       return exp(-(tauR + vec3(tauM)));
     }
     // Unified 2-Segment Curved-Planet Spectral Beer-Lambert Atmospheric Perspective + Local Disaster Dust Mie!
@@ -1490,54 +1499,69 @@
     vec3 applySurveyAtmo(vec3 lit, float distUnits, float surfAltKm, vec3 surfDir, vec3 VtoCam, vec3 L, vec3 atmoParams, float atmoHealth, float cloudFog, vec3 atmoDay, float localDust) {
       float h0 = max(0.0, atmoParams.x);
       float rBodyKm = max(1.0, atmoParams.y);
+      float distKm = distUnits * rBodyKm;
       float H_R = max(0.5, atmoParams.z);
-      float H_M = max(0.22, H_R * 0.19);
       float ndl = dot(surfDir, L);
       float day = smoothstep(-0.16, 0.22, ndl);
-      float term = exp(-pow((ndl - 0.02) / 0.14, 2.0));
-      if (atmoHealth > 0.005 && atmoParams.z > 0.05 && h0 < 2400.0) {
-        float distKm = distUnits * rBodyKm;
+      float tArg = (ndl - 0.02) / 0.14;
+      float term = exp(-(tArg * tArg));
+      float hiFade = 1.0 - smoothstep(480.0, 1400.0, h0);
+      if (atmoHealth > 0.005 && atmoParams.z > 0.05 && hiFade > 0.001) {
+        float denseW = smoothstep(1.15, 2.2, atmoHealth);
+        float marsW = smoothstep(1.30, 1.60, atmoDay.r / max(0.05, atmoDay.b)) * (1.0 - smoothstep(0.55, 0.85, atmoHealth));
+        // Dust & photochemical tholin hazes mix higher through the troposphere than Earth sea-level aerosols
+        float H_M = max(0.22, H_R * mix(0.19, 0.68, max(marsW, denseW * 0.65)));
         float h1 = max(-H_M * 0.75, surfAltKm);
         float r1 = 1.0 + h1 / rBodyKm;
         vec3 pSurf = surfDir * r1;
         vec3 pMid = pSurf + VtoCam * (distUnits * 0.5);
         float hMid = max(-H_M * 0.75, (length(pMid) - 1.0) * rBodyKm);
-        float avgR = 0.5 * (expSegAvg(h0, hMid, H_R) + expSegAvg(hMid, h1, H_R));
-        float avgM = 0.5 * (expSegAvg(h0, hMid, H_M) + expSegAvg(hMid, h1, H_M));
-        float effDistKm = max(0.0, distKm - 0.08);
-        bool isMarsAtmo = (atmoDay.r > atmoDay.b * 1.45 && atmoHealth < 0.75);
-        bool isDenseHaze = (atmoHealth > 1.35);
-        vec3 rayCoeff = isDenseHaze ? vec3(0.28, 0.78, 2.25) : (isMarsAtmo ? vec3(0.18, 0.36, 0.78) : vec3(0.43, 1.00, 2.45));
-        float mieBase = isDenseHaze ? 0.044 : (isMarsAtmo ? 0.036 : 0.026);
-        vec3 tauR = rayCoeff * (effDistKm * 0.0115 * avgR * atmoHealth);
-        float dustBeta = clamp(localDust, 0.0, 1.0) * 0.070 * exp(-max(0.0, h1) / max(0.4, H_M));
-        float tauM = effDistKm * (mieBase * avgM + dustBeta) * atmoHealth;
-        vec3 T = exp(-(tauR + vec3(tauM)));
+        float x0R = max(-0.75, h0 / H_R), xMR = max(-0.75, hMid / H_R), x1R = max(-0.75, h1 / H_R);
+        float e0R = exp(-x0R), eMR = exp(-xMR), e1R = exp(-x1R);
+        float x0M = max(-0.75, h0 / H_M), xMM = max(-0.75, hMid / H_M), x1M = max(-0.75, h1 / H_M);
+        float e0M = exp(-x0M), eMM = exp(-xMM), e1M = exp(-x1M);
+        float avgR = 0.5 * (expSegAvgPre(x0R, e0R, xMR, eMR) + expSegAvgPre(xMR, eMR, x1R, e1R));
+        float avgM = 0.5 * (expSegAvgPre(x0M, e0M, xMM, eMM) + expSegAvgPre(xMM, eMM, x1M, e1M));
+        float effDistKm = max(0.0, distKm - mix(0.22, 0.14, denseW));
+        vec3 rayCoeff = mix(mix(vec3(0.43, 1.00, 2.45), vec3(0.18, 0.36, 0.78), marsW), vec3(0.28, 0.78, 2.25), denseW);
+        float mieBase = mix(mix(0.0125, 0.036, marsW), 0.022, denseW);
+        float effAtmo = atmoHealth * hiFade;
+        vec3 tauR = rayCoeff * (effDistKm * 0.0115 * avgR * effAtmo);
+        float dustBeta = clamp(localDust, 0.0, 1.0) * 0.068 * exp(-max(0.0, h1) / max(0.4, H_M));
+        // Slight spectral tilt on dense Venus/Titan haze preserves multi-layered golden depth instead of flat soup
+        vec3 mieSpec = mix(vec3(1.0), vec3(0.84, 1.00, 1.24), denseW);
+        vec3 tauM = mieSpec * (effDistKm * (mieBase * avgM + dustBeta) * effAtmo);
+        vec3 T = exp(-(tauR + tauM));
         float hazeAmt = clamp(1.0 - (T.r * 0.299 + T.g * 0.587 + T.b * 0.114), 0.0, 1.0);
         // Gently compress extreme distant HDR magma (>1.4) under optical depth so far-off lava glows through haze instead of punching flatly over it
         float litLuma = dot(lit, vec3(0.299, 0.587, 0.114));
         if (litLuma > 1.4) {
           lit /= (1.0 + (litLuma - 1.4) * 0.22 * hazeAmt);
         }
-        float sunFwd = pow(max(0.0, dot(-VtoCam, L)), isDenseHaze ? 2.6 : 4.5);
-        float altDark = smoothstep(14.0, 95.0, h0) * 0.42;
-        vec3 lowHor = isDenseHaze ? (atmoDay * 0.92) : mix(atmoDay * 0.86, vec3(0.88, 0.92, 0.97), isMarsAtmo ? 0.08 : 0.28);
-        vec3 highHor = isDenseHaze ? (atmoDay * 0.72) : mix(atmoDay * 0.62, vec3(0.45, 0.66, 0.92), isMarsAtmo ? 0.10 : 0.25);
+        float sunFwd = pow(max(0.0, dot(-VtoCam, L)), mix(4.5, 2.6, denseW));
+        float altDark = smoothstep(H_R * 1.6, H_R * 11.0, h0) * 0.48;
+        vec3 lowHor = mix(mix(atmoDay * 0.94, vec3(0.94, 0.97, 1.0), mix(0.36, 0.08, marsW)), atmoDay * 0.92, denseW);
+        vec3 highHor = mix(mix(atmoDay * 0.62, vec3(0.45, 0.66, 0.92), mix(0.25, 0.10, marsW)), atmoDay * 0.72, denseW);
         vec3 dayHor = mix(lowHor, highHor, altDark);
-        vec3 sunsetHor = isMarsAtmo ? vec3(0.44, 0.70, 1.16) : vec3(1.04, 0.58, 0.28);
-        vec3 horCol = mix(vec3(0.012, 0.026, 0.064), mix(dayHor, sunsetHor, term * (isDenseHaze ? 0.35 : 0.72)), day);
-        vec3 fwdTint = isMarsAtmo ? mix(vec3(0.62, 0.48, 0.36), vec3(0.42, 0.68, 1.10), term) : vec3(0.56, 0.46, 0.34);
+        vec3 sunsetHor = mix(vec3(1.04, 0.58, 0.28), vec3(0.44, 0.70, 1.16), marsW);
+        vec3 horCol = mix(vec3(0.012, 0.026, 0.064), mix(dayHor, sunsetHor, term * mix(0.72, 0.35, denseW)), day);
+        vec3 fwdTint = mix(vec3(0.56, 0.46, 0.34), mix(vec3(0.62, 0.48, 0.36), vec3(0.42, 0.68, 1.10), term), marsW);
         horCol += fwdTint * sunFwd * day * (0.24 + 0.32 * clamp(avgM * 1.5, 0.0, 1.0));
         if (localDust > 0.01) {
           vec3 dustAir = mix(vec3(0.016, 0.018, 0.026), mix(vec3(0.56, 0.48, 0.41), vec3(0.96, 0.56, 0.28), term * 0.65), day);
-          float dShare = dustBeta / max(1e-4, 0.026 * avgM + dustBeta);
+          float dShare = dustBeta / max(1e-4, mieBase * avgM + dustBeta);
           horCol = mix(horCol, dustAir, clamp(dShare * 0.62, 0.0, 0.62));
         }
         lit = lit * T + horCol * (vec3(1.0) - T);
       }
       if (cloudFog > 0.005) {
-        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), atmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), term * 0.55), day);
-        lit = mix(lit, mistCol, clamp(cloudFog * 0.92, 0.0, 0.92));
+        // Distance-gated volumetric cloud mist (foreground stays readable, background dissolves into sunlit mist!)
+        float fogDist = 1.0 - exp(-max(0.0, distKm - 0.04) * mix(0.24, 1.85, cloudFog));
+        float fogAmt = clamp(cloudFog * fogDist * 0.94, 0.0, 0.94);
+        float cFwd = pow(max(0.0, dot(-VtoCam, L)), 4.0) * day;
+        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), atmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), term * 0.55), day)
+                     + vec3(0.34, 0.28, 0.20) * cFwd;
+        lit = mix(lit, mistCol, fogAmt);
       }
       return lit;
     }
@@ -3780,8 +3804,8 @@
       float selfSh = 1.0;
       vec3 cloudBaseTint = uCloudTint;
       if (uBodyId == 2) {
-        // Venus super-rotating chevron / Y-wave sulfuric acid cloud shroud (never snaps during orbCloudFade!)
-        float lonV = atan(rDir.z, rDir.x) + uTime * 0.055;
+        // Venus super-rotating chevron / Y-wave sulfuric acid cloud shroud (synced with CLOUD_DECK_FS -> zero phase ghosting!)
+        float lonV = atan(rDir.z, rDir.x) + uTime * 0.00045;
         float chev = sin(lonV * 2.0 - abs(rDir.y) * 5.4 + w1 * 1.6);
         float streak = fastFbm3(vec3(rDir.x * 2.5, rDir.y * 8.5 + chev * 0.42, rDir.z * 2.5) + vec3(w1 * 0.45));
         float bandV = clamp(0.52 + 0.26 * chev + (streak - 0.5) * 0.55, 0.0, 1.0);
@@ -5129,42 +5153,55 @@
         }
 
         float h0 = max(0.0, uAtmoParams.x);
-        if (h0 < 2400.0 && (uAtmoHealth > 0.005 || uCloudFog > 0.005)) {
+        float hiFadeP = 1.0 - smoothstep(480.0, 1400.0, h0);
+        if ((hiFadeP > 0.001 && uAtmoHealth > 0.005) || uCloudFog > 0.005) {
           vec3 VtoCam = (uIsSurvey > 0.5 ? -aPos : (uCamPos - aPos)) / max(1e-6, pDist);
           float day = smoothstep(-0.16, 0.22, ndlP);
-          float term = exp(-pow((ndlP - 0.02) / 0.14, 2.0));
+          float tArgP = (ndlP - 0.02) / 0.14;
+          float term = exp(-(tArgP * tArgP));
+          float rB = max(1.0, uAtmoParams.y);
+          float pDistKm = pDist * rB;
           vec3 T = vec3(1.0);
           vec3 inScat = vec3(0.0);
-          if (uAtmoHealth > 0.005 && uAtmoParams.z > 0.05) {
-            float rB = max(1.0, uAtmoParams.y);
+          if (uAtmoHealth > 0.005 && uAtmoParams.z > 0.05 && hiFadeP > 0.001) {
             float H_R = max(0.5, uAtmoParams.z);
-            float H_M = max(0.22, H_R * 0.19);
+            float denseW = smoothstep(1.15, 2.2, uAtmoHealth);
+            float marsW = smoothstep(1.30, 1.60, uAtmoDay.r / max(0.05, uAtmoDay.b)) * (1.0 - smoothstep(0.55, 0.85, uAtmoHealth));
+            float H_M = max(0.22, H_R * mix(0.19, 0.68, max(marsW, denseW * 0.65)));
             float h1 = max(-H_M * 0.75, (length(wpAbs) - 1.0) * rB);
             float hMid = max(-H_M * 0.75, (length(wpAbs + VtoCam * (pDist * 0.5)) - 1.0) * rB);
             float avgR = 0.5 * (expSegAvgPV(h0, hMid, H_R) + expSegAvgPV(hMid, h1, H_R));
             float avgM = 0.5 * (expSegAvgPV(h0, hMid, H_M) + expSegAvgPV(hMid, h1, H_M));
-            float effKm = max(0.0, pDist * rB - 0.08);
-            vec3 tauR = vec3(0.43, 1.00, 2.45) * (effKm * 0.0115 * avgR * uAtmoHealth);
+            float effKm = max(0.0, pDistKm - mix(0.22, 0.14, denseW));
+            vec3 rayCoeff = mix(mix(vec3(0.43, 1.00, 2.45), vec3(0.18, 0.36, 0.78), marsW), vec3(0.28, 0.78, 2.25), denseW);
+            float mieBase = mix(mix(0.0125, 0.036, marsW), 0.022, denseW);
+            float effAtmo = uAtmoHealth * hiFadeP;
+            vec3 tauR = rayCoeff * (effKm * 0.0115 * avgR * effAtmo);
             float localDust = aKind > 1.5 ? 0.0 : (aKind > 0.5 ? 0.20 : 0.15);
             float dustBeta = localDust * 0.065 * exp(-max(0.0, h1) / max(0.4, H_M));
-            float tauM = effKm * (0.026 * avgM + dustBeta) * uAtmoHealth;
-            T = exp(-(tauR + vec3(tauM)));
+            vec3 tauM = mix(vec3(1.0), vec3(0.84, 1.00, 1.24), denseW) * (effKm * (mieBase * avgM + dustBeta) * effAtmo);
+            T = exp(-(tauR + tauM));
             if (aKind <= 1.5) {
-              float sunFwd = pow(max(0.0, dot(-VtoCam, L)), 4.5);
-              vec3 dayHor = mix(mix(uAtmoDay * 0.86, vec3(0.88, 0.92, 0.97), 0.28), mix(uAtmoDay * 0.62, vec3(0.45, 0.66, 0.92), 0.25), smoothstep(14.0, 95.0, h0) * 0.42);
-              vec3 horCol = mix(vec3(0.012, 0.026, 0.064), mix(dayHor, vec3(1.04, 0.58, 0.28), term * 0.72), day)
+              float sunFwd = pow(max(0.0, dot(-VtoCam, L)), mix(4.5, 2.6, denseW));
+              float altDark = smoothstep(H_R * 1.6, H_R * 11.0, h0) * 0.48;
+              vec3 lowHor = mix(mix(uAtmoDay * 0.94, vec3(0.94, 0.97, 1.0), mix(0.36, 0.08, marsW)), uAtmoDay * 0.92, denseW);
+              vec3 highHor = mix(mix(uAtmoDay * 0.62, vec3(0.45, 0.66, 0.92), mix(0.25, 0.10, marsW)), uAtmoDay * 0.72, denseW);
+              vec3 dayHor = mix(lowHor, highHor, altDark);
+              vec3 sunsetHor = mix(vec3(1.04, 0.58, 0.28), vec3(0.44, 0.70, 1.16), marsW);
+              vec3 horCol = mix(vec3(0.012, 0.026, 0.064), mix(dayHor, sunsetHor, term * mix(0.72, 0.35, denseW)), day)
                           + vec3(0.56, 0.46, 0.34) * sunFwd * day * (0.24 + 0.32 * clamp(avgM * 1.5, 0.0, 1.0));
               if (localDust > 0.01) {
                 vec3 dustAir = mix(vec3(0.016, 0.018, 0.026), mix(vec3(0.56, 0.48, 0.41), vec3(0.96, 0.56, 0.28), term * 0.65), day);
-                float dShare = dustBeta / max(1e-4, 0.026 * avgM + dustBeta);
+                float dShare = dustBeta / max(1e-4, mieBase * avgM + dustBeta);
                 horCol = mix(horCol, dustAir, clamp(dShare * 0.58, 0.0, 0.58));
               }
               inScat = horCol * (vec3(1.0) - T);
             }
           }
           if (aKind <= 1.5 && uCloudFog > 0.005) {
+            float fogDistP = 1.0 - exp(-max(0.0, pDistKm - 0.04) * mix(0.24, 1.85, uCloudFog));
+            float fM = clamp(uCloudFog * fogDistP * 0.94, 0.0, 0.94);
             vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), term * 0.55), day);
-            float fM = clamp(uCloudFog * 0.88, 0.0, 0.88);
             T *= (1.0 - fM);
             inScat = inScat * (1.0 - fM) + mistCol * fM;
           }
@@ -5238,64 +5275,6 @@
       vec2 u = f * f * (3.0 - 2.0 * f);
       return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), u.x),
                  mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), u.x), u.y);
-    }
-
-    float expSegAvgP(float aKm, float bKm, float H) {
-      float x0 = max(-0.75, aKm / max(0.25, H));
-      float x1 = max(-0.75, bKm / max(0.25, H));
-      float dx = x0 - x1;
-      return abs(dx) < 0.01 ? exp(-0.5 * (x0 + x1)) : (exp(-x1) - exp(-x0)) / dx;
-    }
-    vec3 evalSurveyTransP(float distUnits, vec3 wp, vec3 VtoCam) {
-      float h0 = max(0.0, uAtmoParams.x);
-      if (uAtmoHealth <= 0.005 || uAtmoParams.z <= 0.05 || h0 >= 2400.0) return vec3(1.0);
-      float rB = max(1.0, uAtmoParams.y);
-      float H_R = max(0.5, uAtmoParams.z);
-      float H_M = max(0.22, H_R * 0.19);
-      float h1 = max(-H_M * 0.75, (length(wp) - 1.0) * rB);
-      float hMid = max(-H_M * 0.75, (length(wp + VtoCam * (distUnits * 0.5)) - 1.0) * rB);
-      float avgR = 0.5 * (expSegAvgP(h0, hMid, H_R) + expSegAvgP(hMid, h1, H_R));
-      float avgM = 0.5 * (expSegAvgP(h0, hMid, H_M) + expSegAvgP(hMid, h1, H_M));
-      float effKm = max(0.0, distUnits * rB - 0.08);
-      vec3 tauR = vec3(0.43, 1.00, 2.45) * (effKm * 0.0115 * avgR * uAtmoHealth);
-      float tauM = effKm * (0.026 * avgM) * uAtmoHealth;
-      return exp(-(tauR + vec3(tauM)));
-    }
-    vec3 applySurveyAtmoP(vec3 lit, float distUnits, vec3 wp, vec3 VtoCam, vec3 L, float localDust) {
-      float h0 = max(0.0, uAtmoParams.x);
-      float rB = max(1.0, uAtmoParams.y);
-      float H_R = max(0.5, uAtmoParams.z);
-      float H_M = max(0.22, H_R * 0.19);
-      vec3 sDir = normalize(wp);
-      float ndl = dot(sDir, L);
-      float day = smoothstep(-0.16, 0.22, ndl);
-      float term = exp(-pow((ndl - 0.02) / 0.14, 2.0));
-      if (uAtmoHealth > 0.005 && uAtmoParams.z > 0.05 && h0 < 2400.0) {
-        float h1 = max(-H_M * 0.75, (length(wp) - 1.0) * rB);
-        float hMid = max(-H_M * 0.75, (length(wp + VtoCam * (distUnits * 0.5)) - 1.0) * rB);
-        float avgR = 0.5 * (expSegAvgP(h0, hMid, H_R) + expSegAvgP(hMid, h1, H_R));
-        float avgM = 0.5 * (expSegAvgP(h0, hMid, H_M) + expSegAvgP(hMid, h1, H_M));
-        float effKm = max(0.0, distUnits * rB - 0.08);
-        vec3 tauR = vec3(0.43, 1.00, 2.45) * (effKm * 0.0115 * avgR * uAtmoHealth);
-        float dustBeta = clamp(localDust, 0.0, 1.0) * 0.065 * exp(-max(0.0, h1) / max(0.4, H_M));
-        float tauM = effKm * (0.026 * avgM + dustBeta) * uAtmoHealth;
-        vec3 T = exp(-(tauR + vec3(tauM)));
-        float sunFwd = pow(max(0.0, dot(-VtoCam, L)), 4.5);
-        vec3 dayHor = mix(mix(uAtmoDay * 0.86, vec3(0.88, 0.92, 0.97), 0.28), mix(uAtmoDay * 0.62, vec3(0.45, 0.66, 0.92), 0.25), smoothstep(14.0, 95.0, h0) * 0.42);
-        vec3 horCol = mix(vec3(0.012, 0.026, 0.064), mix(dayHor, vec3(1.04, 0.58, 0.28), term * 0.72), day)
-                    + vec3(0.56, 0.46, 0.34) * sunFwd * day * (0.24 + 0.32 * clamp(avgM * 1.5, 0.0, 1.0));
-        if (localDust > 0.01) {
-          vec3 dustAir = mix(vec3(0.016, 0.018, 0.026), mix(vec3(0.56, 0.48, 0.41), vec3(0.96, 0.56, 0.28), term * 0.65), day);
-          float dShare = dustBeta / max(1e-4, 0.026 * avgM + dustBeta);
-          horCol = mix(horCol, dustAir, clamp(dShare * 0.58, 0.0, 0.58));
-        }
-        lit = lit * T + horCol * (vec3(1.0) - T);
-      }
-      if (uCloudFog > 0.005) {
-        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), term * 0.55), day);
-        lit = mix(lit, mistCol, clamp(uCloudFog * 0.88, 0.0, 0.88));
-      }
-      return lit;
     }
 
     float sunShadowFactor(vec3 wp, vec3 L) {
@@ -8336,7 +8315,7 @@
       // At low/mid atmospheric altitudes (< 140 km), never clip downward rays into a black planet-sphere wedge:
       // redirect slightly-below-horizon sky rays onto the bright atmospheric horizon tangent so valleys NEVER show a dark base-sphere cutout!
       float altKm = max(0.0, uSkyAltKm);
-      float inAtmoSky = 1.0 - smoothstep(85.0, 185.0, altKm);
+      float inAtmoSky = 1.0 - smoothstep(uScaleH * 10.0, uScaleH * 22.0, altKm);
       float elevDotRaw = dot(rd, uCamNad);
       vec3 rdSky = rd;
       if (inAtmoSky > 0.01 && elevDotRaw < 0.018) {
@@ -8377,8 +8356,8 @@
       bool isTitanSky = (uBodyId == 10 && uBodySpec.y > 1.5 && uBodySpec.y < 2.5);
       bool isGiantSky = (uBodyId >= 6 && uBodyId <= 9);
       float altNorm = altKm / max(1.0, uScaleH * 28.0);
-      float H_R = mix(0.0022, 0.0068, smoothstep(0.07, 1.0, altNorm)) * scaleMul;
-      float H_M = mix(0.00055, 0.0018, smoothstep(0.07, 1.0, altNorm)) * scaleMul;
+      float H_R = mix(0.00145, 0.0068, smoothstep(0.18, 1.0, altNorm)) * scaleMul;
+      float H_M = mix(0.00050, 0.0018, smoothstep(0.18, 1.0, altNorm)) * scaleMul;
       vec3 betaR = isVenusSky ? vec3(7.5, 16.0, 44.0)
                  : (isMarsSky ? vec3(1.6, 3.8, 9.2)
                  : (isTitanSky ? vec3(5.2, 14.5, 38.0) : vec3(5.8, 13.5, 33.1)));
@@ -8403,8 +8382,10 @@
         float dt = tB - tA;
         vec3 p = ro + rdSky * (0.5 * (tA + tB));
         float h = max(0.0, length(p) - R_E);
-        float dR = exp(-h / H_R) * dt;
-        float dM = exp(-h / H_M) * dt;
+        float rhoR = exp(-h / H_R);
+        float rhoM = exp(-h / H_M);
+        float dR = rhoR * dt;
+        float dM = rhoM * dt;
         optR += dR;
         optM += dM;
 
@@ -8413,7 +8394,7 @@
         float muS = dot(pDir, L);
         float sunDay = uIsSun > 0.5 ? 1.0 : smoothstep(-0.18, 0.14, muS);
         float sunAir = uIsSun > 0.5 ? 1.0 : (1.0 / max(0.10, muS + 0.18));
-        vec3 tau = betaR * (optR + exp(-h / H_R) * H_R * min(12.0, sunAir)) + vec3(betaM) * (optM + exp(-h / H_M) * H_M * min(9.0, sunAir));
+        vec3 tau = betaR * (optR + rhoR * H_R * min(12.0, sunAir)) + vec3(betaM) * (optM + rhoM * H_M * min(9.0, sunAir));
         vec3 atten = exp(-tau * 0.42) * sunDay;
         sumR += dR * atten;
         sumM += dM * atten;
@@ -8434,12 +8415,15 @@
       vec3 rayCol = sumR * betaR * tintRatio * regionTint * phaseR;
       vec3 mieCol = sumM * betaM * skyTint * regionTint * mieVar * phaseM;
       float skyGain = isVenusSky ? 18.0 : (isTitanSky ? 16.0 : (isMarsSky ? 20.0 : 26.0));
+      if (uBodyId == 10 && !isTitanSky) skyGain *= clamp(uBodySpec.x * 1.1, 0.0, 1.0);
+      else if (isGiantSky) skyGain *= clamp(uBodySpec.x * 1.4, 0.28, 1.0);
       vec3 sky = (rayCol + mieCol) * skyGain * uAtmoHealth;
 
       // Subtle night-side airglow, crisp atmospheric-transmitted solar disk & per-world Mie aureole halo
       float ndlCam = dot(uCamNad, L);
       float dayCam = uIsSun > 0.5 ? 1.0 : smoothstep(-0.16, 0.22, ndlCam);
-      float termCam = uIsSun > 0.5 ? 0.0 : exp(-pow((ndlCam - 0.02) / 0.15, 2.0));
+      float tCamArg = (ndlCam - 0.02) / 0.15;
+      float termCam = uIsSun > 0.5 ? 0.0 : exp(-(tCamArg * tCamArg));
       // Thick cloud shrouds on Venus (<48 km) & Titan (<60 km) completely diffuse the sharp solar disk into a broad glow!
       float diskVis = isVenusSky ? smoothstep(44.0, 66.0, altKm) : (isTitanSky ? smoothstep(52.0, 88.0, altKm) : 1.0);
       float sunDisk = uIsSun > 0.5 ? 0.0 : smoothstep(0.99982, 0.99996, cosTheta) * 14.0 * exp(-optR * 0.6 - optM * 1.2) * dayCam * (1.0 - uCloudFog) * diskVis;
@@ -8455,14 +8439,16 @@
         col += vec3(0.05, 0.14, 0.30) * termCam * pow(max(0.0, cosTheta), 3.0) * uAtmoHealth * (1.0 - uCloudFog);
       } else if (isTitanSky && altKm > 120.0) {
         // Titan's detached pale blue-violet upper-stratosphere haze layer!
-        float detBand = smoothstep(120.0, 260.0, altKm) * (1.0 - smoothstep(380.0, 620.0, altKm)) * exp(-pow((dot(rd, uCamNad) + 0.02) / 0.14, 2.0));
+        float detArg = (dot(rd, uCamNad) + 0.02) / 0.14;
+        float detBand = smoothstep(120.0, 260.0, altKm) * (1.0 - smoothstep(380.0, 620.0, altKm)) * exp(-(detArg * detArg));
         col += vec3(0.24, 0.34, 0.62) * detBand * dayCam * uAtmoHealth;
       }
 
-      // High-Altitude Stratospheric Cirrus & Jet-Stream Wisps (projected on curved upper sky dome, zero extra draw calls!)
+      // High-Altitude Stratospheric Cirrus & Jet-Stream Wisps (fades out above actual cirrus ceiling & skipped inside cloud whiteout!)
       float elevDot = dot(rd, uCamNad);
+      float cirAltFade = uBodyId == 5 ? (1.0 - smoothstep(14.0, 24.0, altKm)) : (1.0 - smoothstep(9.0, 13.5, altKm));
       float cirrusFade = (uBodyId == 3 || uBodyId == 5)
-        ? smoothstep(0.015, 0.22, elevDot) * (1.0 - smoothstep(14.0, 38.0, altKm)) * uAtmoHealth * (1.0 - uCloudFog * 0.85)
+        ? smoothstep(0.015, 0.22, elevDot) * cirAltFade * uAtmoHealth * smoothstep(0.65, 0.15, uCloudFog)
         : 0.0;
       if (cirrusFade > 0.01) {
         float hCir = 11.5 / max(1.0, uBodyRadiusKm);
@@ -8489,9 +8475,11 @@
         }
       }
 
-      // Cloud-penetration whiteout mist tinted per planet (matches SURVEY_FS & FOREST_FS 1:1!)
+      // Cloud-penetration whiteout mist tinted per planet + forward sun glow (matches applySurveyAtmo 1:1!)
       if (uCloudFog > 0.005) {
-        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), termCam * 0.55), dayCam);
+        float cFwdSky = pow(max(0.0, cosTheta), 4.0) * dayCam;
+        vec3 mistCol = mix(vec3(0.10, 0.14, 0.22), mix(mix(vec3(0.92, 0.95, 1.0), uAtmoDay * 1.12, 0.35), vec3(1.0, 0.68, 0.42), termCam * 0.55), dayCam)
+                     + vec3(0.34, 0.28, 0.20) * cFwdSky;
         col = mix(col, mistCol, clamp(uCloudFog * 0.94, 0.0, 0.94));
       }
 
@@ -8704,7 +8692,7 @@
 
       // Soft distance fade right at the camera so piercing a cloud smoothly transitions into uCloudFog mist!
       float camDist = length(vRelPos);
-      float nearFade = smoothstep(0.00018, 0.0014, camDist);
+      float nearFade = smoothstep(0.00004, 0.00045, camDist);
       float layerFade = vLayer > 0.5 ? uUpperFade : 1.0;
       float alpha = clamp(density * (isCirrusLayer ? 0.58 : 0.90) * edgeFade * nearFade * layerFade * uDeckAlpha, 0.0, 0.94);
       if (alpha < 0.01) discard;
@@ -8718,11 +8706,12 @@
       vec3 V = normalize(-vRelPos);
       float ndl = dot(dir, L);
       float day = smoothstep(-0.18, 0.24, ndl);
-      float term = exp(-pow((ndl - 0.02) / 0.15, 2.0));
+      float tDArg = (ndl - 0.02) / 0.15;
+      float term = exp(-(tDArg * tDArg));
       float silverLining = pow(max(0.0, dot(-V, L)), 5.0) * (1.0 - density * 0.48) * day;
-      // Directional sunward volumetric self-shadowing + towering cumulus anvil crest lift!
+      // Directional sunward volumetric self-shadowing + towering cumulus anvil crest lift (skipped when faded out!)
       float selfSh = 1.0;
-      if (!isCirrusLayer) {
+      if (!isCirrusLayer && uDeckAlpha > 0.22) {
         vec3 rL = vec3(L.x * ca - L.z * sa, L.y, L.x * sa + L.z * ca);
         float cSun = fastFbm2((rDir + rL * 0.026) * 3.7 + vec3(w1 * 0.72, rDir.y * 1.15, -w1 * 0.52));
         selfSh = clamp(1.0 - smoothstep(0.40, 0.72, cSun) * (0.42 + 0.22 * weather) * day + cumTower * 0.22 * day, 0.38, 1.18);
@@ -8739,10 +8728,10 @@
       col += vec3(0.68, 0.60, 0.48) * deckTint * silverLining;
       col += vec3(1.60, 0.74, 0.26) * blastFireD * (0.50 + 0.50 * (1.0 - vLayer * 0.5));
       col += vec3(0.92, 0.96, 1.04) * shockCollarD * 0.52 * (0.20 + 0.80 * day);
-      // Soft body-tinted horizon cohesion ONLY when looking outward from below (never paints a cyan ring over dark terrain from above!)
+      // Soft body-tinted horizon cohesion (subtle far-edge blend even from above so distant clouds sit inside the haze)
       vec3 atmoHor = mix(mix(uAtmoDay * 0.92, vec3(0.90, 0.93, 0.97), (uBodyId == 2 || isTitanDeck) ? 0.08 : 0.28), deckTermCol, term * 0.65);
       vec3 horBlend = mix(vec3(0.02, 0.04, 0.09), mix(atmoHor, deckTint, 0.35), day);
-      col = mix(horBlend, col, mix(smoothstep(0.0, 0.45, edgeFade), 1.0, uCamAbove * 0.88));
+      col = mix(horBlend, col, mix(smoothstep(0.0, 0.45, edgeFade), smoothstep(0.0, 0.22, edgeFade), uCamAbove * 0.78));
       fragColor = vec4(filmicTonemap(col, uExposure), alpha);
     }
   `;
@@ -11167,7 +11156,13 @@
       const b = this.body || SOLAR_BODIES.earth;
       const rBodyKm = this.getBodyRadiusKm();
       const isNonSolid = b.hasSolidSurface === false;
-      if (isNonSolid) return { rBot: 1.0016, rGap: 0.0013, rTop: 1.0029 };
+      if (isNonSolid) {
+        // Place gas/ice giant zonal storm decks cleanly below flightFloorKm so skimming low never causes permanent whiteout!
+        const floorKm = b.flightFloorKm || 60;
+        const botKm = floorKm * 0.48;
+        const gapKm = floorKm * 0.26;
+        return { rBot: 1.0 + botKm / rBodyKm, rGap: gapKm / rBodyKm, rTop: 1.0 + (botKm + gapKm) / rBodyKm };
+      }
       // Per-body physical cloud deck altitude (taller multi-deck vertical spread for loftier cumulus -> anvil/cirrus depth!)
       if (Array.isArray(b.cloudAltKm) && b.cloudAltKm.length >= 2) {
         const botKm = b.cloudAltKm[0];
@@ -11176,9 +11171,9 @@
         const rGap = Math.min(0.014, gapKm / rBodyKm);
         return { rBot, rGap, rTop: rBot + rGap };
       }
-      const scaleH = b.scaleH_km || 7.6;
-      const baseKm = Math.max(3.0, Math.min(38.0, 5.2 * (scaleH / 7.6)));
-      const gapKm  = Math.max(2.4, Math.min(24.0, 5.4 * (scaleH / 7.6)));
+      const scaleH = b.scaleH_km || 8.5;
+      const baseKm = Math.max(2.8, Math.min(38.0, 3.6 * (scaleH / 8.5)));
+      const gapKm  = Math.max(2.4, Math.min(24.0, 6.2 * (scaleH / 8.5)));
       const rBot = 1.0 + Math.min(0.016, baseKm / rBodyKm);
       const rGap = Math.min(0.010, gapKm / rBodyKm);
       return { rBot, rGap, rTop: rBot + rGap };
@@ -11187,20 +11182,33 @@
     getCloudImmersionAt(shipR, nad) {
       if (this.disintegrated || this.atmoHealth < 5 || !this.body || !this.body.hasClouds) return 0;
       const { rBot, rTop } = this.getCloudDeckBounds();
-      const mid = (rBot + rTop) * 0.5;
-      const halfThick = (rTop - rBot) * 0.5 + 0.00022;
-      const dR = Math.abs(shipR - mid);
-      if (dR >= halfThick) return 0;
-      const band = Math.pow(1 - dR / halfThick, 1.5);
+      // Two distinct layer envelopes (Layer 0 cumulus + Layer 1 cirrus) so clear air between decks stays clear!
+      const half0 = 0.00028;
+      const half1 = 0.00020;
+      const d0 = Math.abs(shipR - rBot);
+      const d1 = Math.abs(shipR - rTop);
+      const b0 = d0 < half0 ? Math.pow(1 - d0 / half0, 1.4) : 0;
+      const b1 = d1 < half1 ? Math.pow(1 - d1 / half1, 1.5) * 0.55 : 0;
+      const band = Math.max(b0, b1);
+      if (band <= 0.002) return 0;
 
-      const rot = this.simTime * 0.00012;
+      // Synced rotation rate (0.00035) and warp freq (2.8) with CLOUD_DECK_FS so mist matches visible clouds 1:1!
+      const rot = this.simTime * 0.00035;
       const ca = Math.cos(rot), sa = Math.sin(rot);
       const rx = nad[0] * ca - nad[2] * sa;
       const ry = nad[1];
       const rz = nad[0] * sa + nad[2] * ca;
-      const w1 = fbm3CPU(rx * 3.0, ry * 3.0 + 2.3, rz * 3.0 + 1.1);
-      const c = fbm3CPU(rx * 3.7 + w1 * 0.7, ry * 3.7 + ry * 1.15, rz * 3.7 - w1 * 0.5);
-      const dens = Math.max(0, Math.min(1, (c - 0.46) / 0.24));
+      const w1 = fbm3CPU(rx * 2.8, ry * 2.8 + 2.3, rz * 2.8 + 1.1);
+      const c = fbm3CPU(rx * 3.7 + w1 * 0.72, ry * 3.7 + ry * 1.15, rz * 3.7 - w1 * 0.52);
+      const bId = this.body.shaderId;
+      let dens;
+      if (bId === 2) {
+        dens = 0.72 + 0.24 * c; // Venus uniform sulfuric acid overcast
+      } else if (bId === 5) {
+        dens = Math.max(0, Math.min(1, (c - 0.46) / 0.26)) * 0.25; // Mars thin wispy ice clouds
+      } else {
+        dens = Math.max(0, Math.min(1, (c - 0.45) / 0.24));
+      }
       const bodyCloudBase = this.body.cloudAlpha || 0.8;
       return band * dens * (this.atmoHealth / 100) * bodyCloudBase;
     }
@@ -11670,7 +11678,8 @@
       gl.uniform1i(this.uForest.uImpCount, this.impacts.length);
       gl.uniform3fv(this.uForest.uSunDir, this.sunDir);
       gl.uniform1f(this.uForest.uTrueAltKm, trueAltKm);
-      gl.uniform1f(this.uForest.uAtmoHealth, this.atmoHealth / 100.0);
+      const optAtmoF = mbF.hasAtmo ? Math.min(3.8, (mbF.atmoOptical !== undefined ? mbF.atmoOptical : (mbF.atmoDens || 1.0)) * (this.atmoHealth / 100.0)) : 0.0;
+      gl.uniform1f(this.uForest.uAtmoHealth, optAtmoF);
       gl.uniform1f(this.uForest.uCloudFog, cloudFog);
       gl.uniform3f(this.uForest.uAtmoParams, trueAltKm, rBodyKm, (mbF.hasAtmo ? (mbF.scaleH_km || 7.6) : 0.0));
       gl.uniform1f(this.uForest.uThermal, this.showThermal ? 1.0 : 0.0);
@@ -15650,10 +15659,12 @@
       this.shipQPa       = atmo.qPa;
       this.shipGLoad     = atmo.gLoad;
       this.shipBlackout  = atmo.blackout;
-      const heatRate = atmo.heatNorm > this.shipHeat ? 2.8 : 1.4;
+      const heatRate   = atmo.heatNorm > this.shipHeat ? 11.5 : 2.4;
+      const plasmaRate = atmo.plasma   > this.shipPlasma ? 10.5 : 3.2;
+      const hullRate   = atmo.hullK    > this.shipHullK ? 10.0 : 2.6;
       this.shipHeat   += (atmo.heatNorm - this.shipHeat) * (1 - Math.exp(-dt * heatRate));
-      this.shipPlasma += (atmo.plasma - this.shipPlasma) * (1 - Math.exp(-dt * 3.0));
-      this.shipHullK  += (atmo.hullK - this.shipHullK) * (1 - Math.exp(-dt * 2.5));
+      this.shipPlasma += (atmo.plasma - this.shipPlasma) * (1 - Math.exp(-dt * plasmaRate));
+      this.shipHullK  += (atmo.hullK - this.shipHullK) * (1 - Math.exp(-dt * hullRate));
       if (this.shipHeat < 0.002) this.shipHeat = 0;
 
       // Transonic Mach 1 barrier: audio-only subtle boom (strictly requires real atmospheric density!)
@@ -20724,7 +20735,7 @@
         gl.uniform4f(this.uBody.uShadowBody, shBodyX, shBodyY, shBodyZ, shBodyR);
         gl.uniform3fv(this.uBody.uCamPos, this.camPos);
         gl.uniform1f(this.uBody.uTrueAltKm, isSurvey ? trueAltKm : 999.0);
-        gl.uniform1f(this.uBody.uAtmoHealth, (b && b.hasAtmo) ? atmoHealth01 : 0.0);
+        gl.uniform1f(this.uBody.uAtmoHealth, bSpec0);
         gl.uniform1f(this.uBody.uCloudFog, isSurvey ? cloudFog : 0.0);
         gl.uniform3f(this.uBody.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
         gl.uniform3fv(this.uBody.uAtmoDay, bodyAtmoDay);
@@ -21048,7 +21059,7 @@
         gl.uniform4f(this.uBody.uShadowBody, shBodyX, shBodyY, shBodyZ, shBodyR);
         gl.uniform3fv(this.uBody.uCamPos, this.camPos);
         gl.uniform1f(this.uBody.uTrueAltKm, trueAltKm);
-        gl.uniform1f(this.uBody.uAtmoHealth, atmoHealth01);
+        gl.uniform1f(this.uBody.uAtmoHealth, bSpec0);
         gl.uniform1f(this.uBody.uCloudFog, cloudFog);
         gl.uniform3f(this.uBody.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
         gl.uniform3fv(this.uBody.uAtmoDay, bodyAtmoDay);
@@ -21161,7 +21172,7 @@
         gl.uniform1f(this.uPart.uStarVis, starVis);
         gl.uniform1f(this.uPart.uTrueAltKm, isSurvey ? trueAltKm : 999.0);
         gl.uniform1f(this.uPart.uIsSurvey, 0.0);
-        gl.uniform1f(this.uPart.uAtmoHealth, isSurvey ? atmoHealth01 : 0.0);
+        gl.uniform1f(this.uPart.uAtmoHealth, isSurvey ? bSpec0 : 0.0);
         gl.uniform3fv(this.uPart.uCamNad, this._camNad32);
         gl.uniform1i(this.uPart.uBodyId, bId);
         gl.uniform1f(this.uPart.uThermal, this.showThermal ? 1.0 : 0.0);
@@ -21303,8 +21314,8 @@
         gl.bindVertexArray(null);
       }
 
-      // 5A. Orbital 3D Volumetric Cloud Shell (Wide unity-sum crossfade with CLOUD_DECK_FS -> zero double stacking or snap!)
-      const orbCloudFade = isSurvey ? smoothstepCPU(0.042, 0.105, shipAlt) : 1.0;
+      // 5A. Orbital 3D Volumetric Cloud Shell (Tightened crossfade cuts full-screen cloud overdraw band in half!)
+      const orbCloudFade = isSurvey ? smoothstepCPU(0.055, 0.088, shipAlt) : 1.0;
       const deckFade = 1.0 - orbCloudFade;
       const bodyCloudBase = (this.body && this.body.hasClouds) ? (this.body.cloudAlpha || 0.8) : 0.0;
       const cloudVis = Math.max(0, atmoHealth01 * bodyCloudBase * (1.0 - this.disintegrateProg * 2.2) * orbCloudFade);
@@ -21340,13 +21351,15 @@
       // 5B. Pass-Through Dual-Layer Tropospheric Cloud Deck (Cumulus Layer 0 + Wispy Cirrus Layer 1, stretches past horizon -> ZERO cutoff seam!)
       if (isSurvey && !this.disintegrated && deckFade > 0.01 && atmoHealth01 > 0.02 && b.hasClouds) {
         const cBounds = this.getCloudDeckBounds();
-        const deckBaseR = cBounds.rBot + orbCloudFade * (1.016 - cBounds.rBot);
-        const deckGap = cBounds.rGap;
+        const deckBaseR = cBounds.rBot + orbCloudFade * 0.0015;
+        const deckGap = cBounds.rGap * (0.35 + 0.65 * deckFade);
         const deckHor = Math.sqrt(Math.max(1e-6, 2.0 * Math.max(0.001, shipAlt) + shipAlt * shipAlt));
         const deckSpan = Math.max(0.032, Math.min(0.68, Math.max(surveyTotalSpan * 0.95, deckHor * 1.65)));
-        const upperFade = IS_MOBILE
-          ? (smoothstepCPU(1.2, 2.6, trueAltKm) * (1.0 - smoothstepCPU(11.5, 16.5, trueAltKm)))
-          : (1.0 - smoothstepCPU(14.0, 22.0, trueAltKm));
+        const topKm = Math.max(9.0, (cBounds.rTop - 1.0) * rBodyKm);
+        const fogSkipUpper = smoothstepCPU(0.85, 0.45, cloudFog);
+        const upperFade = (IS_MOBILE
+          ? (smoothstepCPU(topKm * 0.12, topKm * 0.28, trueAltKm) * (1.0 - smoothstepCPU(topKm * 1.15, topKm * 1.75, trueAltKm)))
+          : (1.0 - smoothstepCPU(topKm * 1.25, topKm * 2.0, trueAltKm))) * fogSkipUpper;
         const pC = this._pCenter;
         this._deckAncRel[0] = pC[0] * deckBaseR - this.camPos[0];
         this._deckAncRel[1] = pC[1] * deckBaseR - this.camPos[1];
@@ -21369,7 +21382,7 @@
         gl.uniform1f(this.uDeck.uLayerGap, deckGap);
         gl.uniform3fv(this.uDeck.uSunDir, this.sunDir);
         gl.uniform1f(this.uDeck.uTime, this.simTime);
-        gl.uniform1f(this.uDeck.uDeckAlpha, deckFade * atmoHealth01 * bodyCloudBase);
+        gl.uniform1f(this.uDeck.uDeckAlpha, deckFade * atmoHealth01 * bodyCloudBase * (1.0 - cloudFog * 0.65));
         gl.uniform1f(this.uDeck.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uDeck.uShowShock, this.showShockwaves ? 1.0 : 0.0);
         gl.uniform1f(this.uDeck.uCamAbove, smoothstepCPU(deckBaseR - 0.0004, deckBaseR + deckGap + 0.0004, shipR));
@@ -21449,7 +21462,7 @@
         gl.uniform3fv(this.uCrown.uCamPos, this.camPos);
         gl.uniform1f(this.uCrown.uIsSurvey, isSurvey ? 1.0 : 0.0);
         gl.uniform1f(this.uCrown.uTrueAltKm, isSurvey ? trueAltKm : 999.0);
-        gl.uniform1f(this.uCrown.uAtmoHealth, isSurvey ? atmoHealth01 : (b.hasAtmo ? atmoHealth01 : 0.0));
+        gl.uniform1f(this.uCrown.uAtmoHealth, bSpec0);
         gl.uniform1f(this.uCrown.uCloudFog, isSurvey ? cloudFog : 0.0);
         gl.uniform3f(this.uCrown.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
         gl.uniform1f(this.uCrown.uThermal, this.showThermal ? 1.0 : 0.0);
@@ -21603,7 +21616,7 @@
           gl.uniform3fv(this.uPart.uCamPos, this.camPos);
           gl.uniform1f(this.uPart.uTrueAltKm, isSurvey ? trueAltKm : 999.0);
           gl.uniform1f(this.uPart.uIsSurvey, isSurvey ? 1.0 : 0.0);
-          gl.uniform1f(this.uPart.uAtmoHealth, isSurvey ? atmoHealth01 : 0.0);
+          gl.uniform1f(this.uPart.uAtmoHealth, isSurvey ? bSpec0 : 0.0);
           gl.uniform1f(this.uPart.uCloudFog, cloudFog);
           gl.uniform3f(this.uPart.uAtmoParams, atmoAltParam, rBodyKm, scaleHNow);
           gl.uniform3fv(this.uPart.uAtmoDay, bodyAtmoDay);
@@ -26709,9 +26722,10 @@
     };
 
     if (transitionCurtain) {
+      // Instant cut to black on click so the Play button never feels laggy, then swap behind pure black & fade in!
       transitionCurtain.classList.remove('is-revealing', 'show-spinner');
       transitionCurtain.classList.add('is-black');
-      setTimeout(finishIntoGame, 230);
+      requestAnimationFrame(() => requestAnimationFrame(finishIntoGame));
     } else {
       finishIntoGame();
     }
