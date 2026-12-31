@@ -157,9 +157,12 @@
     html, body { background: #04070e; margin: 0; overflow: hidden; }
     .hidden { display: none !important; }
     body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
-    #splashOverlay { position: fixed; inset: 0; z-index: 90; background: #04070e; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    #splashOverlay:not(.is-ready) .splash-reveal { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
-    #splashOverlay .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
+    .splash-overlay { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .splash-overlay::before { content: ""; position: absolute; inset: 0; z-index: 1; background: #04070e; opacity: 1; pointer-events: none; }
+    .splash-overlay.is-ready::before { opacity: 0; }
+    .splash-stage { position: relative; z-index: 2; }
+    .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
+    .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
   <link rel="stylesheet" href="style.css?v=73" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
