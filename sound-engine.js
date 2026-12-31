@@ -15,15 +15,15 @@
   }
 
   const DEFAULT_ENGINE_TUNE = {
-    wave: 'velvet', baseHz: 48, revSpan: 42, subBass: 78, cutoff: 380, reso: 36, drive: 48,
-    fiveCyl: 62, fifth: 46, upper: 38, rasp: 36, turbine: 24, chords: 38,
-    chugHz: 4.4, chugMinHz: 3.4, chugMaxHz: 5.6, chugVar: 45,
-    pitchVar: 22, cutVar: 26,
-    chugAmt: 48, lope: 46, drift: 36, idleHz: 42, idleLvl: 34, vol: 78,
+    wave: 'warm', baseHz: 30, revSpan: 24, subBass: 108, cutoff: 320, reso: 26, drive: 64,
+    fiveCyl: 12, fifth: 18, upper: 10, rasp: 68, turbine: 8, chords: 8,
+    chugHz: 2.3, chugMinHz: 1.7, chugMaxHz: 3.1, chugVar: 62,
+    pitchVar: 34, cutVar: 42,
+    chugAmt: 72, lope: 78, drift: 58, idleHz: 26, idleLvl: 42, vol: 82,
     // Atmospheric Wind & Cabin Space
-    windVol: 75, windTone: 52, windGust: 48, crackleLvl: 100, cabinSpace: 35,
+    windVol: 78, windTone: 44, windGust: 56, crackleLvl: 100, cabinSpace: 46,
     // Roll / Yaw / Pitch Jets & Flight FX
-    jetsVol: 95, jetsPunch: 68, jetsTone: 55, jetsWidth: 85, burbleLvl: 90, foleyLvl: 95,
+    jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, foleyLvl: 95,
     // Per-Gear Profiles (0=N, 1=G1 .. 5=G5): custom=false follows automatic progression; custom=true overrides cleanly!
     gearMap: null
   };
@@ -143,6 +143,7 @@
   }
 
   const ENGINE_FACTORY_PRESETS = [
+    { id: 'builtin:continent',   name: 'Diesel Continent', builtin: true, data: normalizeEngineTune({ wave: 'warm', baseHz: 30, revSpan: 24, subBass: 108, cutoff: 320, reso: 26, drive: 64, fiveCyl: 12, fifth: 18, upper: 10, rasp: 68, turbine: 8, chords: 8, chugHz: 2.3, chugMinHz: 1.7, chugMaxHz: 3.1, chugVar: 62, pitchVar: 34, cutVar: 42, chugAmt: 72, lope: 78, drift: 58, idleHz: 26, idleLvl: 42, vol: 82, windVol: 78, windTone: 44, windGust: 56, jetsVol: 95, jetsPunch: 72, jetsTone: 48, jetsWidth: 86, burbleLvl: 112, cabinSpace: 46 }) },
     { id: 'builtin:audi',        name: 'Inline-5 Sport',  builtin: true, data: normalizeEngineTune({ wave: 'velvet', baseHz: 48, revSpan: 42, subBass: 78,  cutoff: 400, reso: 36, drive: 48, fiveCyl: 64, fifth: 46, upper: 38, rasp: 36, turbine: 24, chords: 38, chugHz: 4.4, chugAmt: 48, lope: 46, drift: 36, idleHz: 42, idleLvl: 34, vol: 78, windVol: 75, windTone: 52, windGust: 48, jetsVol: 95, jetsPunch: 68, jetsTone: 55, jetsWidth: 85, burbleLvl: 95, cabinSpace: 34 }) },
     { id: 'builtin:podracer',    name: 'Twin-Chug',       builtin: true, data: normalizeEngineTune({ wave: 'hollow', baseHz: 40, revSpan: 36, subBass: 84,  cutoff: 540, reso: 72, drive: 66, fiveCyl: 30, fifth: 38, upper: 30, rasp: 64, turbine: 32, chords: 22, chugHz: 5.8, chugAmt: 90, lope: 82, drift: 44, idleHz: 36, idleLvl: 36, vol: 84, windVol: 88, windTone: 58, windGust: 72, jetsVol: 105, jetsPunch: 88, jetsTone: 62, jetsWidth: 92, burbleLvl: 115, cabinSpace: 28 }) },
     { id: 'builtin:v8',          name: 'Muscle V8',       builtin: true, data: normalizeEngineTune({ wave: 'warm',   baseHz: 36, revSpan: 32, subBass: 92,  cutoff: 380, reso: 46, drive: 72, fiveCyl: 16, fifth: 64, upper: 26, rasp: 56, turbine: 10, chords: 14, chugHz: 4.1, chugAmt: 76, lope: 88, drift: 48, idleHz: 34, idleLvl: 38, vol: 82, windVol: 72, windTone: 44, windGust: 54, jetsVol: 92, jetsPunch: 78, jetsTone: 46, jetsWidth: 80, burbleLvl: 120, cabinSpace: 32 }) },
@@ -173,7 +174,7 @@
 
     static defaultState() {
       return {
-        version: 2,
+        version: 3,
         activeEngineId: ENGINE_FACTORY_PRESETS[0].id,
         activeStrikeId: STRIKE_FACTORY_PRESETS[0].id,
         userEngine: [],
@@ -189,9 +190,13 @@
         if (!parsed || typeof parsed !== 'object') return this.defaultState();
         const normEng = (p) => ({ id: p.id, name: p.name, builtin: false, data: normalizeEngineTune(p.data) });
         const normStr = (p) => ({ id: p.id, name: p.name, builtin: false, data: normalizeStrikeTune(p.data) });
+        const savedVer = parsed.version || 1;
+        let actEng = typeof parsed.activeEngineId === 'string' ? parsed.activeEngineId : ENGINE_FACTORY_PRESETS[0].id;
+        // Migrate old factory default ('builtin:audi') cleanly to new 'builtin:continent' while preserving any custom user preset!
+        if (savedVer < 3 && actEng === 'builtin:audi') actEng = 'builtin:continent';
         return {
-          version: 2,
-          activeEngineId: typeof parsed.activeEngineId === 'string' ? parsed.activeEngineId : ENGINE_FACTORY_PRESETS[0].id,
+          version: 3,
+          activeEngineId: actEng,
           activeStrikeId: typeof parsed.activeStrikeId === 'string' ? parsed.activeStrikeId : STRIKE_FACTORY_PRESETS[0].id,
           userEngine: Array.isArray(parsed.userEngine) ? parsed.userEngine.filter(p => p && p.id && p.name && p.data).map(normEng) : [],
           userStrike: Array.isArray(parsed.userStrike) ? parsed.userStrike.filter(p => p && p.id && p.name && p.data).map(normStr) : []
@@ -858,6 +863,96 @@
         }
         this.jitterBuf = jitterBuf;
 
+        // 7B. PHYSICAL HEAVY MARINE-DIESEL PRIME MOVER BUFFER (4.6s stereo seamless loop: stochastic compression-ignition cylinder strokes + iron manifold resonance, ZERO synth buzz!)
+        const dLen = Math.floor(sr * 4.6);
+        const dieselBuf = ctx.createBuffer(2, dLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const dd = dieselBuf.getChannelData(ch);
+          const dTail = new Float32Array(fadeLen);
+          const fullD = new Float32Array(dLen + fadeLen);
+          // 42 uneven heavy firing strokes across 4.6s (~9.1 Hz raw twin-bank cadence, pitched cleanly via playbackRate 0.52..2.1x!)
+          const nStrokes = 42;
+          for (let s = 0; s < nStrokes; s++) {
+            const jitterSec = ((Math.random() - 0.5) * 0.024) + (ch === 1 ? 0.011 : 0);
+            const tStart = Math.max(0, Math.floor(((s / nStrokes) * 4.6 + jitterSec) * sr));
+            const amp = 0.68 + Math.random() * 0.52;
+            // Slight stroke-to-stroke compression pitch & knock variation (genuine heavy diesel lope!)
+            const thumpHz = 38 + Math.random() * 14;
+            const barkHz  = 96 + Math.random() * 38;
+            const knockHz = 275 + Math.random() * 165;
+            const strokeSamps = Math.floor(sr * 0.165);
+            let kLp = 0, pLp = 0;
+            for (let i = 0; i < strokeSamps; i++) {
+              const idx = tStart + i;
+              if (idx >= fullD.length) break;
+              const t = i / sr;
+              const atk = i < 24 ? (i / 24) : 1.0;
+              // 1. Heavy piston/crank pressure slam (38-52 Hz)
+              const thump = Math.sin(6.283185 * thumpHz * t + 0.5 * Math.exp(-t * 28)) * Math.exp(-t / 0.058) * 0.92;
+              // 2. Cast-iron exhaust manifold chest bark (96-134 Hz)
+              const bark  = Math.sin(6.283185 * barkHz * t) * Math.exp(-t / 0.036) * 0.54;
+              // 3. Diesel compression-ignition knock transient (275-440 Hz damped broadband ping)
+              const rawN = Math.random() * 2 - 1;
+              kLp = kLp * 0.72 + rawN * 0.28;
+              const knock = (Math.sin(6.283185 * knockHz * t) * 0.45 + kLp * 0.85) * Math.exp(-t / 0.014) * 0.48;
+              // 4. Exhaust stack hot-gas breath tail
+              pLp = pLp * 0.93 + rawN * 0.07;
+              const puff = pLp * Math.exp(-t / 0.075) * 0.62;
+              fullD[idx] += (thump + bark + knock + puff) * atk * amp;
+            }
+          }
+          // Warm asymmetric cast-iron manifold saturation + seamless loop crossfade
+          for (let i = 0; i < dLen; i++) dd[i] = Math.tanh(fullD[i] * 0.82);
+          for (let i = 0; i < fadeLen; i++) dTail[i] = Math.tanh(fullD[dLen + i] * 0.82);
+          for (let i = 0; i < fadeLen; i++) {
+            const ang = (i / fadeLen) * halfPi;
+            dd[i] = dd[i] * Math.sin(ang) + dTail[i] * Math.cos(ang);
+          }
+        }
+        normStereo(dieselBuf, 0.34, 0.94);
+        this.dieselBuf = dieselBuf;
+
+        // 7C. TECTONIC CONTINENT HULL & SKY-DISPLACEMENT SUB-RUMBLE BUFFER (5.2s stereo seamless loop: cavernous moving landmass mass!)
+        const hlLen = Math.floor(sr * 5.2);
+        const hullBuf = ctx.createBuffer(2, hlLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const hd = hullBuf.getChannelData(ch);
+          const hTail = new Float32Array(fadeLen);
+          // 3 ultra-low structural cavity modes (colossal moving steel/stone mass: 46 Hz, 84 Hz, 138 Hz)
+          const hModes = ch === 0 ? [44, 82, 136] : [47, 86, 141];
+          const hr = [0.9965, 0.9945, 0.9920];
+          const hg = [1.0, 0.56, 0.28];
+          const ha1 = hModes.map((f, m) => -2 * hr[m] * Math.cos(6.283185 * f / sr));
+          const ha2 = hr.map(r => r * r);
+          const hs1 = [0, 0, 0], hs2 = [0, 0, 0];
+          let subW = 0, midW = 0, dcH = 0;
+          const phH = ch * 1.9;
+          for (let i = 0; i < hlLen + fadeLen; i++) {
+            const x = Math.random() * 2 - 1;
+            subW = subW * 0.9945 + x * 0.0055; // cavernous 30-75 Hz pressure billows
+            midW = midW * 0.968 + x * 0.032;
+            const tSec = i / sr;
+            const swell = 0.68 + 0.32 * Math.sin(6.283185 * (1 / 5.2) * tSec + phH) * Math.cos(6.283185 * (2 / 5.2) * tSec + 0.7);
+            let cav = 0;
+            for (let m = 0; m < 3; m++) {
+              const y = midW * 0.028 - ha1[m] * hs1[m] - ha2[m] * hs2[m];
+              hs2[m] = hs1[m]; hs1[m] = y;
+              cav += y * hg[m];
+            }
+            const rawH = (subW * 8.5 + cav * 1.15) * swell;
+            dcH = dcH * 0.9985 + rawH * 0.0015;
+            const out = Math.tanh((rawH - dcH) * 1.15);
+            if (i < hlLen) hd[i] = out;
+            else hTail[i - hlLen] = out;
+          }
+          for (let i = 0; i < fadeLen; i++) {
+            const ang = (i / fadeLen) * halfPi;
+            hd[i] = hd[i] * Math.sin(ang) + hTail[i] * Math.cos(ang);
+          }
+        }
+        normStereo(hullBuf, 0.32, 0.94);
+        this.hullBuf = hullBuf;
+
         // 8. TACTILE MECHANICAL CARBON-SWITCH UI IMPULSE BUFFER (14ms mono: razor-crisp dry switch snap, ZERO sine bubble-pop!)
         const uiLen = Math.max(256, Math.floor(sr * 0.014));
         const uiClickBuf = ctx.createBuffer(1, uiLen, sr);
@@ -1157,6 +1252,35 @@
         } else {
           oscChordB.connect(gChordB).connect(chordLP);
         }
+
+        // Physical Core Layer A: Heavy Marine-Diesel Prime Mover Loop (stochastic combustion strokes + iron knock -> ZERO synth buzz!)
+        const dieselSrc = ctx.createBufferSource();
+        dieselSrc.buffer = dieselBuf;
+        dieselSrc.loop = true;
+        dieselSrc.playbackRate.value = 0.95;
+        const dieselLP = ctx.createBiquadFilter();
+        dieselLP.type = 'lowpass';
+        dieselLP.frequency.value = 640;
+        dieselLP.Q.value = 0.95;
+        const dieselGain = ctx.createGain();
+        dieselGain.gain.value = 0.52;
+        dieselSrc.connect(dieselLP).connect(dieselGain).connect(engineMix);
+
+        // Physical Core Layer B: Tectonic Continent Hull & Sky-Displacement Mass (sub anchor + atmospheric displacement body!)
+        const hullSrc = ctx.createBufferSource();
+        hullSrc.buffer = hullBuf;
+        hullSrc.loop = true;
+        hullSrc.playbackRate.value = 0.92;
+        const hullSubGain = ctx.createGain();
+        hullSubGain.gain.value = 0.36;
+        const hullBodyLP = ctx.createBiquadFilter();
+        hullBodyLP.type = 'lowpass';
+        hullBodyLP.frequency.value = 260;
+        hullBodyLP.Q.value = 0.85;
+        const hullBodyGain = ctx.createGain();
+        hullBodyGain.gain.value = 0.34;
+        hullSrc.connect(hullSubGain).connect(subHP);
+        hullSrc.connect(hullBodyLP).connect(hullBodyGain).connect(engineLP1);
 
         // Post-VCF Combustion Exhaust Puff / Afterburner Rasp (routed direct to flightBus — no double-chug squaring!)
         const gritSrc = ctx.createBufferSource();
@@ -1564,6 +1688,7 @@
         oscRoot.start(); oscDetune.start(); oscFiveCyl.start(); oscFifth.start(); oscSub.start(); oscDeepSub.start();
         oscExoticHi.start();
         oscChordA.start(); oscChordB.start(); gritSrc.start(0, 0.42);
+        dieselSrc.start(0, Math.random() * 2.4); hullSrc.start(0, Math.random() * 2.8);
         chugLfo.start(); lopeLfo.start(); driftLfo.start(); jitterSrc.start(0, Math.random() * 2.0); strainOsc.start();
         windBuffetSrc.start(0, 0.25); windShearSrc.start(0, 0.72); windWhistleSrc.start(0, 1.88);
         gustLfo1.start(); gustLfo2.start(); flutterLfo.start();
@@ -1585,6 +1710,7 @@
           oscRoot, gRoot, oscDetune, gDetune, oscFiveCyl, gFiveCyl, oscFifth, gFifth, oscSub, gSub, oscDeepSub, gDeepSub,
           oscExoticHi, gExoticHi,
           oscChordA, oscChordB, gChordA, gChordB,
+          dieselSrc, dieselLP, dieselGain, hullSrc, hullSubGain, hullBodyLP, hullBodyGain,
           gritFilter, gritVca, lfoGritGain,
           chugLfo, lfoFilterGain, lfoAmpGain, lfoPitchGain,
           lopeLfo, lopeFmGain, lopeFilterGain, lopeAmpGain,
@@ -1939,25 +2065,43 @@
         // Clean Deep Sub-Bass Bus (32 Hz floor stops 24 Hz compressor pumping; per-gear subBass override!)
         const effSubPct = nSlot.subBass * idleOnly + gSlot.subBass * activeMix;
         const subScale = effSubPct / 100.0;
-        n.subBus.gain.setTargetAtTime(0.76 * subScale * (idleOnly * 0.72 + activeMix), now, 0.055);
-        n.oscSub.frequency.setTargetAtTime(Math.max(32, f0), now, 0.040);
-        n.gSub.gain.setTargetAtTime(0.18 * (idleOnly * 0.64 + activeMix), now, 0.055);
-        n.oscDeepSub.frequency.setTargetAtTime(Math.max(32, f0 * 0.50), now, 0.052);
-        n.gDeepSub.gain.setTargetAtTime(0.22 * (idleOnly * 0.82 + activeMix), now, 0.055);
+        n.subBus.gain.setTargetAtTime(0.84 * subScale * (idleOnly * 0.78 + activeMix), now, 0.055);
+        n.oscSub.frequency.setTargetAtTime(Math.max(30, f0), now, 0.044);
+        n.gSub.gain.setTargetAtTime(0.14 * (idleOnly * 0.60 + activeMix), now, 0.055);
+        n.oscDeepSub.frequency.setTargetAtTime(Math.max(28, f0 * 0.50), now, 0.056);
+        n.gDeepSub.gain.setTargetAtTime(0.18 * (idleOnly * 0.78 + activeMix), now, 0.055);
 
-        // Full Wave-Aware Harmonic Exhaust Bank (wider organic detune breaks static phase-locked hum!)
-        n.oscRoot.frequency.setTargetAtTime(f0, now, 0.036);
-        n.gRoot.gain.setTargetAtTime(0.32 * (idleOnly * 0.44 + activeMix), now, 0.055);
-        const detuneRatio = 1.0065 + strain * 0.0020 + pitchUp * 0.0018 + this._rwPitch * 0.0026 * (0.35 + pitchVarNorm);
-        n.oscDetune.frequency.setTargetAtTime(f0 * detuneRatio, now, 0.042);
-        n.gDetune.gain.setTargetAtTime(0.08 * idleOnly + 0.20 * activeMix, now, 0.055);
-        n.oscFiveCyl.frequency.setTargetAtTime(f0 * (2.50 + turnMag * 0.0022 + this._rwTilt * 0.003), now, 0.042);
-        n.gFiveCyl.gain.setTargetAtTime(activeMix * (tn.fiveCyl / 100.0) * 0.26, now, 0.065);
-        n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.002 + pitchUp * 0.0018), now, 0.042);
-        n.gFifth.gain.setTargetAtTime(activeMix * (tn.fifth / 100.0) * 0.28, now, 0.065);
-        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.004 + thUp * 0.003), now, 0.038);
+        // Physical Diesel Prime Mover + Tectonic Continent Hull Mass (primary organic core!)
+        if (n.dieselSrc && n.dieselGain && n.dieselLP) {
+          const dRate = Math.max(0.48, Math.min(2.15, (f0 / 31.0) * (0.86 + rpm * 0.34 + thUp * 0.14) * (1.0 + this._rwPitch * 0.035)));
+          n.dieselSrc.playbackRate.setTargetAtTime(dRate, now, 0.055);
+          n.dieselLP.frequency.setTargetAtTime(Math.max(210, Math.min(1800, 320 + (gSlot.cutoff * 0.85) + rpm * 290 + thUp * 260)), now, 0.050);
+          const dLvl = (0.44 * idleOnly + (0.64 + rpm * 0.22 + thUp * 0.18 + strain * 0.14) * activeMix) * (0.72 + (tn.drive / 100.0) * 0.35);
+          n.dieselGain.gain.setTargetAtTime(Math.min(0.95, dLvl), now, 0.050);
+        }
+        if (n.hullSrc && n.hullSubGain && n.hullBodyGain && n.hullBodyLP) {
+          const hRate = Math.max(0.70, Math.min(1.55, 0.82 + speedIntensity * 0.42 + strain * 0.18 + this._rwCut * 0.04));
+          n.hullSrc.playbackRate.setTargetAtTime(hRate, now, 0.085);
+          n.hullBodyLP.frequency.setTargetAtTime(160 + speedIntensity * 180 + inAtmo * 120 + thUp * 90, now, 0.075);
+          const hSub = (0.34 * idleOnly + (0.48 + speedIntensity * 0.30 + strain * 0.20) * activeMix) * subScale;
+          const hBod = (0.18 * idleOnly + (0.36 + speedIntensity * 0.36 + inAtmo * 0.22 + thUp * 0.16) * activeMix);
+          n.hullSubGain.gain.setTargetAtTime(Math.min(0.88, hSub), now, 0.070);
+          n.hullBodyGain.gain.setTargetAtTime(Math.min(0.72, hBod), now, 0.070);
+        }
+
+        // Subordinate Flywheel Harmonic Reinforcement (tamed ~55% so it reinforces mechanical mass without sounding like a synth chord!)
+        n.oscRoot.frequency.setTargetAtTime(f0, now, 0.038);
+        n.gRoot.gain.setTargetAtTime(0.15 * (idleOnly * 0.42 + activeMix), now, 0.055);
+        const detuneRatio = 1.0072 + strain * 0.0022 + pitchUp * 0.0018 + this._rwPitch * 0.0032 * (0.35 + pitchVarNorm);
+        n.oscDetune.frequency.setTargetAtTime(f0 * detuneRatio, now, 0.044);
+        n.gDetune.gain.setTargetAtTime(0.04 * idleOnly + 0.095 * activeMix, now, 0.055);
+        n.oscFiveCyl.frequency.setTargetAtTime(f0 * (2.50 + turnMag * 0.0022 + this._rwTilt * 0.003), now, 0.044);
+        n.gFiveCyl.gain.setTargetAtTime(activeMix * (tn.fiveCyl / 100.0) * 0.13, now, 0.065);
+        n.oscFifth.frequency.setTargetAtTime(f0 * (1.50 + turnMag * 0.002 + pitchUp * 0.0018), now, 0.044);
+        n.gFifth.gain.setTargetAtTime(activeMix * (tn.fifth / 100.0) * 0.14, now, 0.065);
+        n.oscExoticHi.frequency.setTargetAtTime(f0 * (2.004 + thUp * 0.003), now, 0.040);
         const upperScale = tn.upper / 100.0;
-        const exoticLvl = activeMix * upperScale * (0.11 + Math.pow(rpm, 1.1) * 0.21 + thUp * 0.13);
+        const exoticLvl = activeMix * upperScale * (0.055 + Math.pow(rpm, 1.1) * 0.105 + thUp * 0.065);
         n.gExoticHi.gain.setTargetAtTime(Math.max(0.0001, exoticLvl), now, 0.045);
 
         // Wide-Stereo Glassy Space Hull Chords (muted in Neutral & subtle in atmosphere so they never drone!)
