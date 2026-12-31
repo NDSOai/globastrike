@@ -594,35 +594,36 @@
   let unitSystem = 'km'; // 'km' (Metric) | 'mi' (Imperial)
   let tempUnit   = 'F';  // 'F' (Fahrenheit, default) | 'C' (Celsius) | 'K' (Kelvin)
 
+  function formatCompactTempNum(v) {
+    const sign = v < 0 ? '-' : '';
+    const abs = Math.abs(v);
+    if (abs < 1000) return `${sign}${Math.round(abs)}`;
+    if (abs >= 1e12) { const n = abs / 1e12; return `${sign}${n >= 100 ? Math.round(n) : (n >= 10 ? n.toFixed(1) : n.toFixed(2))}T`; }
+    if (abs >= 1e9)  { const n = abs / 1e9;  return `${sign}${n >= 100 ? Math.round(n) : (n >= 10 ? n.toFixed(1) : n.toFixed(2))}B`; }
+    if (abs >= 1e6)  { const n = abs / 1e6;  return `${sign}${n >= 100 ? Math.round(n) : (n >= 10 ? n.toFixed(1) : n.toFixed(2))}M`; }
+    const n = abs / 1e3;
+    return `${sign}${n >= 100 ? Math.round(n) : (n >= 10 ? n.toFixed(1) : n.toFixed(2))}k`;
+  }
+
   function formatTemp(tempK) {
     const k = Number.isFinite(tempK) ? Math.max(0, tempK) : 288;
-    if (tempUnit === 'K') {
-      if (k >= 1e6) return `${+(k / 1e6).toFixed(1)}M K`;
-      return `${Math.round(k).toLocaleString()} K`;
-    }
-    if (tempUnit === 'C') {
-      const c = k - 273.15;
-      if (c >= 1e6) return `${+(c / 1e6).toFixed(1)}M °C`;
-      return `${Math.round(c).toLocaleString()} °C`;
-    }
-    const f = (k - 273.15) * 9 / 5 + 32;
-    if (f >= 1e6) return `${+(f / 1e6).toFixed(1)}M °F`;
-    return `${Math.round(f).toLocaleString()} °F`;
+    if (tempUnit === 'K') return `${formatCompactTempNum(k)} K`;
+    if (tempUnit === 'C') return `${formatCompactTempNum(k - 273.15)} °C`;
+    return `${formatCompactTempNum((k - 273.15) * 9 / 5 + 32)} °F`;
   }
 
   function formatTempMeta(meta) {
-    if (!meta || tempUnit === 'K') return meta;
+    if (!meta) return meta;
     const parseK = (numStr, mFlag) => {
       const v = parseFloat(String(numStr).replace(/,/g, ''));
       if (!Number.isFinite(v)) return null;
       return mFlag ? v * 1e6 : v;
     };
     const fmtValNoUnit = (kVal) => {
-      const v = tempUnit === 'C' ? (kVal - 273.15) : ((kVal - 273.15) * 9 / 5 + 32);
-      if (v >= 1e6) return `${+(v / 1e6).toFixed(1)}M`;
-      return Math.round(v).toLocaleString();
+      const v = tempUnit === 'K' ? kVal : (tempUnit === 'C' ? (kVal - 273.15) : ((kVal - 273.15) * 9 / 5 + 32));
+      return formatCompactTempNum(v);
     };
-    const suf = tempUnit === 'C' ? '°C' : '°F';
+    const suf = tempUnit === 'K' ? 'K' : (tempUnit === 'C' ? '°C' : '°F');
     let out = meta.replace(/([\d,]+(?:\.\d+)?)(M)?\s*[–-]\s*([\d,]+(?:\.\d+)?)(M)?\s*K\b/g, (_, a, am, b, bm) => {
       const ka = parseK(a, am), kb = parseK(b, bm);
       if (ka == null || kb == null) return _;
@@ -16173,7 +16174,7 @@
       const speedFov = Math.min(4.8, Math.log10(Math.max(1, this.shipSpeedMph / 120)) * 1.45);
       const targetFov = this.shipState === 'landed'
         ? 49.0
-        : (51.5 + orbFovBias + speedFov + (spaceHeld ? 4.2 : 0) + br * 2.4 + this.shipHeat * 2.2);
+        : (51.5 + orbFovBias + speedFov + (spaceHeld ? 4.2 : 0) + br * 2.4 + this.shipHeat * Math.min(1, Math.max(0, ((this.shipSpeedMph || 0) - 85) / 900)) * 2.2);
       this.shipFov += (Math.min(62.0, targetFov) - this.shipFov) * (1 - Math.exp(-dt * 4.2));
 
       // Taut, faster subtle airframe vibration during normal flight — ramps up cleanly ONLY when breaking through an atmosphere (breach/reentry)!
@@ -22587,18 +22588,20 @@
         }
       }
 
-      // 0A. Heated Windshield Glass & Sutton-Graves Reentry Plasma Sheath (Glass itself glows, heats inward from thermal seal & streaks with plasma!)
+      // 0A. Heated Windshield Glass & Sutton-Graves Reentry Plasma Sheath
+      // Constant ambient/solar heat -> steady warm canopy tinge; moving while heated / aero reentry -> wobbly plasma shimmer & radial streaks!
       if (heat > 0.01 || plasma > 0.01) {
         const maxR = Math.hypot(cx, cy);
-        const innerR = maxR * (0.90 - heat * 0.46);
-        const pulse = 0.92 + 0.08 * Math.sin(tSafe * 19.0) + 0.04 * Math.cos(tSafe * 31.0);
+        const speedHeatMix = Math.max(0, Math.min(1, ((this.shipSpeedMph || 0) - 85) / 900));
+        const wobPulse = 0.92 + 0.08 * Math.sin(tSafe * 19.0) + 0.04 * Math.cos(tSafe * 31.0);
+        const pulse = 1.0 + (wobPulse - 1.0) * speedHeatMix;
 
         ctx.save();
-        // 1) Warm thermal soak across the windshield pane itself (very subtle at center so pilot keeps clear vision, intense fiery glass glow toward edges!)
+        // 1) Constant warm thermal soak across the windshield pane (steady when hovering near Sun/Venus, pulsing when moving fast!)
         const paneTint = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR * 1.05);
         paneTint.addColorStop(0.00, `rgba(255, 118, 42, ${(0.032 * heat * pulse).toFixed(4)})`);
-        if (plasma > 0.05) {
-          paneTint.addColorStop(0.42, `rgba(195, 72, 238, ${(0.085 * plasma * pulse).toFixed(4)})`);
+        if (plasma > 0.05 && speedHeatMix > 0.05) {
+          paneTint.addColorStop(0.42, `rgba(195, 72, 238, ${(0.085 * plasma * speedHeatMix * pulse).toFixed(4)})`);
         } else {
           paneTint.addColorStop(0.46, `rgba(225, 58, 16, ${(0.075 * heat * pulse).toFixed(4)})`);
         }
@@ -22608,47 +22611,49 @@
         ctx.fillStyle = paneTint;
         ctx.fillRect(0, 0, w, h);
 
-        // 2) Heated windshield glass cloudiness catching glowing reentry fire across the pane surface!
+        // 2) Heated windshield glass cloudiness catching glowing thermal light across the pane surface
         if (this._windshieldCloudCanvas) {
           ctx.globalCompositeOperation = 'screen';
-          ctx.globalAlpha = Math.min(0.28, (heat * 0.22 + plasma * 0.12) * pulse);
+          ctx.globalAlpha = Math.min(0.28, (heat * 0.22 + plasma * speedHeatMix * 0.12) * pulse);
           ctx.drawImage(this._windshieldCloudCanvas, 0, 0, w, h);
           ctx.globalAlpha = 1.0;
         }
 
-        // 3) Superheated radial plasma streamers & thermal licks grazing across the canopy glass from stagnation point outward!
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < 16; i++) {
-          const ang = (i / 16) * Math.PI * 2 + Math.sin(tSafe * 2.6 + i * 1.7) * 0.12;
-          const reach = maxR * (0.96 - heat * (0.18 + 0.14 * (0.5 + 0.5 * Math.sin(tSafe * 10.5 + i * 2.3))));
-          const px = cx + Math.cos(ang) * maxR * 0.98;
-          const py = cy + Math.sin(ang) * maxR * 0.98;
-          const rad = (maxR - reach) * 1.12 + 54 * dpr;
-          const lg = ctx.createRadialGradient(px, py, 0, px, py, rad);
-          lg.addColorStop(0.00, `rgba(255, 192, 82, ${(0.17 * heat * pulse).toFixed(4)})`);
-          lg.addColorStop(0.45, plasma > 0.25 ? `rgba(218, 84, 178, ${(0.12 * plasma * pulse).toFixed(4)})` : `rgba(255, 82, 18, ${(0.11 * heat * pulse).toFixed(4)})`);
-          lg.addColorStop(1.00, 'rgba(180, 22, 4, 0)');
-          ctx.fillStyle = lg;
-          ctx.beginPath();
-          ctx.arc(px, py, rad, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Grazing thermal plasma streak skimming across the outer windshield glass
-          if (heat > 0.14 && (i & 1) === 0) {
-            const sR0 = maxR * (0.52 - heat * 0.14 + 0.08 * Math.sin(tSafe * 13.0 + i * 3.1));
-            const sR1 = maxR * 1.04;
-            const sx0 = cx + Math.cos(ang) * sR0, sy0 = cy + Math.sin(ang) * sR0;
-            const sx1 = cx + Math.cos(ang) * sR1, sy1 = cy + Math.sin(ang) * sR1;
-            const sg = ctx.createLinearGradient(sx0, sy0, sx1, sy1);
-            sg.addColorStop(0.0, 'rgba(255, 120, 30, 0)');
-            sg.addColorStop(0.55, plasma > 0.30 ? `rgba(220, 96, 210, ${(0.075 * plasma * pulse).toFixed(3)})` : `rgba(255, 128, 42, ${(0.085 * heat * pulse).toFixed(3)})`);
-            sg.addColorStop(1.0, `rgba(255, 214, 124, ${(0.16 * heat * pulse).toFixed(3)})`);
-            ctx.strokeStyle = sg;
-            ctx.lineWidth = (1.6 + heat * 2.4) * dpr;
+        // 3) Wobbly thermal licks & radial grazing plasma streaks ONLY when moving while heated (ZERO speed lines when hovering at 0 mph near the Sun!)
+        if (speedHeatMix > 0.02) {
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < 16; i++) {
+            const ang = (i / 16) * Math.PI * 2 + Math.sin(tSafe * 2.6 + i * 1.7) * 0.12;
+            const reach = maxR * (0.96 - heat * (0.18 + 0.14 * (0.5 + 0.5 * Math.sin(tSafe * 10.5 + i * 2.3))));
+            const px = cx + Math.cos(ang) * maxR * 0.98;
+            const py = cy + Math.sin(ang) * maxR * 0.98;
+            const rad = (maxR - reach) * 1.12 + 54 * dpr;
+            const lg = ctx.createRadialGradient(px, py, 0, px, py, rad);
+            lg.addColorStop(0.00, `rgba(255, 192, 82, ${(0.17 * heat * speedHeatMix * pulse).toFixed(4)})`);
+            lg.addColorStop(0.45, plasma > 0.25 ? `rgba(218, 84, 178, ${(0.12 * plasma * speedHeatMix * pulse).toFixed(4)})` : `rgba(255, 82, 18, ${(0.11 * heat * speedHeatMix * pulse).toFixed(4)})`);
+            lg.addColorStop(1.00, 'rgba(180, 22, 4, 0)');
+            ctx.fillStyle = lg;
             ctx.beginPath();
-            ctx.moveTo(sx0, sy0);
-            ctx.lineTo(sx1, sy1);
-            ctx.stroke();
+            ctx.arc(px, py, rad, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Grazing thermal plasma streak skimming across the outer windshield glass
+            if (heat > 0.14 && (i & 1) === 0) {
+              const sR0 = maxR * (0.52 - heat * 0.14 + 0.08 * Math.sin(tSafe * 13.0 + i * 3.1));
+              const sR1 = maxR * 1.04;
+              const sx0 = cx + Math.cos(ang) * sR0, sy0 = cy + Math.sin(ang) * sR0;
+              const sx1 = cx + Math.cos(ang) * sR1, sy1 = cy + Math.sin(ang) * sR1;
+              const sg = ctx.createLinearGradient(sx0, sy0, sx1, sy1);
+              sg.addColorStop(0.0, 'rgba(255, 120, 30, 0)');
+              sg.addColorStop(0.55, plasma > 0.30 ? `rgba(220, 96, 210, ${(0.075 * plasma * speedHeatMix * pulse).toFixed(3)})` : `rgba(255, 128, 42, ${(0.085 * heat * speedHeatMix * pulse).toFixed(3)})`);
+              sg.addColorStop(1.0, `rgba(255, 214, 124, ${(0.16 * heat * speedHeatMix * pulse).toFixed(3)})`);
+              ctx.strokeStyle = sg;
+              ctx.lineWidth = (1.6 + heat * 2.4) * dpr;
+              ctx.beginPath();
+              ctx.moveTo(sx0, sy0);
+              ctx.lineTo(sx1, sy1);
+              ctx.stroke();
+            }
           }
         }
         ctx.restore();
