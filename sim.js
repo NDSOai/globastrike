@@ -84,7 +84,7 @@
       id: 0, key: 'sun', name: 'Sun', group: 'Star', subtitle: 'G2V Star', kind: 'star',
       radiusKm: 696340, gravity: 274.0, eBind: 2.28e41,
       hasSolidSurface: false, hasOcean: false, hasAtmo: true, atmoDens: 0.90, hasClouds: false, cloudAlpha: 0.0,
-      rho0: 0.0002, scaleH_km: 350.0, karmanKm: 12000, soundCoeff: 128.0, sgK: 6.0e-4, flightFloorKm: 1800,
+      rho0: 0.0002, scaleH_km: 150.0, karmanKm: 12000, soundCoeff: 128.0, sgK: 6.0e-4, flightFloorKm: 1800,
       coreR: 0.25, outerCoreR: 0.70, coreColor: [2.20, 2.35, 2.75], hasShearInterior: false, dSC_m: 0,
       impactArchetype: 'star', isBrightWorld: true, telemetryLabels: { primary: 'Photosphere', secondary: 'Corona' },
       hasRings: false, atmoDay: [1.0, 0.72, 0.22], atmoNight: [1.0, 0.50, 0.12], cloudTint: [1.0, 0.88, 0.56],
@@ -133,7 +133,7 @@
       id: 3, key: 'earth', name: 'Earth', group: 'Inner Planets', subtitle: 'Oceanic World', kind: 'terrestrial',
       radiusKm: 6371, gravity: 9.81, eBind: 2.24e32,
       hasSolidSurface: true, hasOcean: true, hasAtmo: true, atmoDens: 1.0, atmoOptical: 1.0, hasClouds: true, cloudAlpha: 0.80,
-      rho0: 1.225, scaleH_km: 7.6, karmanKm: 100, soundCoeff: 20.05, sgK: 1.7415e-4, flightFloorKm: 0,
+      rho0: 1.225, scaleH_km: 8.5, karmanKm: 100, soundCoeff: 20.05, sgK: 1.7415e-4, flightFloorKm: 0,
       interiorType: 0, coreR: 0.192, outerCoreR: 0.546, crustR: 0.962, lowMR: 0.896, coreColor: [1.65, 1.48, 1.02], hasShearInterior: true, dSC_m: 3200,
       impactArchetype: 'terrestrial', isBrightWorld: false, telemetryLabels: { primary: 'Crust', secondary: 'Oceans' },
       hasRings: false, atmoDay: [0.26, 0.66, 1.0], atmoNight: [0.05, 0.14, 0.36], cloudTint: [0.97, 0.98, 1.0],
@@ -146,7 +146,7 @@
         ['linear-gradient(135deg,#3e8046,#6e675e)', 'Dual Crust', '7 km Basalt / 40 km Granite'],
         ['#1677c2', 'Oceans', '288 K · Liquid'],
         ['#eef5fc', 'Clouds', 'Troposphere'],
-        ['linear-gradient(135deg,#38a1ff,#102a63)', 'Atmosphere', 'Rayleigh Rim']
+        ['linear-gradient(135deg,#38a1ff,#102a63)', 'Atmosphere', '78% N₂ · 21% O₂']
       ]
     },
     moon: {
@@ -267,7 +267,7 @@
       surfFeat: [0.15, 0.0, 0.95, 0.0], // volcanic sulfur calderas & glowing silicate lava!
       layers: [
         ['#f5b842', 'Fe-FeS Core', 'Tidally Heated'],
-        ['#c83a14', 'Magma Ocean Mantle', 'Silicate Partial Melt'],
+        ['#c83a14', 'Tidally Heated Mantle', 'Silicate Partial Melt · SO₂'],
         ['#e8c642', 'Sulfur-Silicate Crust', '400+ Active Volcanoes']
       ]
     }),
@@ -418,7 +418,7 @@
       layers: [
         ['radial-gradient(circle,#e2dcd2,#7c766e)', 'Silicate Core', '5,000 K · Rocky'],
         ['#1e6a8a', 'Ionic Ice Mantle', 'H₂O / NH₃ / CH₄'],
-        ['#7ad6e2', 'Methane Haze', '98° Axial Tilt']
+        ['#7ad6e2', 'H₂ / He & CH₄ Haze', '98° Axial Tilt']
       ]
     },
     miranda: makeWorld({
@@ -475,7 +475,7 @@
       layers: [
         ['radial-gradient(circle,#e2dcd2,#76747a)', 'Silicate Core', '5,400 K · Rocky'],
         ['#164488', 'Superionic Mantle', 'Water-Ammonia Ice'],
-        ['#2c64d8', 'Methane Storms', '2,100 km/h Winds']
+        ['#2c64d8', 'H₂ / He & CH₄ Storms', '2,100 km/h Winds']
       ]
     },
     proteus: makeWorld({
@@ -758,7 +758,8 @@
     const scaleHAir = b.scaleH_km || 0;
     // Allow tropospheric SL9-style airbursts on Gas/Ice Giants as well as solid atmospheric worlds (never the Sun!)
     const hasAir = b.hasAtmo && b.kind !== 'star' && rho0Air > 0.001 && scaleHAir > 0.5;
-    const isRelGroundBeam = beta >= 0.08 && energyJ > 1e14;
+    const isSubMeterRel = diamM < 2.0 && beta >= 0.08;
+    const isRelGroundBeam = beta >= 0.08 && energyJ > 1e14 && !isSubMeterRel;
     // Analytic ram-pressure pancake breakup from real rho0 & scaleH_km (Mars 0.006 bar rarely airbursts; Venus 92 bar destroys <2 km rocks; Jupiter/Saturn burst in 1-10 bar deck!)
     const colMassKgM2 = rho0Air * (scaleHAir * 1000);
     const impColMass = mat.density * Math.max(0.01, effBreakDiam) * sinA;
@@ -767,18 +768,19 @@
     const ramSurfPa = rho0Air * vMs * vMs;
     const isAirburst = hasAir && !isRelGroundBeam && (
       (colRatio >= 0.22 && ramSurfPa > yieldPa && mat.strength <= 3.5 && speedKms >= 10) ||
-      (diamM < 2.0 && beta >= 0.08)
+      isSubMeterRel
     );
 
     let airburstKm = 0;
     if (isAirburst) {
-      // Chyba / Hills-Goda terminal pancake burst altitude z_b (Chelyabinsk 20m/18° ~23-26 km, Tunguska 65m/35° ~9-11 km!)
-      const zbKm = scaleHAir * Math.log(Math.max(1.2, (ramSurfPa * Math.max(0.35, Math.min(3.5, colRatio))) / Math.max(1e5, yieldPa)));
-      const matOffset = matKey === 'ice' ? scaleHAir * 0.06 : 0;
-      const pancakeDrop = scaleHAir * Math.log(1.0 + 0.64 * Math.pow(Math.max(0.1, diamM) / 10.0, 1.08) * sinA / Math.sqrt(Math.max(0.08, colRatio)));
-      const minBurst = Math.max(2.0, scaleHAir * 0.45);
-      const maxBurst = Math.max(22.0, scaleHAir * 6.5);
-      airburstKm = Math.max(minBurst, Math.min(maxBurst, zbKm * 0.65 + matOffset - pancakeDrop * 1.25 + Math.log(1 / sinA) * scaleHAir * 0.36));
+      // On Venus, mesospheric scale height (~6.5 km) governs 55-75 km cloud-deck breakup rather than hot 737 K surface H=15.9 km!
+      const effScaleH = b.key === 'venus' ? 6.5 : scaleHAir;
+      const zbKm = effScaleH * Math.log(Math.max(1.2, (ramSurfPa * Math.max(0.35, Math.min(3.5, colRatio))) / Math.max(1e5, yieldPa)));
+      const matOffset = matKey === 'ice' ? effScaleH * 0.06 : 0;
+      const pancakeDrop = effScaleH * Math.log(1.0 + 0.64 * Math.pow(Math.max(0.1, diamM) / 10.0, 1.08) * sinA / Math.sqrt(Math.max(0.08, colRatio)));
+      const minBurst = Math.max(2.0, effScaleH * 0.45);
+      const maxBurst = b.key === 'venus' ? 76.0 : Math.max(22.0, effScaleH * 6.5);
+      airburstKm = Math.max(minBurst, Math.min(maxBurst, zbKm * 0.65 + matOffset - pancakeDrop * 1.25 + Math.log(1 / sinA) * effScaleH * 0.36));
     }
 
     const isIcyTarget = !!(b.isIcy || b.kind === 'icy-moon');
@@ -3940,6 +3942,8 @@
     in float vR01;
     uniform vec3 uSunDir;
     uniform vec3 uCamPos;
+    uniform vec3 uRingCenter;
+    uniform float uRingScale;
     uniform float uIsUranus;
     uniform float uThermal;
     uniform float uExposure;
@@ -4016,8 +4020,9 @@
       if (alpha < 0.012) discard;
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uCamPos - vWorldPos);
-      float proj = dot(vWorldPos, L);
-      float perp = length(vWorldPos - L * proj);
+      vec3 relP = (vWorldPos - uRingCenter) / max(0.001, uRingScale);
+      float proj = dot(relP, L);
+      float perp = length(relP - L * proj);
       float shadow = proj < 0.0 ? smoothstep(0.978, 1.018, perp) : 1.0;
       float penumbra = proj < 0.0 ? exp(-pow((perp - 1.0) / 0.022, 2.0)) : 0.0;
 
@@ -14237,8 +14242,13 @@
       const heatLvl = Math.max(0.04, Math.min(3.5, Math.max(0, E - 9.0) * 0.165)) * (cutLayer === 'core' ? 1.45 : (cutLayer === 'mantle' ? 1.25 : 1.0));
       // Normalized visual effect scale (0.006 for 1 cm pebble -> 1.0 for Chicxulub / continent-killers!)
       const fxScale = Math.max(0.006, Math.min(1.0, Math.pow(craterRad / 0.045, 0.62)));
-      const hasGlobalShock = (E >= 16.0 || (!isSolidBody && E >= 12.5)) && !isSkip;
-      const hasLocalBlast  = !hasGlobalShock && E >= 10.5 && !!b.hasAtmo && this.atmoHealth > 5 && !isSkip;
+      const hasDenseAtmo = !!(b.hasAtmo && (b.rho0 || 0) >= 0.05 && this.atmoHealth > 5);
+      const isCryoWorld  = !!(b.isIcy || arch === 'icy' || arch === 'ice');
+      const hasGlobalShock = !isSkip && (
+        arch === 'star' ? (E >= 28.0) :
+        (!isSolidBody ? (E >= 20.0) : (E >= 16.0))
+      );
+      const hasLocalBlast  = !hasGlobalShock && E >= 10.5 && hasDenseAtmo && !isSkip;
       const hasShockWave   = hasGlobalShock || hasLocalBlast;
       // Smooth continuous shockwave speed scaled to actual planetary radius; guarantees U_s > v_exc + relativistic boost!
       const tExcImpact = Math.max(0.45, Math.min(3.8, 0.45 + Math.pow(Math.max(1e-6, craterRad), 0.38) * 3.6));
@@ -14277,7 +14287,7 @@
         let siteTitle = 'Crustal Shatter';
         if (isAntipode) siteTitle = 'Antipodal Exit Crater';
         else if (isAirburst) siteTitle = `Airburst (${Math.round(proj.phys.airburstKm)} km)`;
-        else if (arch === 'star') siteTitle = 'Solar CME Flare';
+        else if (arch === 'star') siteTitle = E >= 28.0 ? 'Solar CME Flare' : 'Coronal Sublimation';
         else if (arch === 'gas') siteTitle = 'Fluid Cloud Plume';
         else if (arch === 'ice') siteTitle = 'Fluid Cryo-Geyser';
         else if (arch === 'icy' || b.isIcy) siteTitle = 'Ice-Shell Breach';
@@ -14496,29 +14506,29 @@
         }
       }
 
-      const shakeAmt = E > 14.5 ? Math.min(0.026, (E - 14.5) * 0.0014) : 0.0;
-      this.shake = Math.min(0.026, this.shake + shakeAmt);
+      const shakeAmt = E >= 10.5 ? Math.min(0.046, 0.003 + Math.max(0, E - 10.5) * 0.0024) : 0.0;
+      this.shake = Math.min(0.048, this.shake + shakeAmt);
       let impactDistScale = Math.max(0.62, Math.min(1.0, 1.85 / Math.max(1.2, this.dist || 3.0)));
       let deferSurveyBoom = false;
+      let acousticDelaySec = 0;
       if (this.mode === 'survey') {
         const dxS = this.shipPos[0] - nx * detR, dyS = this.shipPos[1] - ny * detR, dzS = this.shipPos[2] - nz * detR;
         const slantS = Math.hypot(dxS, dyS, dzS);
         impactDistScale = Math.max(0.45, Math.min(1.0, 0.45 + 0.55 * Math.exp(-slantS * 2.4)));
-        // In Survey with real atmosphere, defer the thunderous airblast boom ONLY if shockwave will actually reach the ship before expiring!
-        const maxWaveAgeEst = Math.max(5.2, Math.min(12.2, 5.2 + craterRad * 16.0));
-        const maxReachEst = Math.min(maxShockRad, shockSpeed * maxWaveAgeEst);
-        if (hasShockWave && b.hasAtmo && this.atmoHealth > 5 && this.shipTrueAltKm < 90 && slantS > Math.max(0.00018, craterRad * 1.45) && slantS < maxReachEst * 0.90) {
+        // Real-time acoustic arrival delay (c_s ~0.34 km/s, capped <= 2.2s so Survey impacts NEVER lag 20s or go silent!)
+        if (hasDenseAtmo && this.shipTrueAltKm < 90 && slantS > Math.max(0.00018, craterRad * 1.45)) {
+          const slantKm = slantS * rBodyKmS;
+          acousticDelaySec = Math.max(0.12, Math.min(2.2, slantKm / 0.34));
           deferSurveyBoom = true;
-          if (this.shipState === 'landed' && !isAirburst) {
-            // Instant subtle ground-coupled P-wave seismic thump if parked on solid rock
-            this.sound.playImpact(Math.max(10, E - 2.5), { isVacuum: true, isOcean: false, isAirburst: false, distScale: impactDistScale * 0.45 });
-          }
         }
       }
       impRec.audioPlayed = !deferSurveyBoom;
+      impRec.acousticDelay = acousticDelaySec;
+      impRec.acousticElapsed = 0;
+      impRec.acousticDistScale = impactDistScale;
       if (!deferSurveyBoom) {
         this.sound.playImpact(E, {
-          isVacuum: !(this.body && this.body.hasAtmo),
+          isVacuum: !hasDenseAtmo,
           isOcean,
           isAirburst,
           distScale: impactDistScale
@@ -14594,7 +14604,9 @@
       const oxC = (isHoriz || isCut) ? px : nx * surfR;
       const oyC = (isHoriz || isCut) ? py : ny * surfR;
       const ozC = (isHoriz || isCut) ? pz : nz * surfR;
-      if (!isAirburst && !isSkip && craterRad >= 3.5e-7) {
+      // Keep 3D SL9 plume crowns active for Gas/Ice Giant tropospheric airbursts too!
+      const isFluidAirburst = isAirburst && (arch === 'gas' || arch === 'ice');
+      if ((!isAirburst || isFluidAirburst) && !isSkip && craterRad >= 3.5e-7) {
         let crownKind;
         if (arch === 'star') crownKind = 4.0;
         else if (arch === 'gas') crownKind = 3.0;
@@ -14666,8 +14678,8 @@
             seed: Math.random() * 25.0
           });
         }
-        // Ground-Hugging Billowing Base-Collar Cloud Ring right around the corona's Earth contact seam!
-        if (!isCut && !isHoriz && isSolidBody && cBaseR > 1e-6) {
+        // Ground-Hugging Billowing Base-Collar Cloud Ring right around the corona's contact seam (dense-atmosphere worlds ONLY!)
+        if (!isCut && !isHoriz && isSolidBody && hasDenseAtmo && cBaseR > 1e-6) {
           const nCollar = IS_MOBILE ? 10 : 18;
           const colRad = Math.min(1.1, cBaseR * (isOcean ? 1.04 : 0.98));
           const colOutSpd = Math.min(0.08, (cBaseR * 0.34) / Math.max(1.2, cDur));
@@ -14714,17 +14726,22 @@
       const isHumidAtmo = b.id === 3 && this.atmoHealth > 12 && this.oceanLiquid > 8 && (!isAirburst || (proj.phys.airburstKm || 0) <= 14.0);
       if (isHumidAtmo && !isCut && !isHoriz && !isSkip && E >= 12.5 && isSolidBody) {
         const wBaseR = Math.max(4e-7, craterRad * (isAirburst ? 0.42 : 0.55));
-        const wMaxCap = this.mode === 'survey' ? 0.0032 : 0.045;
+        const wMaxCap = this.mode === 'survey' ? 0.024 : 0.045;
         const wMaxH  = Math.min(wMaxCap, Math.max(1.5e-6, craterRad * (isAirburst ? 3.2 : 2.6)));
         const wDur   = Math.max(0.35, Math.min(2.4, shockSpeed > 1e-7 ? (wMaxH / (shockSpeed * 0.90)) : (0.65 + Math.sqrt(wMaxH) * 2.5)));
-        const crownCap = IS_MOBILE ? 5 : 8;
+        const crownCap = IS_MOBILE ? 6 : 9;
         if (this.crowns.length >= crownCap) {
           let evIdx = 0, bestProg = -1;
           for (let ci = 0; ci < this.crowns.length; ci++) {
             const prC = this.crowns[ci].age / Math.max(0.05, this.crowns[ci].dur);
             if (prC > bestProg) { bestProg = prC; evIdx = ci; }
           }
-          this.crowns.splice(evIdx, 1);
+          // Smoothly accelerate fade-out instead of hard-popping oldest crown out of midair!
+          if (this.crowns[evIdx].age < this.crowns[evIdx].dur - 0.35) {
+            this.crowns[evIdx].dur = this.crowns[evIdx].age + 0.35;
+          } else {
+            this.crowns.splice(evIdx, 1);
+          }
         }
         this.crowns.push({
           ox: isAirburst ? px : oxC,
@@ -14760,8 +14777,8 @@
         : gBodyCur;
       const craterVel = Math.min(velScale * 0.45, Math.sqrt(2.0 * froudeG * Math.max(0.000012, craterRad * 1.65)));
 
-      // 1. Impact Fireball Core Flash (Hydro-steam flash on sub-km oceans; incandescent plasma flash on land/mega!)
-      const isCoolSplash = (isOcean || isGlacierPre) && proj.diam < 800 && E < 16.5 && !isAirburst;
+      // 1. Impact Fireball Core Flash (Hydro/Cryo steam flash on oceans & icy worlds; incandescent plasma on rocky/mega!)
+      const isCoolSplash = (isOcean || isGlacierPre || isCryoWorld) && proj.diam < 800 && E < 16.5 && !isAirburst;
       const nFlash = isCoolSplash
         ? Math.max(4, Math.min(12, Math.floor(4 + Math.max(0, E - 10) * 0.9 * survFx)))
         : Math.max(5, Math.min(28, Math.floor(4 + Math.max(0, E - 10) * 1.4 * survFx)));
@@ -14779,9 +14796,9 @@
               ? Math.max(0.00006, Math.min(0.0032, (proj.phys.airburstKm || 12) * 0.075 / Math.max(100, rBodyKmS) + craterRad * 1.15))
               : Math.max(2e-6, Math.min(0.16, craterRad * (0.36 + Math.random() * 0.38))))
           : Math.max(0.005, (0.07 + craterRad * 0.20 + Math.random() * 0.05) * szScale);
-        const fR = isCoolSplash ? 0.84 : ((isRel || arch === 'ice') ? 0.72 : 1.0);
-        const fG = isCoolSplash ? 0.94 : (isRel ? 0.90 : (arch === 'ice' ? 0.94 : (arch === 'star' ? 0.92 : 0.72)));
-        const fB = isCoolSplash ? 1.0 : ((isRel || arch === 'ice') ? 1.0 : (arch === 'star' ? 0.62 : 0.34));
+        const fR = isCoolSplash ? 0.84 : ((isRel || isCryoWorld) ? 0.72 : 1.0);
+        const fG = isCoolSplash ? 0.94 : (isRel ? 0.90 : (isCryoWorld ? 0.94 : (arch === 'star' ? 0.92 : 0.72)));
+        const fB = isCoolSplash ? 1.0 : ((isRel || isCryoWorld) ? 1.0 : (arch === 'star' ? 0.62 : 0.34));
         this.spawnParticle(
           baseX, baseY, baseZ, vx, vy, vz,
           fR, fG, fB, isCoolSplash ? 0.48 : 0.72,
@@ -14790,8 +14807,8 @@
         );
       }
 
-      // 2. Volumetric 3-Layer Biome-Aware PyroCb + Base Surge Plumes OR Airburst 20-40s Vortex Torus & Ionized Contrail!
-      const hasPyroAtmo = !!(b.hasAtmo && this.atmoHealth > 8 && isSolidBody && !isSkip);
+      // 2. Volumetric 3-Layer Biome-Aware PyroCb + Base Surge Plumes (ONLY on dense-atmosphere worlds, rho0 >= 0.05!)
+      const hasPyroAtmo = !!(hasDenseAtmo && isSolidBody && !isSkip);
       const latAbsI = Math.abs(ny);
       const elevNI = Math.max(0, Math.min(1, (landH - seaLevel) / 0.20));
       const nMacroI = (b.id === 3 && !isOcean) ? fbm3CPU(nx * 9.5 - 1.4, ny * 9.5 + 2.1, nz * 9.5 + 0.7) : 0.5;
@@ -14875,11 +14892,11 @@
           };
         }
       } else {
-        const atmoPlumeScale = b.hasAtmo ? (arch === 'gas' || arch === 'ice' ? 1.15 : 1.0) : 0.18;
+        const atmoPlumeScale = hasDenseAtmo ? (arch === 'gas' || arch === 'ice' ? 1.15 : 1.0) : 0.0;
         const nPlumesRaw = isSkip
           ? Math.max(5, Math.floor(50 * survFx))
           : Math.max(12, Math.min(200, Math.floor((14 + Math.max(0, E - 11) * 12.5) * survFx)));
-        const nPlumes = Math.max(b.hasAtmo ? 6 : 3, Math.floor(nPlumesRaw * atmoPlumeScale));
+        const nPlumes = atmoPlumeScale <= 0 ? 0 : Math.max(6, Math.floor(nPlumesRaw * atmoPlumeScale));
         // Planetary-scale slow, heavy billowing plume ascent (massive smoke columns rise majestically, never firework-fast!)
         const plumeVel = hasPyroAtmo ? Math.min(velScale * 0.38, Math.max(0.00035, craterRad * 4.8)) : velScale * 0.42;
         const buoyScale = hasPyroAtmo ? Math.min(Math.max(0.032, szScale * 0.36), Math.max(0.00045, craterRad * 2.2)) : Math.max(0.032, szScale * 0.36);
@@ -15026,8 +15043,8 @@
             : (b.id === 5 ? [0.76, 0.44, 0.27]
               : (isDesertI ? [0.72, 0.56, 0.38]
                 : (isCityI ? [0.62, 0.61, 0.59] : [0.30, 0.27, 0.24])));
-          // Attach continuous post-impact crater smoke/steam vent emitter (rises organically from crater floor after contact beat!)
-          if (impRec && b.hasAtmo && !isHoriz) {
+          // Attach continuous post-impact crater smoke/steam vent emitter (ONLY on dense-atmosphere worlds, never vacuum/Pluto/Mars!)
+          if (impRec && hasDenseAtmo && !isHoriz) {
             impRec.ventTimer = 0;
             impRec.ventDelay = tExcImpact * 0.12;
             impRec.ventDur = Math.max(9.5, Math.min(17.5, 9.5 + Math.log10(Math.max(0.1, proj.diam)) * 2.3));
@@ -15274,8 +15291,8 @@
           oy = (ny * caE + dirY * saE) * spawnR;
           oz = (nz * caE + dirZ * saE) * spawnR;
         }
-        const oceanSprayProb = (isOcean || isGlacierPre) ? (proj.diam < 1000 ? 1.0 : 0.72) : 0.0;
-        const isSpray = (isOcean || isGlacierPre) && Math.random() < oceanSprayProb;
+        const oceanSprayProb = (isOcean || isGlacierPre || isCryoWorld) ? (proj.diam < 1000 || isCryoWorld ? 1.0 : 0.72) : 0.0;
+        const isSpray = (isOcean || isGlacierPre || isCryoWorld) && Math.random() < oceanSprayProb;
         // Ocean sea-spray is ALWAYS soft alpha mist (kind 1.0, never additive glowing neon sparks!)
         const sprayKind = isSpray ? 1.0 : 2.0;
         const spraySz = Math.max(0.000005, Math.min(isSpray ? 0.05 : 0.032, craterRad * (isSpray ? (0.14 + Math.pow(Math.random(), 1.8) * 0.30) : (0.03 + Math.pow(Math.random(), 2.2) * 0.09))));
@@ -16662,7 +16679,7 @@
           this.yaw   += (this.targetYaw - this.yaw) * camLerp;
           this.pitch += (this.targetPitch - this.pitch) * camLerp;
           this.dist  += (this.targetDist - this.dist) * camLerp;
-          this.shake *= Math.exp(-realDt * 5.8);
+          this.shake *= Math.exp(-realDt * 2.6);
           if (this.shake < 0.0002) this.shake = 0;
           this.needsRender = true;
         }
@@ -17225,7 +17242,21 @@
               if (this.onImpactEvent) this.onImpactEvent('ANTIPODAL EXIT BREAKOUT · SEISMIC FOCUSING');
             }
           }
-          // Physical Survey Craft Shockwave & Heavy Blast-Core Interactions (Tier 1: Airburst/Shock Knockback | Tier 2: Blinding Whiteout + Blowback Look-Back!)
+          // Guaranteed real-time Survey acoustic boom arrival (decoupled from 0.18x slow-mo dtImp, never goes silent!)
+          if (isSrv && !im.audioPlayed && im.acousticDelay > 0) {
+            im.acousticElapsed = (im.acousticElapsed || 0) + (realDt || dt);
+            if (im.acousticElapsed >= im.acousticDelay) {
+              im.audioPlayed = true;
+              const bA = this.body || SOLAR_BODIES.earth;
+              this.sound.playImpact(im.logE || Math.max(11, 14 + (im.heatLvl || 0.5) * 8), {
+                isVacuum: !(bA.hasAtmo && (bA.rho0 || 0) >= 0.05 && this.atmoHealth > 5),
+                isOcean: !!im.isOcean,
+                isAirburst: !!im.isAirburst,
+                distScale: im.acousticDistScale || 0.72
+              });
+            }
+          }
+          // Physical Survey Craft Shockwave & Heavy Blast-Core Interactions (Tier 1: Airburst/Shock Knockback | Tier 2: Blinding Whiteout!)
           if (isSrv && !this.disintegrated && !(this.warpState && this.warpState.active) && !this.splashBackdrop && (im.shipHitStage || 0) < 2) {
             const bW = this.body || SOLAR_BODIES.earth;
             const rBodyKmW = this.getBodyRadiusKm();
@@ -17314,14 +17345,17 @@
                     this.shipBlastAlertText = im.isAirburst ? 'AIRBURST SHOCKWAVE  ·  TURBULENCE' : 'BLAST WAVE  ·  STABILIZING';
                     this.shipBlastAlertTimer = 2.4;
                   }
+                  // Prevent double-stacking playImpact + playShipBlastHit on the same frame!
                   if (!im.audioPlayed) {
                     im.audioPlayed = true;
-                    this.sound.playImpact(im.logE || Math.max(11, 14 + (im.heatLvl || 0.5) * 8), {
-                      isVacuum: !hasAtmoW,
-                      isOcean: !!im.isOcean,
-                      isAirburst: !!im.isAirburst,
-                      distScale: Math.max(0.42, Math.min(0.98, 0.42 + blast * 0.56))
-                    });
+                    if (blast < 0.25) {
+                      this.sound.playImpact(im.logE || Math.max(11, 14 + (im.heatLvl || 0.5) * 8), {
+                        isVacuum: !hasAtmoW,
+                        isOcean: !!im.isOcean,
+                        isAirburst: !!im.isAirburst,
+                        distScale: Math.max(0.42, Math.min(0.98, 0.42 + blast * 0.56))
+                      });
+                    }
                   }
                   this.sound.playShipBlastHit(blast, 1, {
                     pan: Math.max(-0.85, Math.min(0.85, -hitRight)),
@@ -18539,8 +18573,8 @@
               const abY = (pr.isSurveyEntry && Number.isFinite(pr.ty)) ? pr.ty * pr.airburstR : pr.y;
               const abZ = (pr.isSurveyEntry && Number.isFinite(pr.tz)) ? pr.tz * pr.airburstR : pr.z;
               this.triggerImpact(abX, abY, abZ, pr, true, false, false);
-              // Surviving meteorite shower after rock/iron airbursts (strictly inward velocity so shallow bursts NEVER send fragments skyward forever!)
-              if (bCur.hasSolidSurface !== false && (pr.mat === 'rock' || pr.mat === 'iron') && pr.diam >= 1.0 && pr.speed < 48 && !pr.isAirburstFrag) {
+              // Surviving meteorite shower after rock/iron airbursts (Venus's 92-bar CO2 pulverizes <250m fragments before ground!)
+              if (bCur.hasSolidSurface !== false && !((bCur.rho0 || 0) > 10 && pr.diam < 250) && (pr.mat === 'rock' || pr.mat === 'iron') && pr.diam >= 1.0 && pr.speed < 48 && !pr.isAirburstFrag) {
                 const nFrags = pr.diam >= 15 ? 3 : 2;
                 const abL = Math.hypot(abX, abY, abZ) || 1;
                 const abNx = abX / abL, abNy = abY / abL, abNz = abZ / abL;
@@ -21435,19 +21469,18 @@
           gl.uniform1f(this.uCrown.uKind, cr.kind);
           gl.uniform1f(this.uCrown.uCraterDepth, cr.craterDepth || 0.0);
           gl.uniform1f(this.uCrown.uHeatLvl, cr.heatLvl);
-          // Translucent water (kind < 0.75): 2-pass sorted; Ballistic curtains (0.75..4.5): 1-pass double-sided (shows shadowed inner bowl!); Wilson dome (> 4.5): 1-pass front-face (kills double glass wall & saves 1 draw call!)
-          if (cr.kind < 0.75) {
+          // 2-pass sorted rendering for water & ballistic splash curtains (fixes alpha-sort inversion!); Wilson dome flips culling when camera is inside!
+          if (cr.kind <= 4.5) {
             gl.enable(gl.CULL_FACE);
             gl.cullFace(gl.FRONT);
             gl.drawElements(gl.TRIANGLES, this.crownIdxCount, gl.UNSIGNED_SHORT, 0);
             gl.cullFace(gl.BACK);
             gl.drawElements(gl.TRIANGLES, this.crownIdxCount, gl.UNSIGNED_SHORT, 0);
-          } else if (cr.kind > 4.5) {
-            gl.enable(gl.CULL_FACE);
-            gl.cullFace(gl.BACK);
-            gl.drawElements(gl.TRIANGLES, this.crownIdxCount, gl.UNSIGNED_SHORT, 0);
           } else {
-            gl.disable(gl.CULL_FACE);
+            const camToDome = Math.hypot(dCrX, dCrY, dCrZ);
+            const curDomeR = cr.baseR + cr.maxH * Math.pow(prog, 0.72);
+            gl.enable(gl.CULL_FACE);
+            gl.cullFace(camToDome < curDomeR * 1.05 ? gl.FRONT : gl.BACK);
             gl.drawElements(gl.TRIANGLES, this.crownIdxCount, gl.UNSIGNED_SHORT, 0);
           }
         }
@@ -21541,7 +21574,8 @@
           gl.uniform1f(this.uPart.uLogF, logF);
           const partTanHalf = isSurvey ? tanHalfFov : Math.tan((42 * Math.PI) / 360);
           gl.uniform1f(this.uPart.uPointScale, h / (2.0 * Math.max(0.08, partTanHalf)));
-          const overdrawScale = this._alphaCount > 120 ? Math.max(0.28, 1.0 - (this._alphaCount - 120) / 820) : 1.0;
+          // Keep physical plume scale intact at climax (gentle 0.78 floor only under extreme >450 alpha counts!)
+          const overdrawScale = this._alphaCount > 450 ? Math.max(0.78, 1.0 - (this._alphaCount - 450) / 1400) : 1.0;
           gl.uniform1f(this.uPart.uMaxPtScale, overdrawScale);
           gl.uniform1f(this.uPart.uTime, this.simTime);
           gl.uniform3fv(this.uPart.uSunDir, this.sunDir);
@@ -22028,12 +22062,25 @@
         const rise = Math.min(1.0, fl.age / 0.035);
         const env = fl.intensity * (rise * rise * (3 - 2 * rise)) * Math.exp(-fl.age / Math.max(0.025, fl.tau));
         if (env < 0.01) continue;
-        // Limb occlusion check on spherical worlds
+        // Limb + Survey 3-tap terrain-ridge occlusion check so flashes don't shine through solid mountains!
         if (!fl.isHorizon && !fl.isCut) {
           const toCamX = this.camPos[0] - fl.wx, toCamY = this.camPos[1] - fl.wy, toCamZ = this.camPos[2] - fl.wz;
           const dC = Math.hypot(toCamX, toCamY, toCamZ) || 1;
           const visDot = (toCamX * fl.nx + toCamY * fl.ny + toCamZ * fl.nz) / dC;
           if (visDot < -0.14) continue;
+          if (isSrv && !this.disintegrated && this.body && this.body.hasSolidSurface !== false) {
+            let occluded = false;
+            for (let s = 1; s <= 3; s++) {
+              const t = s * 0.25;
+              const rx = this.camPos[0] + (fl.wx - this.camPos[0]) * t;
+              const ry = this.camPos[1] + (fl.wy - this.camPos[1]) * t;
+              const rz = this.camPos[2] + (fl.wz - this.camPos[2]) * t;
+              const rl = Math.hypot(rx, ry, rz) || 1;
+              const surfAt = this.getTerrainAndCraterAt(rx / rl, ry / rl, rz / rl);
+              if (rl < surfAt.radius - 0.00004) { occluded = true; break; }
+            }
+            if (occluded) continue;
+          }
         }
         const px = isSrv ? (fl.wx - this.camPos[0]) : fl.wx;
         const py = isSrv ? (fl.wy - this.camPos[1]) : fl.wy;
@@ -22061,16 +22108,18 @@
         ctx.arc(sx, sy, coreR, 0, Math.PI * 2);
         ctx.fill();
 
-        // Subtle horizontal optical anamorphic glint at peak instant (fades in < 140ms)
-        const streakA = peak * Math.exp(-fl.age * 11.0) * 0.42;
+        // Soft tapered elliptical optical anamorphic glint at peak instant (no hard-edged rectangle!)
+        const streakA = peak * Math.exp(-fl.age * 11.0) * 0.36;
         if (streakA > 0.015) {
-          const stHalf = coreR * 1.35;
+          const stHalf = coreR * 1.25;
           const sg = ctx.createLinearGradient(sx - stHalf, sy, sx + stHalf, sy);
           sg.addColorStop(0.0, `rgba(${haloR[0]}, ${haloR[1]}, ${haloR[2]}, 0)`);
           sg.addColorStop(0.5, `rgba(255, 254, 248, ${streakA.toFixed(3)})`);
           sg.addColorStop(1.0, `rgba(${haloR[0]}, ${haloR[1]}, ${haloR[2]}, 0)`);
           ctx.fillStyle = sg;
-          ctx.fillRect(sx - stHalf, sy - 2.2 * dpr, stHalf * 2, 4.4 * dpr);
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, stHalf, Math.max(1.8 * dpr, coreR * 0.032), 0, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
       ctx.restore();
@@ -24448,11 +24497,13 @@
   }
 
   function updateGeomTumbleLoop() {
-    const visible = impactorDrawer ? impactorDrawer.classList.contains('is-open') : (moreImpactorOpts && !moreImpactorOpts.classList.contains('hidden'));
+    const drawerOpen = impactorDrawer ? impactorDrawer.classList.contains('is-open') : (moreImpactorOpts && !moreImpactorOpts.classList.contains('hidden'));
+    const visible = activeSideTab === 'strike' && drawerOpen && !document.hidden && !sim.paused;
     if (sim.cfg.shapeTumble && sim.cfg.shape !== 'sphere' && visible) {
       if (!geomTumbleRaf) {
         const tick = () => {
-          const stillOn = sim.cfg.shapeTumble && sim.cfg.shape !== 'sphere' && (impactorDrawer ? impactorDrawer.classList.contains('is-open') : (moreImpactorOpts && !moreImpactorOpts.classList.contains('hidden')));
+          const dOpen = impactorDrawer ? impactorDrawer.classList.contains('is-open') : (moreImpactorOpts && !moreImpactorOpts.classList.contains('hidden'));
+          const stillOn = sim.cfg.shapeTumble && sim.cfg.shape !== 'sphere' && activeSideTab === 'strike' && dOpen && !document.hidden && !sim.paused;
           if (!stillOn) { geomTumbleRaf = 0; return; }
           drawImpactGeomCanvas();
           geomTumbleRaf = requestAnimationFrame(tick);
@@ -24571,8 +24622,9 @@
     if (!btn) return;
     activeDiamUnit = btn.dataset.dunit;
     const u = DIAM_UNITS[activeDiamUnit];
-    // Clamp current diameter smoothly into the newly chosen unit's range so user can immediately dial in that unit
+    const prevD = sim.cfg.diam;
     sim.cfg.diam = Math.max(u.minU * u.toM, Math.min(u.maxU * u.toM, sim.cfg.diam));
+    if (Math.abs(sim.cfg.diam - prevD) > 1e-6) setCustomPreset();
     sliderSize.value = diamToUnitSlider(sim.cfg.diam, activeDiamUnit);
     renderUnitPillRows();
     syncImpactorUI();
@@ -24582,7 +24634,9 @@
     if (!btn) return;
     activeSpeedUnit = btn.dataset.sunit;
     const u = SPEED_UNITS[activeSpeedUnit];
+    const prevS = sim.cfg.speed;
     sim.cfg.speed = Math.max(u.minU * u.toKms, Math.min(u.maxU * u.toKms, sim.cfg.speed));
+    if (Math.abs(sim.cfg.speed - prevS) > 1e-6) setCustomPreset();
     sliderSpeed.value = speedToUnitSlider(sim.cfg.speed, activeSpeedUnit);
     renderUnitPillRows();
     syncImpactorUI();
@@ -24630,7 +24684,7 @@
       if (!dragging) return;
       dragging = false;
       track.classList.remove('is-dragging');
-      if (e && e.clientX) applyFromClientX(e.clientX);
+      if (e && e.type !== 'pointercancel' && Number.isFinite(e.clientX)) applyFromClientX(e.clientX);
     };
     track.addEventListener('pointerup', endDragSlider);
     track.addEventListener('pointercancel', endDragSlider);
@@ -24743,11 +24797,14 @@
     const p = PRESETS[key];
     if (!p) return;
     cancelPresetAnim();
+    const prevDiam  = sim.cfg.diam;
+    const prevSpeed = sim.cfg.speed;
     activeDiamUnit  = pickBestDiamUnit(p.diam);
     activeSpeedUnit = pickBestSpeedUnit(p.speed);
     renderUnitPillRows();
-    const fromSize  = parseFloat(sliderSize.value);
-    const fromSpeed = parseFloat(sliderSpeed.value);
+    // Convert previous physical values into the new unit before gliding so there is ZERO frame-0 readout jump!
+    const fromSize  = diamToUnitSlider(prevDiam, activeDiamUnit);
+    const fromSpeed = speedToUnitSlider(prevSpeed, activeSpeedUnit);
     const fromAngle = parseFloat(sliderAngle.value);
     const toSize  = diamToUnitSlider(p.diam, activeDiamUnit);
     const toSpeed = speedToUnitSlider(p.speed, activeSpeedUnit);
@@ -25154,11 +25211,126 @@
   const metricSecondaryLabel = document.getElementById('metricSecondaryLabel');
   const legendToggleLabel    = document.getElementById('legendToggleLabel');
 
+  // Hoisted static Periodic-Table & Planetary Layer Metadata (allocated ONCE instead of on every body/unit switch!)
+  const ELEMENT_INFO = {
+    H:            { num: '1',     sym: 'H',     name: 'Hydrogen',           cat: 'Nonmetal · 1.008 u',            desc: 'Lightest and most abundant element; fuels stellar nuclear fusion and forms metallic cores at megabar pressures.' },
+    He:           { num: '2',     sym: 'He',    name: 'Helium',             cat: 'Noble Gas · 4.003 u',           desc: 'Chemically inert noble gas; comprises ~25% of the Sun and gas giant envelopes by mass.' },
+    C:            { num: '6',     sym: 'C',     name: 'Carbon',             cat: 'Nonmetal · 12.011 u',           desc: 'Forms graphite, diamond, carbonate minerals, and organic tholin aerosols in reducing atmospheres.' },
+    N:            { num: '7',     sym: 'N',     name: 'Nitrogen',           cat: 'Nonmetal · 14.007 u',           desc: 'Primary atmospheric gas on Earth and Titan; condenses into solid glaciers below 63 K.' },
+    O:            { num: '8',     sym: 'O',     name: 'Oxygen',             cat: 'Nonmetal · 15.999 u',           desc: 'Most abundant element in terrestrial rocky crusts and silicate mantles by mass.' },
+    Mg:           { num: '12',    sym: 'Mg',    name: 'Magnesium',          cat: 'Alkaline Earth · 24.305 u',     desc: 'Dominant metallic cation in planetary mantle silicates such as olivine and bridgmanite.' },
+    Si:           { num: '14',    sym: 'Si',    name: 'Silicon',            cat: 'Metalloid · 28.085 u',          desc: 'Bonds with oxygen to form silicate minerals (olivine, pyroxene, bridgmanite) across rocky worlds.' },
+    S:            { num: '16',    sym: 'S',     name: 'Sulfur',             cat: 'Nonmetal · 32.06 u',            desc: 'Volatile element abundant in Io’s volcanism and alloyed within iron-rich planetary cores.' },
+    Fe:           { num: '26',    sym: 'Fe',    name: 'Iron',               cat: 'Transition Metal · 55.85 u',    desc: 'Dense ferromagnetic metal concentrated in the cores of terrestrial planets, moons, and M-type asteroids.' },
+    Ni:           { num: '28',    sym: 'Ni',    name: 'Nickel',             cat: 'Transition Metal · 58.69 u',    desc: 'Siderophile metal alloyed with iron (~5–15%) in planetary cores and metallic meteorites.' },
+    W:            { num: '74',    sym: 'W',     name: 'Tungsten',           cat: 'Refractory Metal · 183.84 u',   desc: 'Highest melting point of any pure metal (3,422 °C) with density 19.25 g/cm³.' },
+    O2:           { num: '8×2',   sym: 'O₂',    name: 'Molecular Oxygen',   cat: 'Diatomic Gas · 32.00 u',        desc: '21% of Earth’s atmosphere, sustained biologically by oxygenic photosynthesis.' },
+    SO2:          { num: 'S·O',   sym: 'SO₂',   name: 'Sulfur Dioxide',     cat: 'Compound · 64.06 u',            desc: 'Primary volcanic plume gas on Io; condenses into tenuous frost deposits across its surface.' },
+    H2O:          { num: 'H·O',   sym: 'H₂O',   name: 'Water / Water Ice',  cat: 'Compound · 18.015 u',           desc: 'Polar molecule existing as liquid oceans, vapor clouds, and high-pressure crystalline ice polymorphs.' },
+    CO2:          { num: 'C·O',   sym: 'CO₂',   name: 'Carbon Dioxide',     cat: 'Compound · 44.01 u',            desc: 'Dominant atmospheric gas on Venus (92 bar) and Mars; freezes directly into dry ice at polar caps.' },
+    H2SO4:        { num: 'H·S·O', sym: 'H₂SO₄', name: 'Sulfuric Acid',      cat: 'Compound · 98.08 u',            desc: 'Highly reflective liquid aerosol droplets forming Venus’s global cloud deck at 48–66 km.' },
+    CH4:          { num: 'C·H',   sym: 'CH₄',   name: 'Methane',            cat: 'Hydrocarbon · 16.04 u',         desc: 'Absorbs red light to tint Uranus and Neptune cyan-blue; forms liquid seas on Titan at 94 K.' },
+    NH3:          { num: 'N·H',   sym: 'NH₃',   name: 'Ammonia',            cat: 'Compound · 17.03 u',            desc: 'Forms upper cloud crystals on Jupiter and depresses the freezing point of subsurface water oceans.' },
+    N2:           { num: '7×2',   sym: 'N₂',    name: 'Molecular Nitrogen', cat: 'Diatomic Gas · 28.01 u',        desc: '78% of Earth’s atmosphere, 95% of Titan’s, and convective surface glaciers on Pluto and Triton.' },
+    H2:           { num: '1×2',   sym: 'H₂',    name: 'Molecular Hydrogen', cat: 'Diatomic Gas · 2.016 u',        desc: 'Supercritical fluid envelope surrounding the metallic hydrogen interiors of Jupiter and Saturn.' },
+    CO:           { num: 'C·O',   sym: 'CO',    name: 'Carbon Monoxide',    cat: 'Compound · 28.01 u',            desc: 'Volatile cryogenic ice intermixed with N₂ and CH₄ across Pluto’s Tombaugh Regio.' },
+    FeS:          { num: 'Fe·S',  sym: 'FeS',   name: 'Iron Sulfide',       cat: 'Mineral · 87.91 u',             desc: 'Dense troilite-type alloy that lowers the solidification temperature of planetary iron cores.' },
+    mat_ice:      { num: 'H·O',   sym: 'H₂O',   name: 'Water Ice',          cat: '0.92 g/cm³ · Molecular Solid',  desc: 'Crystalline H₂O ice common in comets and outer Solar System bodies; low tensile strength and low sublimation point.' },
+    mat_rock:     { num: 'Si·O',  sym: 'SiO₂',  name: 'Silicate Rock',      cat: '3.0 g/cm³ · Stony Chondrite',   desc: 'Silicon-oxygen mineral matrix (olivine, pyroxene, feldspar) typical of rocky asteroids and terrestrial crusts.' },
+    mat_iron:     { num: '26',    sym: 'Fe',    name: 'Iron-Nickel Alloy',  cat: '7.87 g/cm³ · Transition Metal', desc: 'Dense metallic iron alloyed with ~5–15% nickel, originating from differentiated protoplanetary cores.' },
+    mat_tungsten: { num: '74',    sym: 'W',     name: 'Tungsten',           cat: '19.25 g/cm³ · Refractory Metal',desc: 'Element 74; extreme density and the highest melting point of any pure metal (3,422 °C).' },
+    mat_exotic:   { num: 'e⁻',    sym: 'n⁰',    name: 'White Dwarf Matter', cat: '5×10⁸ g/cm³ · Electron-Degenerate', desc: 'Ultra-dense electron-degenerate matter formed in stellar cores, roughly 500 million times denser than water.' }
+  };
+  window._GS_ELEMENT_INFO = ELEMENT_INFO;
+  const _EL_TOKEN_RE = /H₂SO₄|H₂O|CO₂|CH₄|NH₃|SO₂|FeS|N₂|O₂|H₂|\b(?:Fe|Ni|He|CO|Si|Mg|Hydrogen|Helium|Iron|Nickel|Sulfur|Nitrogen|Methane|Ammonia|Water|Silicate|Graphite|Carbonaceous|Peridotite|Bridgmanite|Olivine)\b|(?<![A-Za-z])(H)(?=→)|(?<=-)(S)(?=\b)/g;
+  const _EL_WORD_MAP = {
+    'H₂SO₄': 'H2SO4', 'H₂O': 'H2O', 'CO₂': 'CO2', 'CH₄': 'CH4', 'NH₃': 'NH3', 'SO₂': 'SO2',
+    'FeS': 'FeS', 'N₂': 'N2', 'O₂': 'O2', 'H₂': 'H2', 'Fe': 'Fe', 'Ni': 'Ni', 'He': 'He', 'CO': 'CO',
+    'Si': 'Si', 'Mg': 'Mg', 'H': 'H', 'S': 'S',
+    'Hydrogen': 'H', 'Helium': 'He', 'Iron': 'Fe', 'Nickel': 'Ni', 'Sulfur': 'S', 'Nitrogen': 'N',
+    'Methane': 'CH4', 'Ammonia': 'NH3', 'Water': 'H2O', 'Silicate': 'Si', 'Graphite': 'C',
+    'Carbonaceous': 'C', 'Peridotite': 'Mg', 'Bridgmanite': 'Mg', 'Olivine': 'Mg'
+  };
+  const isLightSwatch = (css) => {
+    if (!css) return false;
+    const hexes = css.match(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g);
+    if (!hexes || !hexes.length) return false;
+    let lumSum = 0;
+    for (const h of hexes) {
+      let r, g, b;
+      if (h.length === 4) {
+        r = parseInt(h[1] + h[1], 16); g = parseInt(h[2] + h[2], 16); b = parseInt(h[3] + h[3], 16);
+      } else {
+        r = parseInt(h.slice(1, 3), 16); g = parseInt(h.slice(3, 5), 16); b = parseInt(h.slice(5, 7), 16);
+      }
+      lumSum += (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    }
+    return (lumSum / hexes.length) > 0.56;
+  };
+  const makeElBadge = (key) => {
+    const info = ELEMENT_INFO[key];
+    if (!info) return key;
+    const isSingle = /^\d+$/.test(info.num);
+    return `<button type="button" class="el-badge${isSingle ? '' : ' is-compound'}" data-el="${key}" aria-label="${info.name} (${info.sym})">${isSingle ? `<sup>${info.num}</sup>` : ''}${info.sym}</button>`;
+  };
+  const extractElementKeys = (str) => {
+    if (!str) return [];
+    const seen = new Set();
+    const out = [];
+    str.replace(_EL_TOKEN_RE, (m) => {
+      const k = _EL_WORD_MAP[m];
+      if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+      return m;
+    });
+    return out;
+  };
+  const describeLayer = (name, meta) => {
+    const n = (name || '').toLowerCase();
+    const m = (meta || '').toLowerCase();
+    let summary = 'Chemically and physically distinct planetary shell defined by pressure, temperature, and composition.';
+    if (n.includes('fusion core')) summary = 'Central nuclear region (~15M K) where proton-proton fusion converts hydrogen into helium.';
+    else if (n.includes('radiative')) summary = 'Dense ionized plasma where energy travels outward via photon absorption and re-emission.';
+    else if (n.includes('convective')) summary = 'Buoyant plasma currents transporting thermal energy from the radiative interior to the surface.';
+    else if (n.includes('photosphere')) summary = 'Optically thin visible surface (~5,778 K) patterned with convective plasma granules.';
+    else if (n.includes('corona')) summary = 'Magnetically heated outer plasma atmosphere extending millions of kilometers as the solar wind.';
+    else if (n.includes('inner core')) summary = 'Crystalline solid iron-nickel sphere stabilized by ~3.6 million atmospheres of pressure.';
+    else if (n.includes('outer core') || (n.includes('liquid') && n.includes('core'))) summary = 'Convecting molten metal shell whose dynamo currents generate a planetary magnetic field.';
+    else if (n.includes('core')) summary = 'Dense central interior formed by gravitational differentiation of heavy metals and silicates.';
+    else if (n.includes('melt') || m.includes('partial melt')) summary = 'Partially molten deep silicate zone sustained by radiogenic or tidal heat.';
+    else if (n.includes('lower mantle')) summary = 'High-pressure solid silicate rock (bridgmanite) deforming by slow solid-state creep.';
+    else if (n.includes('upper mantle')) summary = 'Solid peridotite rock extending below the crust; drives mantle convection and partial volcanism.';
+    else if (n.includes('metallic hydrogen')) summary = 'Pressure-ionized liquid hydrogen conducting electric currents inside gas giants.';
+    else if (n.includes('superionic') || n.includes('ionic ice')) summary = 'High-pressure electrically conductive mantle of water, ammonia, and methane ices.';
+    else if (n.includes('mantle')) summary = 'Thick intermediate shell separating the central core from the outer crust.';
+    else if (n.includes('ocean')) summary = 'Global or subsurface liquid water layer maintained by surface warmth or tidal heating.';
+    else if (n.includes('dual crust')) summary = 'Dense oceanic basalt (~7 km thick) paired with buoyant continental granite (~40 km thick).';
+    else if (n.includes('crust') || n.includes('regolith') || n.includes('ice shell') || n.includes('bedrock')) summary = 'Rigid, cooled outer solid shell exposed to space or surface weathering.';
+    else if (n.includes('cloud') || n.includes('band') || n.includes('deck') || n.includes('storm') || n.includes('haze')) summary = 'Condensed aerosol and cloud layer shaped by zonal winds and atmospheric chemistry.';
+    else if (n.includes('atmosphere')) summary = 'Gravitationally bound gas envelope regulating surface pressure, heat transfer, and light scattering.';
+    else if (n.includes('rubble')) summary = 'Porous, undifferentiated aggregate of chondritic rock and dust bound by weak self-gravity.';
+
+    let seismic = '';
+    const vpM = meta && meta.match(/vP\s*([\d.]+)/i);
+    const vsM = meta && meta.match(/vS\s*([\d.]+)/i);
+    if (vpM) {
+      seismic = `P-wave velocity: ${vpM[1]} km/s (compressional seismic wave).`;
+    } else if (vsM) {
+      const vsVal = parseFloat(vsM[1]);
+      seismic = vsVal <= 0.01
+        ? 'S-wave velocity: 0 km/s — liquids cannot transmit shear waves.'
+        : `S-wave velocity: ${vsM[1]} km/s (transverse shear wave in solid rock).`;
+    } else if (m.includes('solid')) {
+      seismic = 'Solid phase — transmits both P-waves and S-waves.';
+    } else if (m.includes('liquid') || m.includes('molten')) {
+      seismic = 'Liquid phase — transmits P-waves only; blocks S-waves.';
+    }
+    return { summary, seismic };
+  };
+
   function syncBodyUI(def = sim.body) {
     if (!def) return;
     hideResetOtherConfirm();
     if (bodySelect && bodySelect.value !== def.key) bodySelect.value = def.key;
-    if (pauseBodySelect && pauseBodySelect.value !== def.key) pauseBodySelect.value = def.key;
     if (btnResetEl) btnResetEl.title = `Rebuild ${def.name} (R)`;
     document.body.classList.toggle('bright-world', !!def.isBrightWorld);
     if (legendToggleLabel) {
@@ -25177,121 +25349,6 @@
       metricSecondaryLabel.textContent = (def.telemetryLabels && def.telemetryLabels.secondary) || 'Oceans';
     }
     if (layerLegendEl && def.layers) {
-      const ELEMENT_INFO = {
-        H:            { num: '1',     sym: 'H',     name: 'Hydrogen',           cat: 'Nonmetal · 1.008 u',         desc: 'Lightest and most abundant element; fuels stellar nuclear fusion and forms metallic cores at megabar pressures.' },
-        He:           { num: '2',     sym: 'He',    name: 'Helium',             cat: 'Noble Gas · 4.003 u',        desc: 'Chemically inert noble gas; comprises ~25% of the Sun and gas giant envelopes by mass.' },
-        C:            { num: '6',     sym: 'C',     name: 'Carbon',             cat: 'Nonmetal · 12.011 u',        desc: 'Forms graphite, diamond, carbonate minerals, and organic tholin aerosols in reducing atmospheres.' },
-        N:            { num: '7',     sym: 'N',     name: 'Nitrogen',           cat: 'Nonmetal · 14.007 u',        desc: 'Primary atmospheric gas on Earth and Titan; condenses into solid glaciers below 63 K.' },
-        O:            { num: '8',     sym: 'O',     name: 'Oxygen',             cat: 'Nonmetal · 15.999 u',        desc: 'Most abundant element in terrestrial rocky crusts and silicate mantles by mass.' },
-        Si:           { num: '14',    sym: 'Si',    name: 'Silicon',            cat: 'Metalloid · 28.085 u',       desc: 'Bonds with oxygen to form silicate minerals (olivine, pyroxene, bridgmanite) across rocky worlds.' },
-        S:            { num: '16',    sym: 'S',     name: 'Sulfur',             cat: 'Nonmetal · 32.06 u',         desc: 'Volatile element abundant in Io’s volcanism and alloyed within iron-rich planetary cores.' },
-        Fe:           { num: '26',    sym: 'Fe',    name: 'Iron',               cat: 'Transition Metal · 55.85 u', desc: 'Dense ferromagnetic metal concentrated in the cores of terrestrial planets, moons, and M-type asteroids.' },
-        Ni:           { num: '28',    sym: 'Ni',    name: 'Nickel',             cat: 'Transition Metal · 58.69 u', desc: 'Siderophile metal alloyed with iron (~5–15%) in planetary cores and metallic meteorites.' },
-        W:            { num: '74',    sym: 'W',     name: 'Tungsten',           cat: 'Refractory Metal · 183.84 u',desc: 'Highest melting point of any pure metal (3,422 °C) with density 19.25 g/cm³.' },
-        H2O:          { num: 'H·O',   sym: 'H₂O',   name: 'Water / Water Ice',  cat: 'Compound · 18.015 u',        desc: 'Polar molecule existing as liquid oceans, vapor clouds, and high-pressure crystalline ice polymorphs.' },
-        CO2:          { num: 'C·O',   sym: 'CO₂',   name: 'Carbon Dioxide',     cat: 'Compound · 44.01 u',         desc: 'Dominant atmospheric gas on Venus (92 bar) and Mars; freezes directly into dry ice at polar caps.' },
-        H2SO4:        { num: 'H·S·O', sym: 'H₂SO₄', name: 'Sulfuric Acid',      cat: 'Compound · 98.08 u',         desc: 'Highly reflective liquid aerosol droplets forming Venus’s global cloud deck at 48–66 km.' },
-        CH4:          { num: 'C·H',   sym: 'CH₄',   name: 'Methane',            cat: 'Hydrocarbon · 16.04 u',      desc: 'Absorbs red light to tint Uranus and Neptune cyan-blue; forms liquid seas on Titan at 94 K.' },
-        NH3:          { num: 'N·H',   sym: 'NH₃',   name: 'Ammonia',            cat: 'Compound · 17.03 u',         desc: 'Forms upper cloud crystals on Jupiter and depresses the freezing point of subsurface water oceans.' },
-        N2:           { num: '7×2',   sym: 'N₂',    name: 'Molecular Nitrogen', cat: 'Diatomic Gas · 28.01 u',     desc: '78% of Earth’s atmosphere, 95% of Titan’s, and convective surface glaciers on Pluto and Triton.' },
-        H2:           { num: '1×2',   sym: 'H₂',    name: 'Molecular Hydrogen', cat: 'Diatomic Gas · 2.016 u',     desc: 'Supercritical fluid envelope surrounding the metallic hydrogen interiors of Jupiter and Saturn.' },
-        CO:           { num: 'C·O',   sym: 'CO',    name: 'Carbon Monoxide',    cat: 'Compound · 28.01 u',         desc: 'Volatile cryogenic ice intermixed with N₂ and CH₄ across Pluto’s Tombaugh Regio.' },
-        FeS:          { num: 'Fe·S',  sym: 'FeS',   name: 'Iron Sulfide',       cat: 'Mineral · 87.91 u',          desc: 'Dense troilite-type alloy that lowers the solidification temperature of planetary iron cores.' },
-        mat_ice:      { num: 'H·O',   sym: 'H₂O',   name: 'Water Ice',          cat: '0.92 g/cm³ · Molecular Solid', desc: 'Crystalline H₂O ice common in comets and outer Solar System bodies; low tensile strength and low sublimation point.' },
-        mat_rock:     { num: 'Si·O',  sym: 'SiO₂',  name: 'Silicate Rock',      cat: '3.0 g/cm³ · Stony Chondrite',  desc: 'Silicon-oxygen mineral matrix (olivine, pyroxene, feldspar) typical of rocky asteroids and terrestrial crusts.' },
-        mat_iron:     { num: '26',    sym: 'Fe',    name: 'Iron-Nickel Alloy',  cat: '7.87 g/cm³ · Transition Metal',desc: 'Dense metallic iron alloyed with ~5–15% nickel, originating from differentiated protoplanetary cores.' },
-        mat_tungsten: { num: '74',    sym: 'W',     name: 'Tungsten',           cat: '19.25 g/cm³ · Refractory Metal',desc: 'Element 74; extreme density and the highest melting point of any pure metal (3,422 °C).' },
-        mat_exotic:   { num: '0',     sym: 'n⁰',    name: 'Degenerate Matter',  cat: '~10¹⁴ g/cm³ · Neutronium',     desc: 'Ultra-dense nuclear matter compressed beyond electron degeneracy, found in the interiors of neutron stars.' }
-      };
-      window._GS_ELEMENT_INFO = ELEMENT_INFO;
-
-      const isLightSwatch = (css) => {
-        if (!css) return false;
-        const hexes = css.match(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g);
-        if (!hexes || !hexes.length) return false;
-        let lumSum = 0;
-        for (const h of hexes) {
-          let r, g, b;
-          if (h.length === 4) {
-            r = parseInt(h[1] + h[1], 16); g = parseInt(h[2] + h[2], 16); b = parseInt(h[3] + h[3], 16);
-          } else {
-            r = parseInt(h.slice(1, 3), 16); g = parseInt(h.slice(3, 5), 16); b = parseInt(h.slice(5, 7), 16);
-          }
-          lumSum += (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        }
-        return (lumSum / hexes.length) > 0.56;
-      };
-
-      const makeElBadge = (key) => {
-        const info = ELEMENT_INFO[key];
-        if (!info) return key;
-        const isSingle = /^\d+$/.test(info.num);
-        return `<button type="button" class="el-badge${isSingle ? '' : ' is-compound'}" data-el="${key}" aria-label="${info.name} (${info.sym})">${isSingle ? `<sup>${info.num}</sup>` : ''}${info.sym}</button>`;
-      };
-
-      const extractElementKeys = (str) => {
-        if (!str) return [];
-        const TOKEN_RE = /H₂SO₄|H₂O|CO₂|CH₄|NH₃|FeS|N₂|H₂|\b(?:Fe|Ni|He|CO|Hydrogen|Helium|Iron|Nickel|Sulfur|Nitrogen|Methane|Ammonia|Water)\b|(?<![A-Za-z])(H)(?=→)|(?<=-)(S)(?=\b)/g;
-        const WORD_MAP = {
-          'H₂SO₄': 'H2SO4', 'H₂O': 'H2O', 'CO₂': 'CO2', 'CH₄': 'CH4', 'NH₃': 'NH3',
-          'FeS': 'FeS', 'N₂': 'N2', 'H₂': 'H2', 'Fe': 'Fe', 'Ni': 'Ni', 'He': 'He', 'CO': 'CO',
-          'H': 'H', 'S': 'S',
-          'Hydrogen': 'H', 'Helium': 'He', 'Iron': 'Fe', 'Nickel': 'Ni', 'Sulfur': 'S', 'Nitrogen': 'N',
-          'Methane': 'CH4', 'Ammonia': 'NH3', 'Water': 'H2O'
-        };
-        const seen = new Set();
-        const out = [];
-        str.replace(TOKEN_RE, (m) => {
-          const k = WORD_MAP[m];
-          if (k && !seen.has(k)) { seen.add(k); out.push(k); }
-          return m;
-        });
-        return out;
-      };
-
-      const describeLayer = (name, meta) => {
-        const n = (name || '').toLowerCase();
-        const m = (meta || '').toLowerCase();
-        let summary = 'Chemically and physically distinct planetary shell defined by pressure, temperature, and composition.';
-        if (n.includes('fusion core')) summary = 'Central nuclear region (~15M K) where proton-proton fusion converts hydrogen into helium.';
-        else if (n.includes('radiative')) summary = 'Dense ionized plasma where energy travels outward via photon absorption and re-emission.';
-        else if (n.includes('convective')) summary = 'Buoyant plasma currents transporting thermal energy from the radiative interior to the surface.';
-        else if (n.includes('photosphere')) summary = 'Optically thin visible surface (~5,778 K) patterned with convective plasma granules.';
-        else if (n.includes('corona')) summary = 'Magnetically heated outer plasma atmosphere extending millions of kilometers as the solar wind.';
-        else if (n.includes('inner core')) summary = 'Crystalline solid iron-nickel sphere stabilized by ~3.6 million atmospheres of pressure.';
-        else if (n.includes('outer core') || (n.includes('liquid') && n.includes('core'))) summary = 'Convecting molten metal shell whose dynamo currents generate a planetary magnetic field.';
-        else if (n.includes('core')) summary = 'Dense central interior formed by gravitational differentiation of heavy metals and silicates.';
-        else if (n.includes('lower mantle')) summary = 'High-pressure solid silicate rock (bridgmanite) deforming by slow solid-state creep.';
-        else if (n.includes('upper mantle')) summary = 'Solid peridotite rock extending below the crust; drives mantle convection and partial volcanism.';
-        else if (n.includes('metallic hydrogen')) summary = 'Pressure-ionized liquid hydrogen conducting electric currents inside gas giants.';
-        else if (n.includes('superionic') || n.includes('ionic ice')) summary = 'High-pressure electrically conductive mantle of water, ammonia, and methane ices.';
-        else if (n.includes('mantle')) summary = 'Thick intermediate shell separating the central core from the outer crust.';
-        else if (n.includes('ocean')) summary = 'Global or subsurface liquid water layer maintained by surface warmth or tidal heating.';
-        else if (n.includes('dual crust')) summary = 'Dense oceanic basalt (~7 km thick) paired with buoyant continental granite (~40 km thick).';
-        else if (n.includes('crust') || n.includes('regolith') || n.includes('ice shell') || n.includes('bedrock')) summary = 'Rigid, cooled outer solid shell exposed to space or surface weathering.';
-        else if (n.includes('cloud') || n.includes('band') || n.includes('deck') || n.includes('storm') || n.includes('haze')) summary = 'Condensed aerosol and cloud layer shaped by zonal winds and atmospheric chemistry.';
-        else if (n.includes('atmosphere')) summary = 'Gravitationally bound gas envelope regulating surface pressure, heat transfer, and light scattering.';
-        else if (n.includes('rubble')) summary = 'Porous, undifferentiated aggregate of chondritic rock and dust bound by weak self-gravity.';
-        else if (n.includes('melt')) summary = 'Partially molten deep silicate zone sustained by radiogenic or tidal heat.';
-
-        let seismic = '';
-        const vpM = meta && meta.match(/vP\s*([\d.]+)/i);
-        const vsM = meta && meta.match(/vS\s*([\d.]+)/i);
-        if (vpM) {
-          seismic = `P-wave velocity: ${vpM[1]} km/s (compressional seismic wave).`;
-        } else if (vsM) {
-          const vsVal = parseFloat(vsM[1]);
-          seismic = vsVal <= 0.01
-            ? 'S-wave velocity: 0 km/s — liquids cannot transmit shear waves.'
-            : `S-wave velocity: ${vsM[1]} km/s (transverse shear wave in solid rock).`;
-        } else if (m.includes('solid')) {
-          seismic = 'Solid phase — transmits both P-waves and S-waves.';
-        } else if (m.includes('liquid') || m.includes('molten')) {
-          seismic = 'Liquid phase — transmits P-waves only; blocks S-waves.';
-        }
-        return { summary, seismic };
-      };
-
       const fmtLayerMetaPlain = (meta) => {
         if (!meta) return '';
         let out = formatTempMeta(meta);
@@ -25551,24 +25608,14 @@
   const pauseViewSwitch = document.getElementById('pauseViewSwitch');
   function setModePills(activeKey) {
     Object.entries(modeBtns).forEach(([k, b]) => {
-      if (!b || k === 'survey') return;
+      if (!b || k === 'survey' || k === 'globe') return;
       b.classList.toggle('is-active', k === activeKey);
       b.setAttribute('aria-pressed', (k === activeKey) ? 'true' : 'false');
     });
-    if (modeBtns.survey) {
-      if (activeKey === 'survey' && !sim.surveyPickMode) {
-        modeBtns.survey.title = 'Overview & Flight Controls';
-        modeBtns.survey.setAttribute('aria-label', 'Overview & Flight Controls');
-      } else if (sim.surveyPickMode) {
-        modeBtns.survey.title = 'Drop Zone & Survey Controls';
-        modeBtns.survey.setAttribute('aria-label', 'Drop Zone & Survey Controls');
-      } else {
-        modeBtns.survey.title = 'Survey Mode — Pick a drop zone and fly';
-        modeBtns.survey.setAttribute('aria-label', 'Enter Survey Mode');
-      }
-    }
-    pauseViewSwitch?.querySelectorAll('.pause-view-btn').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.viewMode === activeKey);
+    surveyViewSwitch?.querySelectorAll('.survey-view-icon-btn').forEach(btn => {
+      const act = (activeKey !== 'survey') && btn.dataset.viewMode === activeKey;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-pressed', act ? 'true' : 'false');
     });
   }
 
@@ -25634,7 +25681,7 @@
     sim.spawnUseLastPose = false;
     sim.spawnBeaconDir = [site.dir[0], site.dir[1], site.dir[2]];
     sim.spawnSelectedSiteId = site.id;
-    if (sim.spawnAltMiles >= 500) setSpawnAltMiles(1);
+    if (sim.spawnAltMiles >= 500) setSpawnAltMiles(0);
     if (focusCamera) sim.focusGlobeOnDir(site.dir);
     syncSpawnLastPosUI();
     populateSpawnImpactSites();
@@ -25691,7 +25738,7 @@
       const latest = sim.impactSites[sim.impactSites.length - 1];
       sim.spawnBeaconDir = [latest.dir[0], latest.dir[1], latest.dir[2]];
       sim.spawnSelectedSiteId = latest.id;
-      if (sim.spawnAltMiles >= 500) setSpawnAltMiles(1);
+      if (sim.spawnAltMiles >= 500) setSpawnAltMiles(0);
       sim.focusGlobeOnDir(latest.dir);
     } else {
       const def = sim.findScenicCoastalSpawn();
@@ -25791,6 +25838,10 @@
   Object.entries(modeBtns).forEach(([key, btn]) => {
     if (!btn) return;
     btn.addEventListener('click', () => {
+      if (key === 'globe') {
+        setActiveLeftDrawer(activeSideTab === 'globe' ? null : 'globe');
+        return;
+      }
       if (key === 'survey') {
         if (sim.mode === 'survey') {
           setActiveLeftDrawer(activeSideTab === 'survey' ? null : 'survey');
@@ -25818,16 +25869,36 @@
     });
   });
 
-  // Globe View Tab (Survey Mode) Quick 4-Icon View Switcher & Rebuild
+  // Globe View Tab Quick 4-Icon View Switcher (works in BOTH Overview & Survey Modes!) & Rebuild
   surveyViewSwitch?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-view-mode]');
-    if (btn && btn.dataset.viewMode) exitSurveyToMode(btn.dataset.viewMode);
+    if (!btn || !btn.dataset.viewMode) return;
+    const dest = btn.dataset.viewMode;
+    if (sim.mode === 'survey') {
+      exitSurveyToMode(dest);
+    } else {
+      if (sim.surveyPickMode) cancelSurveyPickMode(dest, true);
+      setModePills(dest);
+      sim.setMode(dest);
+      updateZoomLabel();
+      updateHUD();
+    }
   });
   document.getElementById('btnPanelResetWorld')?.addEventListener('click', () => {
     hideCraterPinCard();
     sim.resetEarth();
     syncSurveyStrikeUI();
     updateHUD();
+  });
+  document.getElementById('btnRespawnCraft')?.addEventListener('click', () => {
+    if (sim.mode === 'survey' && !sim.disintegrated) {
+      sim.cancelSurveyStrike(true);
+      sim.initSurveyShip(false, sim.spawnBeaconDir, sim.spawnAltMiles);
+      updateHUD();
+    }
+  });
+  document.getElementById('btnExitSurveyFromCraft')?.addEventListener('click', () => {
+    exitSurveyToMode(sim.prevNonSurveyMode || 'globe');
   });
 
   // Spawn Picker Altitude Pills & Confirm/Cancel
@@ -25925,6 +25996,7 @@
     if (btnThrottleUp) {
       btnThrottleUp.classList.toggle('is-at-limit', atCap);
       btnThrottleUp.disabled = atCap;
+      if (atCap && sim._uiThrottleDir === 1) sim._uiThrottleDir = 0;
       if (throttleUpLabel) {
         throttleUpLabel.textContent = atCap ? 'Max' : '+';
       }
@@ -25955,6 +26027,10 @@
       btnThrottleDown.classList.toggle('is-stop', isStop);
       btnThrottleDown.classList.toggle('is-parked', isParked);
       btnThrottleDown.disabled = isDisabled;
+      if (isDisabled) {
+        if (sim._uiThrottleDir === -1) sim._uiThrottleDir = 0;
+        sim.keys['KeyX'] = false;
+      }
       btnThrottleDown.title = st === 'air-hover' ? `Hovering (0 ${unitSystem === 'km' ? 'km/h' : 'mph'})`
         : st === 'air-slow' ? 'Stop / Hover Brake (S)'
         : 'Shift Down 1 Gear (S)';
@@ -25974,6 +26050,7 @@
     btnThrottleDown.addEventListener('pointerdown', (e) => {
       if (btnThrottleDown.disabled) return;
       e.preventDefault();
+      try { btnThrottleDown.setPointerCapture(e.pointerId); } catch (_) {}
       const st = getSpeedBtnState();
       const isStopMode = st === 'landed-taxi' || st === 'air-slow';
       sim.throttleStepDown();
@@ -25981,12 +26058,15 @@
       syncSpeedButtonsUI();
       syncGearBeadsUI();
       updateHUD();
-      if (isStopMode) sim.keys['KeyX'] = true;
-      else sim._uiThrottleDir = -1;
+      if (!btnThrottleDown.disabled) {
+        if (isStopMode) sim.keys['KeyX'] = true;
+        else sim._uiThrottleDir = -1;
+      }
     });
     btnThrottleDown.addEventListener('pointerup', stopDownHold);
     btnThrottleDown.addEventListener('pointercancel', stopDownHold);
     btnThrottleDown.addEventListener('pointerleave', stopDownHold);
+    btnThrottleDown.addEventListener('lostpointercapture', stopDownHold);
   }
 
   if (btnThrottleUp) {
@@ -25994,7 +26074,9 @@
       if (sim._uiThrottleDir === 1) sim._uiThrottleDir = 0;
     };
     btnThrottleUp.addEventListener('pointerdown', (e) => {
+      if (btnThrottleUp.disabled) return;
       e.preventDefault();
+      try { btnThrottleUp.setPointerCapture(e.pointerId); } catch (_) {}
       const st = getSpeedBtnState();
       if (st === 'landed-idle' || st === 'landed-taxi') {
         sim.initiateTakeOff();
@@ -26007,11 +26089,12 @@
       syncSpeedButtonsUI();
       syncGearBeadsUI();
       updateHUD();
-      sim._uiThrottleDir = 1;
+      if (!btnThrottleUp.disabled) sim._uiThrottleDir = 1;
     });
     btnThrottleUp.addEventListener('pointerup', stopUpHold);
     btnThrottleUp.addEventListener('pointercancel', stopUpHold);
     btnThrottleUp.addEventListener('pointerleave', stopUpHold);
+    btnThrottleUp.addEventListener('lostpointercapture', stopUpHold);
   }
   btnTouchLevelEl?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -26284,68 +26367,88 @@
   window.addEventListener('touchstart', unlockAudioOnGesture, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      sim._uiThrottleDir = 0;
+      sim.keys = {};
       sim.sound.silenceFlight();
       resetMobileFlightPad();
       clearCanvasPointers();
     }
+    updateGeomTumbleLoop();
     syncAudioLifecycle();
   });
 
-  // Cinema Mode / Hide HUD (H): Top whisper hint fades completely after 3s; click/tap anywhere restores UI!
-  const btnCinema = document.getElementById('btnCinema');
+  // Interactive Cinema Mode (H): Enabling shows "Cinema Mode — UI will vanish in 3, 2, 1" -> hides all HUD (not Pause);
+  // tapping screen brings controls + countdown back; tapping "Cinema Mode" or Settings switch disables Cinema Mode!
   const cinemaHintEl = document.getElementById('cinemaHint');
-  let cinemaHintFadeT = null;
-  let cinemaHintHideT = null;
-  function clearCinemaHintTimers() {
-    if (cinemaHintFadeT) { clearTimeout(cinemaHintFadeT); cinemaHintFadeT = null; }
-    if (cinemaHintHideT) { clearTimeout(cinemaHintHideT); cinemaHintHideT = null; }
+  const btnExitCinema = document.getElementById('btnExitCinema');
+  const cinemaCountdownText = document.getElementById('cinemaCountdownText');
+  let cinemaModeEnabled = false;
+  let cinemaCountdownTimer = null;
+
+  function clearCinemaTimers() {
+    if (cinemaCountdownTimer) { clearInterval(cinemaCountdownTimer); cinemaCountdownTimer = null; }
   }
-  function toggleCinemaMode(force) {
-    const hidden = force !== undefined ? force : !document.body.classList.contains('hud-hidden');
-    document.body.classList.toggle('hud-hidden', hidden);
-    btnCinema?.classList.toggle('is-active', hidden);
-    btnCinema?.setAttribute('aria-pressed', hidden ? 'true' : 'false');
-    if (prefCinema) prefCinema.setAttribute('aria-checked', hidden ? 'true' : 'false');
-    clearCinemaHintTimers();
-    if (cinemaHintEl) {
-      if (hidden) {
-        const isTouchLike = IS_MOBILE || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-        cinemaHintEl.textContent = isTouchLike ? 'Tap anywhere to show menus' : 'Click anywhere to show menus';
-        cinemaHintEl.classList.remove('hidden', 'is-faded');
-        cinemaHintFadeT = setTimeout(() => {
-          cinemaHintEl.classList.add('is-faded');
-          cinemaHintHideT = setTimeout(() => {
-            if (document.body.classList.contains('hud-hidden')) cinemaHintEl.classList.add('hidden');
-          }, 700);
-        }, 3000);
+
+  function startCinemaVanishCountdown() {
+    clearCinemaTimers();
+    if (!cinemaModeEnabled) return;
+    document.body.classList.remove('hud-hidden');
+    let sec = 3;
+    if (cinemaCountdownText) cinemaCountdownText.textContent = `— UI will vanish in ${sec}`;
+    cinemaHintEl?.classList.remove('hidden', 'is-faded');
+    cinemaCountdownTimer = setInterval(() => {
+      if (!cinemaModeEnabled) { clearCinemaTimers(); return; }
+      if (pauseMenuOpen || splashVisible) return; // never vanish while Pause or Splash is open
+      sec--;
+      if (sec > 0) {
+        if (cinemaCountdownText) cinemaCountdownText.textContent = `— UI will vanish in ${sec}`;
       } else {
-        cinemaHintEl.classList.add('hidden');
-        cinemaHintEl.classList.remove('is-faded');
+        clearCinemaTimers();
+        document.body.classList.add('hud-hidden');
+        cinemaHintEl?.classList.add('hidden');
+        probeTooltip.classList.add('hidden');
+        sim.needsRender = true;
       }
+    }, 1000);
+  }
+
+  function toggleCinemaMode(force) {
+    const next = force !== undefined ? !!force : !cinemaModeEnabled;
+    cinemaModeEnabled = next;
+    if (prefCinema) prefCinema.setAttribute('aria-checked', next ? 'true' : 'false');
+    if (next) {
+      startCinemaVanishCountdown();
+    } else {
+      clearCinemaTimers();
+      document.body.classList.remove('hud-hidden');
+      cinemaHintEl?.classList.add('hidden', 'is-faded');
     }
-    if (hidden) probeTooltip.classList.add('hidden');
     sim.needsRender = true;
   }
-  btnCinema?.addEventListener('click', () => toggleCinemaMode());
 
-  // Unified 3-Tab Side Dock (#sideDock) + Restored Centered True-Pause Modal (#pauseOverlay)
+  btnExitCinema?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleCinemaMode(false);
+    sim.sound.playUiSound('toggleOff');
+  });
+
+  // Unified 4-Tab Side Dock (#sideDock) + Centered True-Pause Modal (#pauseOverlay)
   const sideDock     = document.getElementById('sideDock');
   const leftPanel    = document.getElementById('leftPanel');
+  const globePanel   = document.getElementById('globePanel');
   const surveyPanel  = document.getElementById('surveyPanel');
   const rightPanel   = document.getElementById('rightPanel');
   const btnOpenLeft  = document.getElementById('btnOpenLeft');
   const btnOpenRight = document.getElementById('btnOpenRight');
-  let activeSideTab  = null; // 'strike' | 'survey' | 'telemetry' | null
+  let activeSideTab  = null; // 'strike' | 'globe' | 'survey' | 'telemetry' | null
 
   function syncPausePrefs() {
     syncUnitsUI();
     syncTempUnitsUI();
     syncSpaceNavUI();
     syncSpeedUI();
-    if (prefThermal)    prefThermal.setAttribute('aria-checked', sim.showThermal ? 'true' : 'false');
-    if (prefSound)      prefSound.setAttribute('aria-checked', sim.sound.enabled ? 'true' : 'false');
-    if (prefCinema)     prefCinema.setAttribute('aria-checked', document.body.classList.contains('hud-hidden') ? 'true' : 'false');
-    if (pauseBodySelect && sim.bodyKey) pauseBodySelect.value = sim.bodyKey;
+    if (prefSound)  prefSound.setAttribute('aria-checked', sim.sound.enabled ? 'true' : 'false');
+    if (prefCinema) prefCinema.setAttribute('aria-checked', cinemaModeEnabled ? 'true' : 'false');
   }
 
   function syncPanelFabs() {
@@ -26366,6 +26469,11 @@
       btnOpenLeft.classList.toggle('is-active', act);
       btnOpenLeft.setAttribute('aria-selected', act ? 'true' : 'false');
     }
+    if (modeBtns.globe) {
+      const act = activeSideTab === 'globe';
+      modeBtns.globe.classList.toggle('is-active', act);
+      modeBtns.globe.setAttribute('aria-selected', act ? 'true' : 'false');
+    }
     if (modeBtns.survey) {
       const act = activeSideTab === 'survey';
       modeBtns.survey.classList.toggle('is-active', act);
@@ -26379,18 +26487,21 @@
   }
 
   function setActiveLeftDrawer(which) {
-    const next = (which === 'strike' || which === 'survey' || which === 'telemetry') ? which : null;
+    const next = (which === 'strike' || which === 'globe' || which === 'survey' || which === 'telemetry') ? which : null;
     if (sim.surveyPickMode && next !== 'survey') {
       cancelSurveyPickMode(null, true);
     }
     activeSideTab = next;
+    hideElTooltip();
     leftPanel?.classList.toggle('hidden', next !== 'strike');
+    globePanel?.classList.toggle('hidden', next !== 'globe');
     surveyPanel?.classList.toggle('hidden', next !== 'survey');
     rightPanel?.classList.toggle('hidden', next !== 'telemetry');
     syncPanelFabs();
     if (next === 'strike' && impactorDrawer?.classList.contains('is-open')) {
       requestAnimationFrame(() => drawImpactGeomCanvas());
     }
+    updateGeomTumbleLoop();
     sim.needsRender = true;
   }
 
@@ -26472,6 +26583,8 @@
   const btnTutSkip         = document.getElementById('btnTutSkip');
 
   let splashVisible = !!(splashOverlay && !splashOverlay.classList.contains('hidden'));
+  let splashDismissing = false;
+  let pendingSplashAfterSwap = null;
   let legalVisible = false;
 
   if (splashVisible) {
@@ -26516,23 +26629,32 @@
   const transitionCurtain  = document.getElementById('transitionCurtain');
 
   function dismissSplash(enableAudio = true, onAfterSwap = null) {
+    if (splashDismissing) {
+      if (onAfterSwap) pendingSplashAfterSwap = onAfterSwap;
+      return;
+    }
     if (!splashVisible) {
       if (onAfterSwap) onAfterSwap();
       return;
     }
     splashVisible = false;
+    splashDismissing = true;
+    pendingSplashAfterSwap = onAfterSwap;
     window.gsTrack?.('play_start', { world: sim.bodyKey });
     // Unlock Web Audio synchronously inside user gesture
     if (enableAudio && !sim.sound.enabled) toggleAudio();
     sim.sound.playUiSound('confirm');
 
     const finishIntoGame = () => {
+      splashDismissing = false;
+      const queuedSwap = pendingSplashAfterSwap;
+      pendingSplashAfterSwap = null;
       splashOverlay?.classList.add('hidden');
       splashOverlay?.classList.remove('is-exiting');
       sim.exitSplashSkyline();
       setModePills(sim.mode);
       document.body.classList.remove('splash-open');
-      if (onAfterSwap) onAfterSwap();
+      if (queuedSwap) queuedSwap();
       updateHUD();
       sim.needsRender = true;
 
@@ -26605,7 +26727,7 @@
         { title: 'Orbit & Inspect', desc: isTouchCopy ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
         { title: 'Configure Strike', desc: 'Open Strike on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
         { title: 'Aim & Strike', desc: isTouchCopy ? 'Tap Choose Target, tap anywhere on the planet to aim, then tap Strike on the bottom bar.' : 'Click Choose Target, click anywhere on the planet to aim, then click Strike on the bottom bar.' },
-        { title: 'Cutaway & Worlds', desc: 'Open Menu (☰) to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet.' }
+        { title: 'Cutaway & Worlds', desc: 'Open Globe on the left to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet in Strike.' }
       ]
     },
     survey: {
@@ -26771,26 +26893,46 @@
     }
   });
   prefCinema?.addEventListener('click', () => {
-    const next = !document.body.classList.contains('hud-hidden');
+    const next = !cinemaModeEnabled;
     toggleCinemaMode(next);
     syncPausePrefs();
     if (next) closePauseMenu(true);
   });
-  pauseBodySelect?.addEventListener('change', () => {
-    const destKey = pauseBodySelect.value;
-    closePauseMenu(true);
-    selectBodyByKey(destKey);
-  });
-  btnPauseReset?.addEventListener('click', () => {
-    hideCraterPinCard();
-    sim.resetEarth();
-    syncSurveyStrikeUI();
-    updateHUD();
-    closePauseMenu(true);
-  });
 
-  // Unified 3-Tab Side Dock Collapse & Rail Tab Toggles
+  function returnToTitleScreen() {
+    closePauseMenu(true);
+    stopTutorial();
+    if (cinemaModeEnabled) toggleCinemaMode(false);
+    const goTitle = () => {
+      sim.sound.silenceFlight();
+      setActiveLeftDrawer(null);
+      sim.initSplashSkyline();
+      document.body.classList.add('splash-open');
+      splashVisible = true;
+      if (splashOverlay) {
+        splashOverlay.classList.remove('hidden', 'is-exiting');
+        splashOverlay.classList.add('is-loaded', 'is-ready');
+      }
+      sim.needsRender = true;
+      if (transitionCurtain) {
+        transitionCurtain.classList.remove('is-black', 'show-spinner');
+        transitionCurtain.classList.add('is-revealing');
+        setTimeout(() => transitionCurtain.classList.remove('is-revealing'), 380);
+      }
+    };
+    if (transitionCurtain) {
+      transitionCurtain.classList.remove('is-revealing', 'show-spinner');
+      transitionCurtain.classList.add('is-black');
+      setTimeout(goTitle, 230);
+    } else {
+      goTitle();
+    }
+  }
+  document.getElementById('btnPauseQuit')?.addEventListener('click', returnToTitleScreen);
+
+  // Unified 4-Tab Side Dock Collapse & Rail Tab Toggles
   document.getElementById('btnCollapseLeft')?.addEventListener('click', () => setActiveLeftDrawer(null));
+  document.getElementById('btnCollapseGlobe')?.addEventListener('click', () => setActiveLeftDrawer(null));
   document.getElementById('btnCollapseRight')?.addEventListener('click', () => setActiveLeftDrawer(null));
   document.getElementById('btnCollapseSurvey')?.addEventListener('click', () => cancelSurveyPickMode());
   document.getElementById('btnCollapseSurveyFlight')?.addEventListener('click', () => setActiveLeftDrawer(null));
@@ -26985,28 +27127,18 @@
     if (sim.keys[e.code]) sim.keys[e.code] = false;
   });
   window.addEventListener('blur', () => {
+    sim._uiThrottleDir = 0;
     sim.keys = {};
     resetMobileFlightPad();
     clearCanvasPointers();
     if (sim.mode === 'survey') sim.sound.silenceFlight();
   });
 
-  // ---- Mobile Touch Flight Pad (#mobileFlightPad): Simultaneous Multi-Touch Thumbstick + Roll Pills via pointerId! ----
-  const touchStickZone = document.getElementById('touchStickZone');
-  const touchStickKnob = document.getElementById('touchStickKnob');
+  // ---- Mobile Touch Roll Cluster (#mobileFlightPad): Simultaneous Multi-Touch Roll Pills via pointerId! ----
   const btnTouchRollL  = document.getElementById('btnTouchRollL');
   const btnTouchRollR  = document.getElementById('btnTouchRollR');
-  let stickPointerId = null;
   let rollLPtrId = null;
   let rollRPtrId = null;
-
-  function setStickVisual(dx, dy, active) {
-    if (touchStickKnob) touchStickKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
-    if (touchStickZone) {
-      touchStickZone.classList.toggle('active', active);
-      touchStickZone.classList.toggle('is-active', active);
-    }
-  }
 
   function setRollBtnVisual(el, active) {
     if (!el) return;
@@ -27015,75 +27147,16 @@
   }
 
   function resetMobileFlightPad() {
-    stickPointerId = null;
     rollLPtrId = null;
     rollRPtrId = null;
     sim.touchStickX = 0;
     sim.touchStickY = 0;
     sim.touchRollL = false;
     sim.touchRollR = false;
-    setStickVisual(0, 0, false);
     setRollBtnVisual(btnTouchRollL, false);
     setRollBtnVisual(btnTouchRollR, false);
   }
   sim.onTouchReset = resetMobileFlightPad;
-
-  if (touchStickZone) {
-    const updateStickFromEvent = (e) => {
-      const rect = touchStickZone.getBoundingClientRect();
-      if (rect.width < 1 || rect.height < 1) return;
-      const cx = rect.left + rect.width * 0.5;
-      const cy = rect.top + rect.height * 0.5;
-      const maxR = Math.min(40, Math.max(28, rect.width * 0.40));
-      let dx = e.clientX - cx;
-      let dy = e.clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxR) {
-        const s = maxR / dist;
-        dx *= s;
-        dy *= s;
-      }
-      setStickVisual(dx, dy, true);
-      const nxRaw = dx / maxR;
-      const nyRaw = dy / maxR;
-      const rNorm = Math.hypot(nxRaw, nyRaw);
-      if (rNorm <= 0.08) {
-        sim.touchStickX = 0;
-        sim.touchStickY = 0;
-      } else {
-        const scale = ((rNorm - 0.08) / 0.92) / rNorm;
-        sim.touchStickX = Math.max(-1, Math.min(1, nxRaw * scale));
-        sim.touchStickY = Math.max(-1, Math.min(1, -nyRaw * scale));
-      }
-      sim.needsRender = true;
-    };
-
-    touchStickZone.addEventListener('pointerdown', (e) => {
-      if (stickPointerId !== null) return;
-      e.preventDefault();
-      e.stopPropagation();
-      unlockAudioOnGesture();
-      stickPointerId = e.pointerId;
-      try { touchStickZone.setPointerCapture(e.pointerId); } catch (_) {}
-      updateStickFromEvent(e);
-    });
-    touchStickZone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== stickPointerId) return;
-      e.preventDefault();
-      updateStickFromEvent(e);
-    });
-    const endStick = (e) => {
-      if (e.pointerId !== stickPointerId) return;
-      stickPointerId = null;
-      sim.touchStickX = 0;
-      sim.touchStickY = 0;
-      setStickVisual(0, 0, false);
-      sim.needsRender = true;
-    };
-    touchStickZone.addEventListener('pointerup', endStick);
-    touchStickZone.addEventListener('pointercancel', endStick);
-    touchStickZone.addEventListener('lostpointercapture', endStick);
-  }
 
   function wireTouchRollBtn(el, isRight) {
     if (!el) return;
@@ -27436,9 +27509,9 @@
     }
 
     const tapThresh = (e && e.pointerType === 'touch') ? 10 : 6;
-    // Cinema Mode: any clean click or tap anywhere on the canvas brings back the menus!
+    // Cinema Mode: tapping/clicking the canvas brings controls back & restarts the 3-2-1 vanish countdown!
     if (document.body.classList.contains('hud-hidden') && dragMoved <= tapThresh && e && e.type === 'pointerup') {
-      toggleCinemaMode(false);
+      startCinemaVanishCountdown();
       return;
     }
     if (wasSurvey) {

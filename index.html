@@ -157,7 +157,7 @@
     html, body { background: #04070e; margin: 0; overflow: hidden; }
     body.splash-open .hud-el { opacity: 0 !important; pointer-events: none !important; }
   </style>
-  <link rel="stylesheet" href="style.css?v=67" />
+  <link rel="stylesheet" href="style.css?v=68" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -220,7 +220,7 @@
       </button>
     </header>
 
-    <!-- Unified 3-Tab Rail & Expandable Floating Glass Side Panel (Strike | Survey/Globe | Telemetry) -->
+    <!-- Unified 4-Tab Rail & Expandable Floating Glass Side Panel (Strike | Globe | Survey | Telemetry) -->
     <aside id="sideDock" class="glass-pane side-dock is-collapsed hud-el" data-active-tab="" aria-label="Simulation Tools">
       <div class="pane-surface"></div>
       <div class="pane-content side-dock-inner">
@@ -234,15 +234,18 @@
             </svg>
           </button>
 
-          <button id="modeSurvey" class="side-tab-btn survey-rail-btn" type="button" role="tab" data-tab="survey" aria-selected="false" aria-controls="surveyPanel" title="Survey Mode — Pick a drop zone and fly">
-            <svg class="icon icon-survey-ship" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
-            </svg>
-            <svg class="icon icon-return-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <button id="modeGlobe" class="side-tab-btn globe-rail-btn" type="button" role="tab" data-tab="globe" aria-selected="false" aria-controls="globePanel" title="Globe &amp; Planet Views">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="8.5" />
               <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
               <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
               <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+            </svg>
+          </button>
+
+          <button id="modeSurvey" class="side-tab-btn survey-rail-btn" type="button" role="tab" data-tab="survey" aria-selected="false" aria-controls="surveyPanel" title="Survey Flight &amp; Drop Zone">
+            <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
             </svg>
           </button>
 
@@ -487,7 +490,74 @@
               </div>
             </section>
 
-            <!-- TAB 2: Survey Drop Zone (Overview) / Globe & Flight View Controls (Survey Mode) -->
+            <!-- TAB 2: Globe & Planet Views (Always Available in Overview & Survey Modes) -->
+            <section class="side-tab-pane hidden" id="globePanel" data-pane="globe" role="tabpanel" aria-labelledby="modeGlobe">
+              <div class="panel-header">
+                <div class="header-title-wrap">
+                  <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="8.5" />
+                    <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+                    <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
+                    <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+                  </svg>
+                  <h2>Globe View</h2>
+                </div>
+                <button id="btnCollapseGlobe" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse Globe View panel">
+                  <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3.5L5.5 8 10 12.5" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="panel-body">
+                <div class="control-group">
+                  <div class="control-row"><label>Planet Views</label></div>
+                  <div id="surveyViewSwitch" class="survey-view-row" role="group" aria-label="3D Planet View">
+                    <button type="button" class="survey-view-icon-btn is-active" data-view-mode="globe" title="Globe View" aria-label="Globe View">
+                      <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="8.8" />
+                        <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
+                        <path d="M3.6 9h16.8M3.6 15h16.8" />
+                      </svg>
+                    </button>
+                    <button type="button" class="survey-view-icon-btn" data-view-mode="cutaway" title="Cutaway View" aria-label="Cutaway View">
+                      <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
+                        <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
+                      </svg>
+                    </button>
+                    <button type="button" class="survey-view-icon-btn" data-view-mode="hemi" title="Slice View" aria-label="Slice View">
+                      <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="8.8" />
+                        <circle cx="12" cy="12" r="5.3" opacity="0.72" />
+                        <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+                      </svg>
+                    </button>
+                    <button type="button" class="survey-view-icon-btn" data-view-mode="horizon" title="Horizon View" aria-label="Horizon View">
+                      <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 16.5h18" />
+                        <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
+                        <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <button id="btnPanelResetWorld" class="g-btn flight-quick-btn danger-btn" type="button" title="Rebuild World (R)">Rebuild World</button>
+
+                <button id="btnExitSurvey" class="g-btn return-globe-btn survey-only-btn" type="button" title="Return to Globe View">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="8.5" />
+                    <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+                    <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
+                    <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+                  </svg>
+                  <span>Return to Globe</span>
+                </button>
+              </div>
+            </section>
+
+            <!-- TAB 3: Survey Drop Zone & Active Craft -->
             <section class="side-tab-pane hidden" id="surveyPanel" data-pane="survey" role="tabpanel" aria-labelledby="modeSurvey">
               <!-- Overview State: Drop Zone Picker -->
               <div class="survey-tab-overview">
@@ -537,19 +607,16 @@
                 </div>
               </div>
 
-              <!-- Survey Mode State: Globe View & Quick Planet Mode Switcher -->
+              <!-- Survey Mode State: Active Craft Status -->
               <div class="survey-tab-flight">
                 <div class="panel-header">
                   <div class="header-title-wrap">
-                    <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="8.5" />
-                      <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
-                      <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
-                      <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+                    <svg class="header-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
                     </svg>
-                    <h2>Globe View</h2>
+                    <h2>Survey Craft</h2>
                   </div>
-                  <button id="btnCollapseSurveyFlight" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse Globe View panel">
+                  <button id="btnCollapseSurveyFlight" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse Survey Craft panel">
                     <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M10 3.5L5.5 8 10 12.5" />
                     </svg>
@@ -565,42 +632,8 @@
                     </div>
                   </div>
 
-                  <div class="control-group">
-                    <div class="control-row"><label>Views</label></div>
-                    <div id="surveyViewSwitch" class="survey-view-row" role="group" aria-label="Switch to Overview View">
-                      <button type="button" class="survey-view-icon-btn" data-view-mode="globe" title="Globe View" aria-label="Globe View">
-                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="8.8" />
-                          <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
-                          <path d="M3.6 9h16.8M3.6 15h16.8" />
-                        </svg>
-                      </button>
-                      <button type="button" class="survey-view-icon-btn" data-view-mode="cutaway" title="Cutaway View" aria-label="Cutaway View">
-                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
-                          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
-                        </svg>
-                      </button>
-                      <button type="button" class="survey-view-icon-btn" data-view-mode="hemi" title="Slice View" aria-label="Slice View">
-                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="8.8" />
-                          <circle cx="12" cy="12" r="5.3" opacity="0.72" />
-                          <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
-                        </svg>
-                      </button>
-                      <button type="button" class="survey-view-icon-btn" data-view-mode="horizon" title="Horizon View" aria-label="Horizon View">
-                        <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M3 16.5h18" />
-                          <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
-                          <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <button id="btnPanelResetWorld" class="g-btn flight-quick-btn danger-btn" type="button" title="Rebuild Planet (R)">Rebuild World</button>
-
-                  <button id="btnExitSurvey" class="g-btn return-globe-btn" type="button" title="Return to Globe View">
+                  <button id="btnRespawnCraft" class="g-btn flight-quick-btn" type="button" title="Reset Ship Position">Reset Craft Position</button>
+                  <button id="btnExitSurveyFromCraft" class="g-btn return-globe-btn" type="button" title="Return to Globe View">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="12" cy="12" r="8.5" />
                       <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
@@ -866,8 +899,11 @@
       </div>
     </nav>
 
-    <!-- Cinema Mode Auto-Fading Whisper Hint (Fades out completely after 3s; click/tap anywhere restores UI) -->
-    <div id="cinemaHint" class="cinema-hint hidden" role="status" aria-live="polite">Click anywhere to show menus</div>
+    <!-- Cinema Mode Interactive Top Countdown Banner (Tap "Cinema Mode" to disable, otherwise UI vanishes after 3, 2, 1) -->
+    <div id="cinemaHint" class="cinema-hint hidden" role="status" aria-live="polite">
+      <button id="btnExitCinema" class="cinema-exit-btn" type="button" title="Click to turn off Cinema Mode">Cinema Mode</button>
+      <span id="cinemaCountdownText">&mdash; UI will vanish in 3</span>
+    </div>
 
     <!-- Live Hover Inspector Glass Tooltip -->
     <div id="probeTooltip" class="probe-tooltip hidden">
@@ -905,31 +941,8 @@
             <!-- Tab 1: Settings -->
             <div class="pause-tab-pane" data-pause-pane="settings">
               <div class="pause-section">
-                <h3 class="pause-section-title">World &amp; Preferences</h3>
+                <h3 class="pause-section-title">Preferences</h3>
                 <div class="pref-list">
-                  <div class="pref-row pref-world-row">
-                    <div class="pref-copy">
-                      <label for="pauseBodySelect"><strong>Target World</strong></label>
-                    </div>
-                    <div class="select-wrap pause-select-wrap">
-                      <select id="pauseBodySelect" class="glass-select" aria-label="Target World">
-                        <option value="sun">Sun</option>
-                        <option value="mercury">Mercury</option>
-                        <option value="venus">Venus</option>
-                        <option value="earth" selected>Earth</option>
-                        <option value="moon">Moon</option>
-                        <option value="mars">Mars</option>
-                        <option value="jupiter">Jupiter</option>
-                        <option value="saturn">Saturn</option>
-                        <option value="uranus">Uranus</option>
-                        <option value="neptune">Neptune</option>
-                      </select>
-                      <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 6l4 4 4-4" />
-                      </svg>
-                    </div>
-                  </div>
-
                   <div class="pref-row">
                     <div class="pref-copy">
                       <strong>Sim Speed</strong>
@@ -988,8 +1001,20 @@
                       <strong>Tutorials</strong>
                     </div>
                     <div class="pref-tut-btns">
-                      <button id="btnMenuTutStrike" class="dock-btn sound-lab-launch-btn" type="button">Strike</button>
-                      <button id="btnMenuTutSurvey" class="dock-btn sound-lab-launch-btn" type="button">Survey</button>
+                      <button id="btnMenuTutStrike" class="dock-btn sound-lab-launch-btn" type="button">
+                        <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                          <circle cx="12" cy="12" r="7.5" />
+                          <circle cx="12" cy="12" r="1.8" />
+                          <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
+                        </svg>
+                        <span>Strike</span>
+                      </button>
+                      <button id="btnMenuTutSurvey" class="dock-btn sound-lab-launch-btn" type="button">
+                        <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+                        </svg>
+                        <span>Survey</span>
+                      </button>
                     </div>
                   </div>
 
@@ -1023,7 +1048,7 @@
                   <tr class="ct-group"><th colspan="2">Overview &amp; System</th></tr>
                   <tr><td>Orbit / Zoom / Aim</td><td>Drag &middot; Scroll &middot; Click</td></tr>
                   <tr><td>Move Sun</td><td><kbd>Shift</kbd>+Drag</td></tr>
-                  <tr><td>Pause / Rebuild</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
+                  <tr><td>Pause / Reset</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
                   <tr><td>Audio / HUD / Menu</td><td><kbd>M</kbd> &middot; <kbd>H</kbd> &middot; <kbd>P</kbd>/<kbd>Esc</kbd></td></tr>
                   <tr class="ct-group"><th colspan="2">Touch</th></tr>
                   <tr><td>Steer &amp; Roll</td><td>Drag Screen &middot; Right Roll</td></tr>
@@ -1034,20 +1059,21 @@
             </div>
           </div>
 
-          <div class="pause-footer">
-            <div class="pause-footer-left">
-              <span class="pause-perf-meta" id="statPerf">Eco &middot; 30 fps</span>
-              <button id="btnPauseLegal" class="pause-legal-link" type="button">Credits &amp; Legal</button>
-            </div>
+          <div class="pause-footer pause-footer-stacked">
             <div class="pause-footer-actions">
-              <button id="btnPauseReset" class="g-btn pause-reset-btn danger-btn" type="button">
+              <button id="btnPauseQuit" class="g-btn pause-reset-btn danger-btn" type="button">
                 <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
-                  <polyline points="4.2 4.5 4.2 8 7.7 8" />
+                  <path d="M8 4H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3" />
+                  <polyline points="12.5 6.5 16 10 12.5 13.5" />
+                  <line x1="16" y1="10" x2="7.5" y2="10" />
                 </svg>
-                <span>Reset</span>
+                <span>Quit</span>
               </button>
               <button id="btnPauseResume" class="g-btn pause-resume-btn" type="button">Resume</button>
+            </div>
+            <div class="pause-footer-meta">
+              <span class="pause-perf-meta" id="statPerf">Eco &middot; 30 fps</span>
+              <button id="btnPauseLegal" class="pause-legal-link" type="button">Credits &amp; Legal</button>
             </div>
           </div>
         </div>
@@ -1238,6 +1264,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=12"></script>
-  <script src="sim.js?v=153"></script>
+  <script src="sim.js?v=154"></script>
 </body>
 </html>
