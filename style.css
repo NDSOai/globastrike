@@ -146,13 +146,26 @@ html, body {
   right: calc(var(--hud-edge) + env(safe-area-inset-right, 0px));
   z-index: 30;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   pointer-events: none;
 }
 
 .top-bar > * {
+  pointer-events: auto;
+}
+
+.left-nav-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.left-nav-stack > * {
   pointer-events: auto;
 }
 
@@ -181,6 +194,34 @@ html, body {
   border-color: rgba(215, 244, 255, 0.30);
 }
 
+.survey-rail-btn .icon-survey-ship {
+  color: rgba(178, 228, 255, 0.94);
+}
+
+.survey-rail-btn .icon-return-globe {
+  display: none;
+  color: rgba(178, 228, 255, 0.94);
+}
+
+body.survey-mode .survey-rail-btn .icon-survey-ship {
+  display: none;
+}
+
+body.survey-mode .survey-rail-btn .icon-return-globe {
+  display: block;
+}
+
+.survey-rail-btn.is-active {
+  background: linear-gradient(180deg, rgba(64, 174, 240, 0.32), rgba(24, 96, 166, 0.38));
+  border-color: rgba(168, 232, 255, 0.48);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), 0 0 14px rgba(102, 204, 255, 0.20), inset 0 1px 0 rgba(235, 250, 255, 0.30);
+  color: #ffffff;
+}
+
+.survey-rail-btn.is-active .icon {
+  color: #ffffff;
+}
+
 .telemetry-pill-btn .icon {
   color: rgba(178, 226, 255, 0.92);
 }
@@ -194,11 +235,6 @@ html, body {
 
 .telemetry-pill-btn.is-active .icon {
   color: #ffffff;
-}
-
-/* Keep top-right Telemetry button available in BOTH Planet View and Survey Mode (only hide during drop-zone pick!) */
-body.survey-pick-mode .telemetry-pill-btn {
-  display: none;
 }
 
 .top-right-cluster {
@@ -360,7 +396,7 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
 }
 
 .left-panel {
-  left: calc(var(--hud-edge) + env(safe-area-inset-left, 0px));
+  left: calc(var(--hud-edge) + 46px + env(safe-area-inset-left, 0px));
   width: 234px;
 }
 
@@ -398,7 +434,7 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
 /* Floating Glassed Side-Panel Launcher Buttons (Shown only when respective panel is hidden) */
 .panel-fab {
   position: fixed;
-  top: calc(60px + env(safe-area-inset-top, 0px));
+  top: calc(58px + env(safe-area-inset-top, 0px));
   z-index: 25;
   display: inline-flex;
   align-items: center;
@@ -442,7 +478,7 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
 }
 
 .panel-fab-left {
-  left: calc(var(--hud-edge) + env(safe-area-inset-left, 0px));
+  left: calc(var(--hud-edge) + 46px + env(safe-area-inset-left, 0px));
 }
 
 .panel-fab-right {
@@ -511,7 +547,6 @@ body.survey-mode .top-bar {
   justify-content: space-between;
 }
 
-body.survey-mode .top-bar .brand-logo,
 body.survey-mode .flow-nav-wrap,
 body.survey-mode .top-actions {
   display: none;
@@ -636,7 +671,7 @@ body.survey-mode .left-panel,
 body.survey-mode .right-panel.collapsed,
 body.survey-mode .intent-dock,
 body.survey-pick-mode .left-panel,
-body.survey-pick-mode .right-panel,
+body.survey-pick-mode .right-panel.collapsed,
 body.survey-pick-mode .intent-dock {
   opacity: 0;
   visibility: hidden;
@@ -646,7 +681,8 @@ body.survey-pick-mode .intent-dock {
   -webkit-backdrop-filter: none;
 }
 
-body.survey-mode .right-panel:not(.collapsed) {
+body.survey-mode .right-panel:not(.collapsed),
+body.survey-pick-mode .right-panel:not(.collapsed) {
   z-index: 34;
 }
 
@@ -2709,8 +2745,16 @@ body.bright-world .touch-roll-cluster {
   }
 
   .left-panel {
-    left: calc(10px + env(safe-area-inset-left, 0px));
-    width: min(236px, calc(100vw - 24px));
+    left: calc(10px + 44px + env(safe-area-inset-left, 0px));
+    width: min(236px, calc(100vw - 64px));
+  }
+
+  .panel-fab-left {
+    left: calc(10px + 44px + env(safe-area-inset-left, 0px));
+  }
+
+  body.survey-mode .top-bar .brand-logo {
+    display: none;
   }
 
   .left-panel.collapsed {
@@ -2817,11 +2861,24 @@ body.bright-world .touch-roll-cluster {
     max-height: calc(100dvh - 128px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 
+  .left-nav-stack {
+    gap: 6px;
+  }
+
+  .left-panel {
+    left: calc(8px + 42px + env(safe-area-inset-left, 0px));
+    width: min(236px, calc(100vw - 58px));
+  }
+
   .panel-fab {
-    top: calc(58px + env(safe-area-inset-top, 0px));
-    width: 38px;
-    height: 38px;
+    top: calc(50px + env(safe-area-inset-top, 0px));
+    width: 34px;
+    height: 34px;
     padding: 0;
+  }
+
+  .panel-fab-left {
+    left: calc(8px + 42px + env(safe-area-inset-left, 0px));
   }
 
   .panel-fab span {

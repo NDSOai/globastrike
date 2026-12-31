@@ -5289,8 +5289,8 @@
       vec3 sunV = normalize(vec3(uSunView.x, -uSunView.y, uSunView.z));
 
       if (vKind > 0.5) {
-        // Volumetric Pyrocumulonimbus (PyroCb) Cohesive Billowing Smoke & Glaciated Ice Anvil Clouds!
-        float rot = vSeed * 0.73 + uTime * (0.030 * (fract(vSeed * 1.9) - 0.5));
+        // Volumetric Pyrocumulonimbus (PyroCb) Cohesive Billowing Smoke & Glaciated Ice Anvil Clouds (planetary-scale slow billow!)
+        float rot = vSeed * 0.73 + uTime * (0.010 * (fract(vSeed * 1.9) - 0.5));
         float ca = cos(rot), sa = sin(rot);
         vec2 ruv = mat2(ca, -sa, sa, ca) * uv;
         // Subtle natural cumulus fullness (1.0..1.28 instead of stretched ribbons!)
@@ -5302,7 +5302,7 @@
         // Rotated multi-octave curl FBM (LOD-gated 2nd warp & f3 octave keep heavy multi-impact clouds butter-smooth!)
         const mat2 mRot = mat2(0.80, 0.60, -0.60, 0.80);
         vec2 p = suv * (1.85 + fract(vSeed * 2.13) * 0.85) + vec2(vSeed * 1.7, vSeed * 0.9);
-        vec2 drift = vec2(uTime * 0.075, -uTime * 0.055);
+        vec2 drift = vec2(uTime * 0.022, -uTime * 0.016);
         vec2 q = vec2(n2(p + drift), n2(mRot * p + vec2(5.2, 1.3) - drift * 0.8));
         vec2 p2 = mRot * (p * 1.95) + q * 0.85;
         vec2 rW = (${IS_MOBILE ? 'false' : 'vSize > 140.0 && uMaxPtScale > 0.72'})
@@ -5369,9 +5369,9 @@
         return;
       }
 
-      // Rough chiseled planet-matched rock shard with pixel-size-adaptive plane count (5 planes < 16px, 7 planes up close!)
+      // Rough chiseled planet-matched rock shard with pixel-size-adaptive plane count (heavy planetary-scale tumble!)
       float absSeed = abs(vSeed);
-      float rotR = vSeed < 0.0 ? absSeed : (absSeed + uTime * (1.8 + fract(absSeed) * 3.0));
+      float rotR = vSeed < 0.0 ? absSeed : (absSeed + uTime * (0.42 + fract(absSeed) * 0.72));
       float ca = cos(rotR), sa = sin(rotR);
       vec2 ruv = mat2(ca, -sa, sa, ca) * uv;
       float aspectR = 0.72 + fract(absSeed * 4.17) * 0.78;
@@ -14400,7 +14400,7 @@
         if (!isCut && !isHoriz && isSolidBody && cBaseR > 1e-6) {
           const nCollar = IS_MOBILE ? 10 : 18;
           const colRad = Math.min(1.1, cBaseR * (isOcean ? 1.04 : 0.98));
-          const colOutSpd = Math.min(0.18, (cBaseR * 0.68) / Math.max(1.2, cDur));
+          const colOutSpd = Math.min(0.08, (cBaseR * 0.34) / Math.max(1.2, cDur));
           const colSzBase = Math.max(0.000018, Math.min(0.068, cBaseR * (isOcean ? 0.54 : 0.48)));
           const colTone = isOcean
             ? [0.90, 0.96, 1.00]
@@ -14557,19 +14557,19 @@
           const ox = px + rx * jitterR + vdx * axOff;
           const oy = py + ry * jitterR + vdy * axOff;
           const oz = pz + rz * jitterR + vdz * axOff;
-          const expSpd = (0.0008 + airFx * 0.0045) * (0.7 + Math.random() * 0.6);
-          const swirlSpd = expSpd * 0.65;
-          const fwdDrift = expSpd * (0.28 + Math.random() * 0.24);
-          const vx = rx * expSpd + swx * swirlSpd + vdx * fwdDrift + nx * (0.0004 + airFx * 0.0012);
-          const vy = ry * expSpd + swy * swirlSpd + vdy * fwdDrift + ny * (0.0004 + airFx * 0.0012);
-          const vz = rz * expSpd + swz * swirlSpd + vdz * fwdDrift + nz * (0.0004 + airFx * 0.0012);
+          const expSpd = (0.00035 + airFx * 0.0018) * (0.7 + Math.random() * 0.6);
+          const swirlSpd = expSpd * 0.55;
+          const fwdDrift = expSpd * (0.24 + Math.random() * 0.20);
+          const vx = rx * expSpd + swx * swirlSpd + vdx * fwdDrift + nx * (0.00018 + airFx * 0.00055);
+          const vy = ry * expSpd + swy * swirlSpd + vdy * fwdDrift + ny * (0.00018 + airFx * 0.00055);
+          const vz = rz * expSpd + swz * swirlSpd + vdz * fwdDrift + nz * (0.00018 + airFx * 0.00055);
           const warmCore = Math.random() < 0.42;
           const cr = warmCore ? (0.94 + Math.random() * 0.06) : (0.76 + Math.random() * 0.14);
           const cg = warmCore ? (0.86 + Math.random() * 0.08) : (0.80 + Math.random() * 0.12);
           const cb = warmCore ? (0.78 + Math.random() * 0.10) : (0.86 + Math.random() * 0.12);
           const pSz = airSzBase * (0.75 + Math.random() * 1.15);
-          const life = 22.0 + Math.random() * 18.0;
-          const buoy = 0.004 + airFx * 0.008;
+          const life = 24.0 + Math.random() * 20.0;
+          const buoy = 0.0016 + airFx * 0.0032;
           this.spawnParticle(ox, oy, oz, vx, vy, vz, cr, cg, cb, 0.44 + Math.random() * 0.14, pSz, 1.0, life, warmCore ? (980 + Math.random() * 340) : (640 + Math.random() * 220), buoy);
         }
 
@@ -14610,10 +14610,10 @@
           ? Math.max(5, Math.floor(50 * survFx))
           : Math.max(12, Math.min(200, Math.floor((14 + Math.max(0, E - 11) * 12.5) * survFx)));
         const nPlumes = Math.max(b.hasAtmo ? 6 : 3, Math.floor(nPlumesRaw * atmoPlumeScale));
-        // Physical crater-proportioned plume ascent speed (weighty billowing stem + cauliflower cap, zero fast-sprite pop at close range!)
-        const plumeVel = hasPyroAtmo ? Math.min(velScale * 0.82, Math.max(0.0008, craterRad * 12.5)) : velScale * 0.85;
-        const buoyScale = hasPyroAtmo ? Math.min(Math.max(0.08, szScale * 0.85), Math.max(0.0010, craterRad * 5.8)) : Math.max(0.08, szScale * 0.85);
-        const survLifeM = this.mode === 'survey' ? 0.48 : 1.0;
+        // Planetary-scale slow, heavy billowing plume ascent (massive smoke columns rise majestically, never firework-fast!)
+        const plumeVel = hasPyroAtmo ? Math.min(velScale * 0.38, Math.max(0.00035, craterRad * 4.8)) : velScale * 0.42;
+        const buoyScale = hasPyroAtmo ? Math.min(Math.max(0.032, szScale * 0.36), Math.max(0.00045, craterRad * 2.2)) : Math.max(0.032, szScale * 0.36);
+        const survLifeM = this.mode === 'survey' ? 0.62 : 1.0;
 
         // Helper to emit one biome-accurate PyroCb / Base-Surge puff (used both for initial base burst & staggered convective ascent!)
         const emitPlumePuff = (layerFrac) => {
@@ -14744,7 +14744,7 @@
             total: remPlumes,
             elapsed: 0,
             delay: tExcImpact * 0.08,
-            dur: Math.max(0.65, Math.min(3.8, tExcImpact * 1.9)),
+            dur: Math.max(1.25, Math.min(6.5, tExcImpact * 3.2)),
             accum: 0
           };
         }
@@ -14788,9 +14788,9 @@
           const megaOrb = Math.min(1.15, (E - 25.5) * 0.16) * Math.sqrt(gBodyCur);
           vUpBase = Math.max(vUpBase, (0.14 + Math.random() * 0.36) * megaOrb * escSpdRatio);
         }
-        // Slower, weightier launch velocity so flying rocks are clearly legible instead of instant confetti!
-        const baseSpd = Math.min(1.25, vUpBase * (isAirburst ? 0.55 : (0.48 + Math.random() * 0.34)));
-        const tangentialBoost = (E > 27.5 && Math.random() < 0.34) ? 1.15 : 0.64;
+        // Planetary-scale weighty launch speed for small rock shards (stately high-mass arcs, zero buzzing confetti!)
+        const baseSpd = Math.min(1.15, vUpBase * (isAirburst ? 0.40 : (0.36 + Math.random() * 0.26)));
+        const tangentialBoost = (E > 27.5 && Math.random() < 0.34) ? 1.08 : 0.56;
         const downKick = obliquity * (isSkip ? 0.90 : 0.48);
         const dirX = t1x * Math.cos(a) + t2x * Math.sin(a);
         const dirY = t1y * Math.cos(a) + t2y * Math.sin(a);
@@ -14826,7 +14826,7 @@
           total: nShards - initShards,
           elapsed: 0,
           delay: tExcImpact * 0.03,
-          dur: Math.max(0.24, Math.min(1.6, tExcImpact * 0.45)),
+          dur: Math.max(0.55, Math.min(3.2, tExcImpact * 0.90)),
           accum: 0
         };
       }
@@ -14981,12 +14981,12 @@
       const nEmbers = isAirburst
         ? Math.max(8, Math.floor(38 * survFx))
         : Math.max(10, Math.min(110, Math.floor((12 + Math.max(0, E - 12) * 11) * survFx * atmoEmberMult)));
-      const emberVel = Math.min(velScale * 0.52, Math.sqrt(2.0 * froudeG * Math.max(0.000016, craterRad * 2.1)));
-      const megaSpEm = E > 26.5 ? Math.min(0.45, (E - 26.5) * 0.08) * velScale : 0.0;
+      const emberVel = Math.min(velScale * 0.28, Math.sqrt(2.0 * froudeG * Math.max(0.000016, craterRad * 1.45)));
+      const megaSpEm = E > 26.5 ? Math.min(0.24, (E - 26.5) * 0.045) * velScale : 0.0;
       const emitEmber = (progFrac) => {
         const a = sampleAzimuth();
-        const sp = (0.14 + Math.random() * 0.42) * emberVel + Math.random() * megaSpEm;
-        const up = (0.18 + Math.random() * 0.48) * emberVel + Math.random() * megaSpEm * 0.65;
+        const sp = (0.09 + Math.random() * 0.26) * emberVel + Math.random() * megaSpEm;
+        const up = (0.12 + Math.random() * 0.30) * emberVel + Math.random() * megaSpEm * 0.55;
         const downKick = obliquity * 0.50;
         const dirX = t1x * Math.cos(a) + t2x * Math.sin(a);
         const dirY = t1y * Math.cos(a) + t2y * Math.sin(a);
@@ -15027,7 +15027,7 @@
           total: nEmbers - initEmbers,
           elapsed: 0,
           delay: tExcImpact * 0.02,
-          dur: Math.max(0.28, Math.min(1.8, tExcImpact * 0.52)),
+          dur: Math.max(0.55, Math.min(3.0, tExcImpact * 0.95)),
           accum: 0
         };
       }
@@ -16415,8 +16415,8 @@
             const tDirX = u1x * cAz + u2x * sAz, tDirY = u1y * cAz + u2y * sAz, tDirZ = u1z * cAz + u2z * sAz;
             const sx = pd[0] * caP + tDirX * saP, sy = pd[1] * caP + tDirY * saP, sz = pd[2] * caP + tDirZ * saP;
             if (continentHeightCPU(sx, sy, sz, seaLvlP) > seaLvlP) continue; // Only boil actual oceans, never dry continents!
-            const upV = 0.018 + Math.random() * 0.026;
-            const outV = 0.012 + Math.random() * 0.018;
+            const upV = 0.008 + Math.random() * 0.011;
+            const outV = 0.005 + Math.random() * 0.008;
             const pSz = (0.042 + Math.random() * 0.055) * (0.55 + 0.45 * Math.min(1, peelDrop * 1.6));
             this.spawnParticle(
               sx * 1.003, sy * 1.003, sz * 1.003,
@@ -16669,11 +16669,11 @@
                 const px = im.ventBaseX + (t1[0] * Math.cos(va) + t2[0] * Math.sin(va)) * radOff;
                 const py = im.ventBaseY + (t1[1] * Math.cos(va) + t2[1] * Math.sin(va)) * radOff;
                 const pz = im.ventBaseZ + (t1[2] * Math.cos(va) + t2[2] * Math.sin(va)) * radOff;
-                const vUp = Math.max(0.00018, Math.min(0.022, im.craterRad * 16.0)) * (0.55 + 0.65 * vFade);
+                const vUp = Math.max(0.00008, Math.min(0.0085, im.craterRad * 5.8)) * (0.55 + 0.65 * vFade);
                 const drift = vUp * 0.16;
                 const vc = im.ventCol || [0.32, 0.29, 0.26];
                 const sz = Math.max(0.000018, Math.min(0.042, im.craterRad * (0.26 + Math.random() * 0.34)));
-                const buoy = Math.max(0.00028, Math.min(0.036, im.craterRad * 7.5)) * (0.65 + 0.5 * vFade);
+                const buoy = Math.max(0.00012, Math.min(0.014, im.craterRad * 2.6)) * (0.65 + 0.5 * vFade);
                 this.spawnParticle(
                   px, py, pz,
                   im.nx * vUp + t1[0] * drift + (t2[0] * (Math.random() - 0.5)) * drift,
@@ -18122,27 +18122,33 @@
       const cTintP = bBodyP.cloudTint || DEFAULT_CLOUD_TINT;
       const impLenP = this.impacts.length;
       const impStartP = Math.max(0, impLenP - 6);
+      // Scale-honest kinematic time-dilation for smoke clouds & small ejecta particles (keeps full crust plates untouched while preserving exact ballistic arc heights & orbital periapses!)
+      const dtSmoke = dtImp * 0.36;
+      const dtShard = dtImp * 0.36;
       // Hoist per-frame exponential drag factors once outside the particle loop (saves up to 5,500 Math.exp/frame!)
-      const dragP    = Math.exp(-dtImp * 0.76);
-      const dragB    = Math.exp(-dtImp * 0.38);
-      const dragBRad = Math.exp(-dtImp * 2.2);
-      const dragCap  = Math.exp(-dtImp * 4.5);
-      const dragH    = Math.exp(-dtImp * 0.82);
-      const dragBH   = Math.exp(-dtImp * 0.36);
-      const dragBVH  = Math.exp(-dtImp * 1.4);
-      const dragWakeS = Math.exp(-dtImp * 3.2);
+      const dragP    = Math.exp(-dtSmoke * 0.85);
+      const dragB    = Math.exp(-dtSmoke * 0.48);
+      const dragBRad = Math.exp(-dtSmoke * 2.2);
+      const dragCap  = Math.exp(-dtSmoke * 4.5);
+      const dragH    = Math.exp(-dtSmoke * 0.85);
+      const dragBH   = Math.exp(-dtSmoke * 0.45);
+      const dragBVH  = Math.exp(-dtSmoke * 1.4);
+      const dragWakeS = Math.exp(-dtSmoke * 3.2);
       const atmoDragStr = hasAtmoP ? Math.max(0.08, Math.min(3.5, Math.pow(Math.max(0.005, bBodyP.rho0 || 1.225) / 1.225, 0.45))) : 0.0;
       const scaleHUnitsP = hasAtmoP ? Math.max(0.0004, (bBodyP.scaleH_km || 7.6) / Math.max(100, this.getBodyRadiusKm())) : 0.001;
       const dragWakeP = Math.exp(-dtImp * 4.6);
       let orbCnt = 0, escCnt = 0;
       for (let i = this.pCount - 1; i >= 0; i--) {
-        this.pLife[i] -= dtImp;
+        const kind = this.pKind[i];
+        const isShortFlash = kind > 1.5 && this.pMaxLife[i] <= 0.65;
+        const dtKin = (kind === 1.0) ? dtSmoke : (isShortFlash ? dtImp * 0.65 : dtShard);
+        const dtLifeP = (kind === 1.0) ? (dtImp * 0.48) : (isShortFlash ? dtImp : (dtImp * 0.46));
+        this.pLife[i] -= dtLifeP;
         if (this.pLife[i] <= 0) { this.removeParticleSwap(i); continue; }
 
         let x = this.pX[i], y = this.pY[i], z = this.pZ[i];
         let vx = this.vX[i], vy = this.vY[i], vz = this.vZ[i];
         const r = Math.hypot(x, y, z) || 0.001;
-        const kind = this.pKind[i];
 
         if (this.mode === 'horizon') {
           const surfYH = 0.24 - 0.055 * x * x;
@@ -18154,14 +18160,14 @@
             // Ultra-subtle high-altitude zonal wind ribboning + slow smooth turbulent diffusion!
             const eqLW = Math.hypot(x, z);
             if (eqLW > 0.02) {
-              const wShear = Math.min(0.0022, this.pSize[i] * 0.16) * (0.7 + 0.6 * Math.sin(this.pSeed[i] * 2.7)) * dtImp;
+              const wShear = Math.min(0.0014, this.pSize[i] * 0.10) * (0.7 + 0.6 * Math.sin(this.pSeed[i] * 2.7)) * dtKin;
               vx += (-z / eqLW) * wShear;
               vz += ( x / eqLW) * wShear;
             }
-            this.pSize[i] += dtImp * Math.min(0.006, this.pSize[i] * 0.14);
+            this.pSize[i] += dtKin * Math.min(0.004, this.pSize[i] * 0.10);
           }
-          x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
-          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtImp * 0.38;
+          x += vx * dtKin; y += vy * dtKin; z += vz * dtKin;
+          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtLifeP * 0.38;
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -18173,58 +18179,58 @@
             if (hasPyroAtmoP && buoyH < 0) {
               // Layer 1 Ground-Hugging Base Surge in Horizon mode
               vx *= dragBH; vz *= dragBH;
-              vy = (vy - 0.03 * dtImp) * dragBVH;
-              this.pSize[i] += dtImp * 0.016;
+              vy = (vy - 0.02 * dtKin) * dragBVH;
+              this.pSize[i] += dtKin * 0.011;
             } else if (hasPyroAtmoP && buoyH > 0) {
               const lclH = 0.09, tropoH = 0.24;
               const isEarthAtmo = (bBodyP.id === 3);
               const isMarsAtmo = (bBodyP.id === 5);
               if (hRelH < lclH) {
-                vy += buoyH * 1.15 * dtImp;
-                this.pSize[i] += dtImp * 0.022;
+                vy += buoyH * 0.72 * dtKin;
+                this.pSize[i] += dtKin * 0.014;
               } else if (hRelH < tropoH) {
-                vy += buoyH * 1.05 * dtImp;
-                const cBlend = Math.min(1, dtImp * 0.85);
+                vy += buoyH * 0.68 * dtKin;
+                const cBlend = Math.min(1, dtKin * 0.75);
                 const tR = isEarthAtmo ? cTintP[0] * 0.93 : (isMarsAtmo ? 0.78 : 0.68);
                 const tG = isEarthAtmo ? cTintP[1] * 0.94 : (isMarsAtmo ? 0.44 : 0.54);
                 const tB = isEarthAtmo ? cTintP[2] * 0.96 : (isMarsAtmo ? 0.28 : 0.32);
                 this.pR[i] += (tR - this.pR[i]) * cBlend;
                 this.pG[i] += (tG - this.pG[i]) * cBlend;
                 this.pB[i] += (tB - this.pB[i]) * cBlend;
-                this.pSize[i] += dtImp * 0.036;
+                this.pSize[i] += dtKin * 0.022;
               } else {
                 vy *= dragCap;
-                vy -= Math.max(0, hRelH - tropoH) * 1.6 * dtImp;
+                vy -= Math.max(0, hRelH - tropoH) * 1.4 * dtKin;
                 const spreadSgn = (this.pSeed[i] % 2.0 > 1.0) ? 1.0 : -1.0;
-                vx += (spreadSgn * buoyH * 1.2 + 0.025) * dtImp;
-                const iBlend = Math.min(1, dtImp * 0.70);
+                vx += (spreadSgn * buoyH * 0.75 + 0.015) * dtKin;
+                const iBlend = Math.min(1, dtKin * 0.65);
                 const aR = isEarthAtmo ? 0.94 : (isMarsAtmo ? 0.82 : 0.70);
                 const aG = isEarthAtmo ? 0.96 : (isMarsAtmo ? 0.50 : 0.56);
                 const aB = isEarthAtmo ? 0.99 : (isMarsAtmo ? 0.34 : 0.36);
                 this.pR[i] += (aR - this.pR[i]) * iBlend;
                 this.pG[i] += (aG - this.pG[i]) * iBlend;
                 this.pB[i] += (aB - this.pB[i]) * iBlend;
-                this.pSize[i] += dtImp * 0.044;
+                this.pSize[i] += dtKin * 0.028;
               }
               vx *= dragH; vy *= dragH; vz *= dragH;
             } else {
-              vy += (buoyH * 0.65) * dtImp;
-              const drag = Math.max(0, 1 - dtImp * 0.9);
+              vy += (buoyH * 0.45) * dtKin;
+              const drag = Math.max(0, 1 - dtKin * 0.85);
               vx *= drag; vy *= drag; vz *= drag;
-              if (hasAtmoP) this.pSize[i] += dtImp * 0.032;
+              if (hasAtmoP) this.pSize[i] += dtKin * 0.020;
             }
           } else {
-            vy -= 0.55 * dtImp;
+            vy -= 0.55 * dtKin;
           }
-          x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
+          x += vx * dtKin; y += vy * dtKin; z += vz * dtKin;
           const surfY = this.getHorizonSurfaceY(x, z);
           if (kind === 1.0 && hasPyroAtmoP && this.pBuoy[i] < 0) {
             const minYH = surfY + Math.min(0.05, this.pSize[i] * 0.28);
             if (y < minYH) { y = minYH; if (vy < 0) vy = 0; }
           } else if (y < surfY && kind < 1.5) {
-            y = surfY + 0.005; vy *= -0.25; vx *= 0.5; this.pLife[i] -= dtImp * 2.5;
+            y = surfY + 0.005; vy *= -0.25; vx *= 0.5; this.pLife[i] -= dtLifeP * 2.5;
           }
-          if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtImp * 0.26;
+          if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtLifeP * 0.26;
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -18238,14 +18244,14 @@
             // Ultra-subtle high-altitude zonal wind ribboning + slow smooth turbulent diffusion!
             const eqLW = Math.hypot(x, z);
             if (eqLW > 0.02) {
-              const wShear = Math.min(0.0022, this.pSize[i] * 0.16) * (0.7 + 0.6 * Math.sin(this.pSeed[i] * 2.7)) * dtImp;
+              const wShear = Math.min(0.0014, this.pSize[i] * 0.10) * (0.7 + 0.6 * Math.sin(this.pSeed[i] * 2.7)) * dtKin;
               vx += (-z / eqLW) * wShear;
               vz += ( x / eqLW) * wShear;
             }
-            this.pSize[i] += dtImp * Math.min(0.006, this.pSize[i] * 0.14);
+            this.pSize[i] += dtKin * Math.min(0.004, this.pSize[i] * 0.10);
           }
-          x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
-          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtImp * 0.38;
+          x += vx * dtKin; y += vy * dtKin; z += vz * dtKin;
+          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtLifeP * 0.38;
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -18255,10 +18261,10 @@
           if (this.disintegrated) {
             // Post-disintegration vacuum physics: ZERO fake air drag, ZERO buoyancy, soft core pull -> smooth outward nebula!
             const gVac = 0.022 / (r * r * r + 0.45);
-            vx -= x * gVac * dtImp; vy -= y * gVac * dtImp; vz -= z * gVac * dtImp;
-            this.pSize[i] += dtImp * 0.022;
+            vx -= x * gVac * dtKin; vy -= y * gVac * dtKin; vz -= z * gVac * dtKin;
+            this.pSize[i] += dtKin * 0.016;
           } else if (hasPyroAtmoP && this.pBuoy[i] < 0) {
-            // LAYER 1: Ground-Hugging Pyroclastic Base Surge (slides outward along local terrain height without bloating into 100 km fog!)
+            // LAYER 1: Ground-Hugging Pyroclastic Base Surge (slides slowly outward along terrain at planetary scale!)
             const invR = 1.0 / r;
             const ux = x * invR, uy = y * invR, uz = z * invR;
             let baseSurfR = 1.0;
@@ -18271,14 +18277,14 @@
             const hRelB = r - baseSurfR;
             const targetH = Math.min(0.018, this.pSize[i] * 0.28);
             // Gently settle toward ground skirt without burrowing below terrain!
-            vRad -= (hRelB - targetH) * 1.45 * dtImp;
+            vRad -= (hRelB - targetH) * 1.45 * dtKin;
             vRad *= dragBRad;
             vx = ux * vRad + vtx * dragB;
             vy = uy * vRad + vty * dragB;
             vz = uz * vRad + vtz * dragB;
-            this.pSize[i] += dtImp * Math.min(0.008, this.pSize[i] * 0.14);
+            this.pSize[i] += dtKin * Math.min(0.005, this.pSize[i] * 0.09);
           } else if (hasPyroAtmoP && this.pBuoy[i] > 0) {
-            // 3-Stage Convective Pyrocumulonimbus (PyroCb) Physics: Entrainment Stem -> LCL Cauliflower Crown -> Glaciated Ice Anvil!
+            // 3-Stage Convective Pyrocumulonimbus (PyroCb) Physics: Slow Monumental Stem -> LCL Cauliflower Crown -> Glaciated Ice Anvil!
             const invR = 1.0 / r;
             const ux = x * invR, uy = y * invR, uz = z * invR;
             const buoy = this.pBuoy[i];
@@ -18319,25 +18325,25 @@
             }
 
             if (hRel < lclH) {
-              // STAGE 1: Turbulent Base Inflow & Entrainment Stem (sucks air inward + vortex curl + hot dark soot rise!)
-              vRad += buoy * 1.42 * dtImp;
+              // STAGE 1: Turbulent Base Inflow & Entrainment Stem (slow monumental rise + gentle vortex curl!)
+              vRad += buoy * 0.72 * dtKin;
               if (dHor > Math.max(0.0005, cR * 0.22)) {
                 const invH = 1.0 / dHor;
                 const ox = dxS * invH, oy = dyS * invH, oz = dzS * invH;
-                const pull = Math.min(0.24, buoy * 1.65) * dtImp;
+                const pull = Math.min(0.14, buoy * 0.95) * dtKin;
                 vtx -= ox * pull; vty -= oy * pull; vtz -= oz * pull;
                 // Subtle vortex swirl around rising stem axis: cross(u, o)
-                const sw = pull * 0.42;
+                const sw = pull * 0.36;
                 vtx += (uy * oz - uz * oy) * sw;
                 vty += (uz * ox - ux * oz) * sw;
                 vtz += (ux * oy - uy * ox) * sw;
               }
-              this.pSize[i] += dtImp * Math.min(0.010, this.pSize[i] * 0.15 + buoy * 0.04);
+              this.pSize[i] += dtKin * Math.min(0.006, this.pSize[i] * 0.09 + buoy * 0.025);
             } else if (hRel < tropoH) {
               // STAGE 2: Lifting Condensation Level (LCL) — Wet white cumulus ONLY on Earth; Mars stays dusty salmon-ochre!
               const innerCore = !stemIm || dHor < Math.max(0.004, cR * 0.85);
-              vRad += buoy * (innerCore ? 1.52 : 0.88) * dtImp;
-              const condRate = Math.min(1, dtImp * 0.72);
+              vRad += buoy * (innerCore ? 0.75 : 0.48) * dtKin;
+              const condRate = Math.min(1, dtKin * 0.65);
               if (isEarthAtmo && canCondenseLCL) {
                 this.pR[i] += (cTintP[0] * 0.92 - this.pR[i]) * condRate;
                 this.pG[i] += (cTintP[1] * 0.93 - this.pG[i]) * condRate;
@@ -18351,18 +18357,18 @@
                 this.pG[i] += (0.54 - this.pG[i]) * condRate;
                 this.pB[i] += (0.32 - this.pB[i]) * condRate;
               }
-              this.pSize[i] += dtImp * Math.min(0.014, this.pSize[i] * 0.18 + buoy * 0.07);
+              this.pSize[i] += dtKin * Math.min(0.009, this.pSize[i] * 0.11 + buoy * 0.04);
             } else {
-              // STAGE 3: Tropopause Inversion Cap & Anvil Outflow (+ overshooting top & eastward zonal jet-stream shear!)
+              // STAGE 3: Tropopause Inversion Cap & Anvil Outflow (+ overshooting top & gentle eastward zonal jet-stream shear!)
               const overshoot = (hLvl > 1.3 && this.pTemp[i] > 650 && hRel < tropoH * 1.24);
               if (overshoot) {
-                vRad += buoy * 0.42 * dtImp;
+                vRad += buoy * 0.24 * dtKin;
               } else {
                 vRad *= dragCap;
-                if (hRel > tropoH * 1.04) vRad -= (hRel - tropoH) * 1.75 * dtImp;
+                if (hRel > tropoH * 1.04) vRad -= (hRel - tropoH) * 1.35 * dtKin;
               }
-              // Convert vertical momentum into dramatic flat-topped radial anvil outflow
-              const outBoost = (Math.abs(vRad) * 0.72 + buoy * 1.18) * dtImp;
+              // Convert vertical momentum into stately flat-topped radial anvil outflow
+              const outBoost = (Math.abs(vRad) * 0.52 + buoy * 0.55) * dtKin;
               if (dHor > 1e-5) {
                 const invH = 1.0 / dHor;
                 vtx += dxS * invH * outBoost;
@@ -18379,15 +18385,15 @@
                 vty += (e2y * sa) * outBoost;
                 vtz += (e1z * ca + e2z * sa) * outBoost;
               }
-              // Planetary zonal jet-stream wind shear scaled realistically to plume scale (gentle drift on km craters, planetary shear on mega-impacts!)
+              // Planetary zonal jet-stream wind shear scaled realistically to plume scale
               const eqL = Math.hypot(x, z);
               if (eqL > 0.02) {
-                const wind = Math.min(0.018, tropoH * 0.14) * dtImp;
+                const wind = Math.min(0.010, tropoH * 0.08) * dtKin;
                 vtx += (-z / eqL) * wind;
                 vtz += ( x / eqL) * wind;
               }
               // Glaciated icy silver-white anvil ONLY on wet Earth above freezing level (>6.5 km); low craters disperse as warm smoky dust!
-              const iceRate = Math.min(1, dtImp * 0.55);
+              const iceRate = Math.min(1, dtKin * 0.50);
               if (isEarthAtmo && canGlaciateAnvil) {
                 this.pR[i] += (0.94 - this.pR[i]) * iceRate;
                 this.pG[i] += (0.96 - this.pG[i]) * iceRate;
@@ -18405,7 +18411,7 @@
                 this.pG[i] += (0.58 - this.pG[i]) * iceRate;
                 this.pB[i] += (0.36 - this.pB[i]) * iceRate;
               }
-              this.pSize[i] += dtImp * Math.min(0.016, this.pSize[i] * 0.20 + buoy * 0.08);
+              this.pSize[i] += dtKin * Math.min(0.010, this.pSize[i] * 0.12 + buoy * 0.045);
             }
 
             vx = (ux * vRad + vtx) * dragP;
@@ -18414,27 +18420,27 @@
           } else if (hasPyroAtmoP && this.pBuoy[i] === 0) {
             // Ballistic atmospheric sea-spray & ejecta mist (NEVER falls into Gas Giant +32 km/s bloat!)
             const gSpray = (gBodyP * Math.max(0.018, Math.min(1.0, (r - 1.0) * 24.0 + this.pSize[i] * 14.0))) / (r * r * r);
-            vx -= x * gSpray * dtImp; vy -= y * gSpray * dtImp; vz -= z * gSpray * dtImp;
+            vx -= x * gSpray * dtKin; vy -= y * gSpray * dtKin; vz -= z * gSpray * dtKin;
             vx *= dragP; vy *= dragP; vz *= dragP;
-            this.pSize[i] += dtImp * Math.min(0.004, this.pSize[i] * 0.14);
+            this.pSize[i] += dtKin * Math.min(0.003, this.pSize[i] * 0.10);
           } else if (!hasAtmoP) {
             // Airless vacuum worlds (Moon, Mercury): ZERO air buoyancy/drag/expansion — pure crisp ballistic ejecta curtain!
             const gVacD = (gBodyP * (this.mode === 'survey' && r < 1.025 ? Math.max(0.018, Math.min(1.0, (r - 1.0) * 24.0 + this.pSize[i] * 14.0)) : 1.0)) / (r * r * r);
-            vx -= x * gVacD * dtImp; vy -= y * gVacD * dtImp; vz -= z * gVacD * dtImp;
+            vx -= x * gVacD * dtKin; vy -= y * gVacD * dtKin; vz -= z * gVacD * dtKin;
           } else {
             // Gas Giants, Ice Giants & Solar convective fluid plumes
             const b = this.pBuoy[i] / r;
-            vx += x * b * dtImp; vy += y * b * dtImp; vz += z * b * dtImp;
+            vx += x * b * dtKin; vy += y * b * dtKin; vz += z * b * dtKin;
             const gPlume = (gBodyP * 0.22) / (r * r * r + 0.05);
-            vx -= x * gPlume * dtImp; vy -= y * gPlume * dtImp; vz -= z * gPlume * dtImp;
-            const drag = Math.max(0, 1 - dtImp * 0.88);
+            vx -= x * gPlume * dtKin; vy -= y * gPlume * dtKin; vz -= z * gPlume * dtKin;
+            const drag = Math.max(0, 1 - dtKin * 0.88);
             vx *= drag; vy *= drag; vz *= drag;
-            this.pSize[i] += dtImp * Math.min(0.022, this.pSize[i] * 0.35 + 0.002);
+            this.pSize[i] += dtKin * Math.min(0.015, this.pSize[i] * 0.24 + 0.0015);
           }
         } else {
           // Resting kind 0 rock shards stay frozen on surface & cool smoothly (0 physics cost!)
           if (kind === 0.0 && this.pBounces[i] === 2) {
-            if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtImp * 0.48;
+            if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtLifeP * 0.48;
             continue;
           }
           const inOpenCutP = (this.mode === 'hemi' && z >= -0.02) || (this.mode === 'cutaway' && x >= -0.02 && z >= -0.02);
@@ -18450,10 +18456,10 @@
             const pxD = x - (this._protoCoreX || 0), pyD = y - (this._protoCoreY || 0), pzD = z - (this._protoCoreZ || 0);
             const rD = Math.hypot(pxD, pyD, pzD) || 0.1;
             const gD = gEff / (rD * rD * rD + 0.3);
-            vx -= pxD * gD * dtImp; vy -= pyD * gD * dtImp; vz -= pzD * gD * dtImp;
+            vx -= pxD * gD * dtKin; vy -= pyD * gD * dtKin; vz -= pzD * gD * dtKin;
           } else {
             const g = gEff / (r * r * r + (inOpenCutP && r < 0.96 ? 0.55 : 0.0));
-            vx -= x * g * dtImp; vy -= y * g * dtImp; vz -= z * g * dtImp;
+            vx -= x * g * dtKin; vy -= y * g * dtKin; vz -= z * g * dtKin;
           }
           if (!this.disintegrated && hasAtmoP && r < 1.12) {
             const altUnitsP = Math.max(0, r - 1.0);
@@ -18462,15 +18468,15 @@
               let kDrag;
               if (kind > 1.5) {
                 // Fine sparks & molten embers brake strongly in air (~0.6-1.2s arrest at Earth sea level!)
-                kDrag = 4.8 * atmoDragStr * rhoRelP;
+                kDrag = 5.4 * atmoDragStr * rhoRelP;
               } else {
                 // Inverse-size aerodynamic drag on rock shards (gravel brakes quickly; heavy boulders & mega-ejecta fly full arcs!)
                 const cRefD = Math.max(0.00001, cRefP || 0.005);
                 const szRel = Math.min(1.0, this.pSize[i] / Math.max(0.000005, cRefD * 0.14));
                 const smallness = 1.0 - szRel;
-                kDrag = (0.35 + smallness * smallness * 2.15) * atmoDragStr * rhoRelP;
+                kDrag = (0.42 + smallness * smallness * 2.35) * atmoDragStr * rhoRelP;
               }
-              const drag = Math.exp(-dtImp * kDrag);
+              const drag = Math.exp(-dtKin * kDrag);
               vx *= drag; vy *= drag; vz *= drag;
             }
           }
@@ -18478,7 +18484,7 @@
           if (kind === 0.0 && !this.disintegrated && hasAtmoP && r < 1.038 && r > 1.001) {
             const vRadRe = (x * vx + y * vy + z * vz) / Math.max(0.01, r);
             if (vRadRe < -0.05) {
-              this.pTemp[i] = Math.min(3200, this.pTemp[i] + Math.min(2200, Math.abs(vRadRe) * 6500) * dtImp);
+              this.pTemp[i] = Math.min(3200, this.pTemp[i] + Math.min(2200, Math.abs(vRadRe) * 6500) * dtKin);
             }
           }
           // Classify rock shards (kind 0) by true orbital mechanics: specific energy & periapsis!
@@ -18507,7 +18513,7 @@
           }
         }
 
-        x += vx * dtImp; y += vy * dtImp; z += vz * dtImp;
+        x += vx * dtKin; y += vy * dtKin; z += vz * dtKin;
         const r2 = Math.hypot(x, y, z);
 
         const inOpenCut = (this.mode === 'hemi' && z >= -0.02) || (this.mode === 'cutaway' && x >= -0.02 && z >= -0.02);
@@ -18593,7 +18599,7 @@
             }
           }
         }
-        if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtImp * 0.24;
+        if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtLifeP * 0.24;
 
         this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
         this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
@@ -24006,9 +24012,22 @@
   function setModePills(activeKey) {
     Object.entries(modeBtns).forEach(([k, b]) => {
       if (!b) return;
-      b.classList.toggle('is-active', k === activeKey);
-      b.setAttribute('aria-pressed', k === activeKey ? 'true' : 'false');
+      const isAct = (k === 'survey') ? (activeKey === 'survey' && sim.surveyPickMode) : (k === activeKey);
+      b.classList.toggle('is-active', isAct);
+      b.setAttribute('aria-pressed', (k === activeKey) ? 'true' : 'false');
     });
+    if (modeBtns.survey) {
+      if (activeKey === 'survey' && !sim.surveyPickMode) {
+        modeBtns.survey.title = 'Return to Globe View';
+        modeBtns.survey.setAttribute('aria-label', 'Return to Globe View');
+      } else if (sim.surveyPickMode) {
+        modeBtns.survey.title = 'Cancel Drop Zone Selection';
+        modeBtns.survey.setAttribute('aria-label', 'Cancel Drop Zone Selection');
+      } else {
+        modeBtns.survey.title = 'Survey Mode — Pick a drop zone and fly';
+        modeBtns.survey.setAttribute('aria-label', 'Enter Survey Mode');
+      }
+    }
     pauseViewSwitch?.querySelectorAll('.pause-view-btn').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.viewMode === activeKey);
     });
@@ -24190,7 +24209,14 @@
     if (!btn) return;
     btn.addEventListener('click', () => {
       if (key === 'survey') {
-        if (sim.mode === 'survey') return;
+        if (sim.mode === 'survey') {
+          exitSurveyToMode(sim.prevNonSurveyMode || 'globe');
+          return;
+        }
+        if (sim.surveyPickMode) {
+          cancelSurveyPickMode();
+          return;
+        }
         enterSurveyPickMode();
         return;
       }
