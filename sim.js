@@ -26629,21 +26629,28 @@
       for (const b of splashInteractiveBtns) { if (b) b.disabled = false; }
       splashOverlay?.classList.add('is-loaded', 'is-ready');
     };
-    // Keep ONLY the steady GlobaStrike logo over the opaque dark curtain until WebGL has rendered >=6 live skyline
-    // frames AND the main thread delivers 4 consecutive smooth frames (zero shader/compositor flicker!).
+    // Keep ONLY the steady GlobaStrike logo over the opaque dark curtain until logo decoded,
+    // WebGL has rendered >=10 live skyline frames, AND main thread delivers 5 smooth frames!
+    let logoDecoded = false;
+    const splashLogoEl = splashOverlay?.querySelector('.splash-logo');
+    if (splashLogoEl && typeof splashLogoEl.decode === 'function') {
+      splashLogoEl.decode().then(() => { logoDecoded = true; }).catch(() => { logoDecoded = true; });
+    } else {
+      logoDecoded = true;
+    }
     let lastT = performance.now();
     let smoothFrames = 0;
     const waitUntilSteady = (now) => {
       if (!splashVisible || splashReadyUnlocked) return;
       const dt = now - lastT;
       lastT = now;
-      if ((sim.splashRenderedFrames || 0) >= 6 && dt < 90) {
+      if (logoDecoded && (sim.splashRenderedFrames || 0) >= 10 && dt < 75) {
         smoothFrames++;
-        if (smoothFrames >= 4) {
+        if (smoothFrames >= 5) {
           unlockSplashReady();
           return;
         }
-      } else if (dt >= 90) {
+      } else if (dt >= 75) {
         smoothFrames = 0;
       }
       requestAnimationFrame(waitUntilSteady);
@@ -27825,7 +27832,8 @@
     sim.render();
     pollTutorialAutoAdvance();
     const frameMs = performance.now() - t0;
-    if (active) {
+    // Never resize WebGL canvas for dynamic DPR during Splash Title Screen (resizing clears the framebuffer and causes a visible flicker!)
+    if (active && !sim.splashBackdrop) {
       frameMsEma = frameMsEma * 0.88 + Math.min(60, Math.max(frameMs, elapsed * 0.90)) * 0.12;
       if (frameMsEma > 19.5 && dynamicDprScale > 0.65 && (now - lastDprAdjustT) > 600) {
         dynamicDprScale = Math.max(0.65, +(dynamicDprScale - 0.10).toFixed(2));
@@ -27836,6 +27844,9 @@
         applySimResolution();
         lastDprAdjustT = now;
       }
+    } else if (sim.splashBackdrop) {
+      frameMsEma = 16.0;
+      lastDprAdjustT = now;
     }
 
     // Sync live Survey speed readout, 5-gear bead string & contextual [- / Stop] [+] buttons smoothly every frame (only touches DOM when changed!)
