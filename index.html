@@ -120,7 +120,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=53" />
+  <link rel="stylesheet" href="style.css?v=54" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -159,48 +159,17 @@
       </div>
     </div>
 
-    <!-- Whisper-Minimal Floating Top Bar (Always-Present 3-Button Left Stack: Menu+Logo, Survey/Globe, Telemetry) -->
+    <!-- Whisper-Minimal Floating Top Bar (Hamburger Pause Menu + Brand Logo) -->
     <header class="top-bar hud-el">
-      <div class="left-nav-stack">
-        <div class="top-left-cluster">
-          <button id="btnPauseMenu" class="g-pill icon-only-pill menu-pill-btn" aria-label="Menu &amp; Preferences" title="Menu, Preferences &amp; Controls (P)">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-              <line x1="4.5" y1="7" x2="19.5" y2="7" />
-              <line x1="4.5" y1="12" x2="19.5" y2="12" />
-              <line x1="4.5" y1="17" x2="19.5" y2="17" />
-            </svg>
-          </button>
-          <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo" draggable="false" />
-        </div>
-
-        <!-- Strike Panel Toggle (Icon in Left Stack) -->
-        <button id="btnOpenLeft" class="g-pill icon-only-pill menu-pill-btn strike-rail-btn" aria-label="Toggle Strike Panel" aria-expanded="false" title="Strike">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <circle cx="12" cy="12" r="7.5" />
-            <circle cx="12" cy="12" r="1.8" />
-            <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
+      <div class="top-left-cluster">
+        <button id="btnPauseMenu" class="menu-pill-btn" aria-label="Pause Menu &amp; Preferences" aria-expanded="false" title="Pause Menu &amp; Preferences (P)">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+            <line x1="4.5" y1="7" x2="19.5" y2="7" />
+            <line x1="4.5" y1="12" x2="19.5" y2="12" />
+            <line x1="4.5" y1="17" x2="19.5" y2="17" />
           </svg>
         </button>
-
-        <!-- Survey / Globe View Toggle -->
-        <button id="modeSurvey" class="g-pill icon-only-pill menu-pill-btn survey-rail-btn" aria-pressed="false" aria-label="Enter Survey Mode" title="Survey Mode — Pick a drop zone and fly">
-          <svg class="icon icon-survey-ship" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
-          </svg>
-          <svg class="icon icon-return-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="8.5" />
-            <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
-            <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
-            <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
-          </svg>
-        </button>
-
-        <!-- Telemetry Toggle -->
-        <button id="btnOpenRight" class="g-pill icon-only-pill menu-pill-btn telemetry-pill-btn" aria-label="Toggle Telemetry" aria-expanded="false" title="Telemetry">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
-          </svg>
-        </button>
+        <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo" draggable="false" />
       </div>
 
       <!-- Subtle Active Indicator Pill (Shown ONLY in Survey Mode when Warp Lock is actively toggled ON) -->
@@ -214,353 +183,462 @@
       </button>
     </header>
 
-    <!-- Compact Floating Left Glass Card: Impactor Controls -->
-    <aside class="glass-pane compact-card left-drawer left-panel hud-el" id="leftPanel">
+    <!-- Unified 3-Tab Rail & Expandable Floating Glass Side Panel (Strike | Survey/Globe | Telemetry) -->
+    <aside id="sideDock" class="glass-pane side-dock is-collapsed hud-el" data-active-tab="" aria-label="Simulation Tools">
       <div class="pane-surface"></div>
-      <div class="pane-content">
-        <div class="panel-header">
-          <div class="header-title-wrap">
-            <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-              <circle cx="12" cy="12" r="8" />
-              <circle cx="12" cy="12" r="2" />
-              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-            </svg>
-            <h2 id="leftPanelTitle">Strike</h2>
-          </div>
-          <button id="btnCollapseLeft" class="g-icon-btn" title="Collapse controls" aria-label="Collapse impactor panel">
-            <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 3.5L5.5 8 10 12.5" />
+      <div class="pane-content side-dock-inner">
+        <!-- Attached Left Vertical Icon Tab Rail -->
+        <nav class="side-tab-rail" role="tablist" aria-orientation="vertical" aria-label="Tool Tabs">
+          <button id="btnOpenLeft" class="side-tab-btn strike-rail-btn" type="button" role="tab" data-tab="strike" aria-selected="false" aria-controls="leftPanel" title="Strike">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="12" cy="12" r="7.5" />
+              <circle cx="12" cy="12" r="1.8" />
+              <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
             </svg>
           </button>
-        </div>
 
-        <div class="panel-body">
-          <div class="control-group world-row">
-            <div class="control-row">
-              <label for="bodySelect">Target World</label>
-            </div>
-            <div class="select-wrap">
-              <select id="bodySelect" class="glass-select" aria-label="Select Solar System Body">
-                <option value="sun">Sun</option>
-                <option value="mercury">Mercury</option>
-                <option value="venus">Venus</option>
-                <option value="earth" selected>Earth</option>
-                <option value="moon">Moon</option>
-                <option value="mars">Mars</option>
-                <option value="jupiter">Jupiter</option>
-                <option value="saturn">Saturn</option>
-                <option value="uranus">Uranus</option>
-                <option value="neptune">Neptune</option>
-              </select>
-              <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 6l4 4 4-4" />
-              </svg>
-            </div>
-          </div>
+          <button id="modeSurvey" class="side-tab-btn survey-rail-btn" type="button" role="tab" data-tab="survey" aria-selected="false" aria-controls="surveyPanel" title="Survey Mode — Pick a drop zone and fly">
+            <svg class="icon icon-survey-ship" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+            </svg>
+            <svg class="icon icon-return-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="8.5" />
+              <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+              <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
+              <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+            </svg>
+          </button>
 
-          <div class="divider world-row"></div>
+          <button id="btnOpenRight" class="side-tab-btn telemetry-pill-btn" type="button" role="tab" data-tab="telemetry" aria-selected="false" aria-controls="rightPanel" title="Telemetry">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
+            </svg>
+          </button>
+        </nav>
 
-          <div class="control-group preset-row">
-            <div class="control-row">
-              <label for="presetSelect">Scenario</label>
-            </div>
-            <div class="select-wrap">
-              <select id="presetSelect" class="glass-select" aria-label="Impactor Scenario Preset">
-                <option value="custom">Custom</option>
-                <option value="chelyabinsk">Chelyabinsk &middot; 20 m Airburst</option>
-                <option value="tunguska">Tunguska &middot; 65 m Ice Comet</option>
-                <option value="chicxulub" selected>Chicxulub &middot; 12 km Extinction</option>
-                <option value="tungsten">Tungsten Rod &middot; 8 m Penetrator</option>
-                <option value="relativistic">0.9c Sphere &middot; Relativistic</option>
-                <option value="ceres">Ceres &middot; 940 km Dwarf Planet</option>
-                <option value="moon">Moon-Sized &middot; 3,474 km Giant Impact</option>
-                <option value="neutron">Exotic Core &middot; Piercer</option>
-              </select>
-              <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 6l4 4 4-4" />
-              </svg>
-            </div>
-          </div>
+        <!-- Smoothly Expanding Panel Content Area -->
+        <div class="side-panel-viewport">
+          <div class="side-panel-track">
 
-          <div class="control-group">
-            <div class="control-row">
-              <label>Material</label>
-              <span class="val" id="valDensity">3.0 g/cm&sup3;</span>
-            </div>
-            <div class="mat-selector" id="matSelector">
-              <button class="mat-btn" data-mat="ice" title="Icy Comet (0.9 g/cm³)">Ice</button>
-              <button class="mat-btn is-active" data-mat="rock" title="Silicate (3.0 g/cm³)">Rock</button>
-              <button class="mat-btn" data-mat="iron" title="Iron-Nickel (7.9 g/cm³)">Iron</button>
-              <button class="mat-btn" data-mat="tungsten" title="Tungsten (19.3 g/cm³)">Tung</button>
-              <button class="mat-btn" data-mat="exotic" title="Degenerate Matter">Exotic</button>
-            </div>
-          </div>
+            <!-- TAB 1: Strike Controls -->
+            <section class="side-tab-pane" id="leftPanel" data-pane="strike" role="tabpanel" aria-labelledby="btnOpenLeft">
+              <div class="panel-header">
+                <div class="header-title-wrap">
+                  <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                    <circle cx="12" cy="12" r="8" />
+                    <circle cx="12" cy="12" r="2" />
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  </svg>
+                  <h2 id="leftPanelTitle">Strike</h2>
+                </div>
+                <button id="btnCollapseLeft" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse strike panel">
+                  <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3.5L5.5 8 10 12.5" />
+                  </svg>
+                </button>
+              </div>
 
-          <div class="control-group">
-            <div class="control-row">
-              <label for="sliderSize">Diameter</label>
-              <span class="val" id="valSize">12 km</span>
-            </div>
-            <input type="range" id="sliderSize" min="0" max="100" step="0.5" value="58" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-row">
-              <label for="sliderSpeed">Velocity</label>
-              <span class="val" id="valSpeed">20.0 km/s</span>
-            </div>
-            <input type="range" id="sliderSpeed" min="0" max="100" step="0.5" value="44" />
-          </div>
-
-          <div id="impactorDrawer" class="impactor-drawer">
-            <button id="btnMoreImpactor" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="moreImpactorOpts">
-              <span>Angle, Shape &amp; Details</span>
-              <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                <path d="M4 6l4 4 4-4" />
-              </svg>
-            </button>
-
-            <div id="moreImpactorOpts" class="more-opts-drawer" aria-hidden="true">
-              <div class="more-opts-inner">
-                <div class="more-opts-body">
-                  <div class="control-group">
-                    <div class="control-row">
-                      <label>Shape</label>
-                      <span class="val" id="valShape">Sphere</span>
-                    </div>
-                    <div class="shape-selector" id="shapeSelector">
-                      <button class="shape-btn is-active" data-shape="sphere" title="Sphere">
-                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5" /></svg>
-                      </button>
-                      <button class="shape-btn" data-shape="rod" title="Kinetic Rod (5.5:1 Cylinder)">
-                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="12" height="4" rx="2" transform="rotate(-35 9 9)" /></svg>
-                      </button>
-                      <button class="shape-btn" data-shape="cube" title="Monolithic Cube">
-                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><polygon points="9,2.8 14.4,5.8 14.4,12.2 9,15.2 3.6,12.2 3.6,5.8" /><path d="M9 8.8v6.4M9 8.8l5.4-3M9 8.8l-5.4-3" opacity="0.55" /></svg>
-                      </button>
-                      <button class="shape-btn" data-shape="disc" title="Flat Disc / Plate (4:1)">
-                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="9" cy="9" rx="6.5" ry="2.6" /></svg>
-                      </button>
-                      <button class="shape-btn" data-shape="fragment" title="Jagged Irregular Boulder">
-                        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="9,2.8 14.2,5.6 15,11.6 9.8,15.2 4.2,12.8 3.5,6.8" /></svg>
-                      </button>
-                    </div>
+              <div class="panel-body">
+                <div class="control-group world-row">
+                  <div class="control-row">
+                    <label for="bodySelect">Target World</label>
                   </div>
-
-                  <div class="control-group is-disabled" id="orientGroup">
-                    <div class="control-row">
-                      <label for="sliderShapePitch">Shape Rotation</label>
-                      <span class="pitch-row-right">
-                        <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
-                        <span class="val" id="valShapePitch">Symmetric</span>
-                      </span>
-                    </div>
-                    <input type="range" id="sliderShapePitch" min="-90" max="90" step="1" value="0" />
+                  <div class="select-wrap">
+                    <select id="bodySelect" class="glass-select" aria-label="Select Solar System Body">
+                      <option value="sun">Sun</option>
+                      <option value="mercury">Mercury</option>
+                      <option value="venus">Venus</option>
+                      <option value="earth" selected>Earth</option>
+                      <option value="moon">Moon</option>
+                      <option value="mars">Mars</option>
+                      <option value="jupiter">Jupiter</option>
+                      <option value="saturn">Saturn</option>
+                      <option value="uranus">Uranus</option>
+                      <option value="neptune">Neptune</option>
+                    </select>
+                    <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 6l4 4 4-4" />
+                    </svg>
                   </div>
+                </div>
 
-                  <div class="impact-geom-wrap">
-                    <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
+                <div class="divider world-row"></div>
+
+                <div class="control-group preset-row">
+                  <div class="control-row">
+                    <label for="presetSelect">Scenario</label>
                   </div>
-
-                  <div class="control-group">
-                    <div class="control-row">
-                      <label for="sliderAngle">Approach Angle</label>
-                      <span class="val" id="valAngle">55&deg; &middot; Oblique</span>
-                    </div>
-                    <input type="range" id="sliderAngle" min="5" max="90" step="1" value="55" />
+                  <div class="select-wrap">
+                    <select id="presetSelect" class="glass-select" aria-label="Impactor Scenario Preset">
+                      <option value="custom">Custom</option>
+                      <option value="chelyabinsk">Chelyabinsk &middot; 20 m Airburst</option>
+                      <option value="tunguska">Tunguska &middot; 65 m Ice Comet</option>
+                      <option value="chicxulub" selected>Chicxulub &middot; 12 km Extinction</option>
+                      <option value="tungsten">Tungsten Rod &middot; 8 m Penetrator</option>
+                      <option value="relativistic">0.9c Sphere &middot; Relativistic</option>
+                      <option value="ceres">Ceres &middot; 940 km Dwarf Planet</option>
+                      <option value="moon">Moon-Sized &middot; 3,474 km Giant Impact</option>
+                      <option value="neutron">Exotic Core &middot; Piercer</option>
+                    </select>
+                    <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 6l4 4 4-4" />
+                    </svg>
                   </div>
+                </div>
 
-                  <div class="control-group countdown-group">
-                    <div class="control-row">
-                      <label for="inputCountdownSec">Countdown</label>
-                      <div class="countdown-inputs" role="group" aria-label="Strike Countdown Duration">
-                        <label class="cd-field">
-                          <input type="number" id="inputCountdownMin" class="cd-num" min="0" max="59" step="1" value="0" inputmode="numeric" aria-label="Countdown minutes" />
-                          <span>m</span>
-                        </label>
-                        <span class="cd-sep">:</span>
-                        <label class="cd-field">
-                          <input type="number" id="inputCountdownSec" class="cd-num" min="0" max="59" step="1" value="3" inputmode="numeric" aria-label="Countdown seconds" />
-                          <span>s</span>
-                        </label>
+                <div class="control-group">
+                  <div class="control-row">
+                    <label>Material</label>
+                    <span class="val" id="valDensity">3.0 g/cm&sup3;</span>
+                  </div>
+                  <div class="mat-selector" id="matSelector">
+                    <button class="mat-btn" data-mat="ice" title="Icy Comet (0.9 g/cm³)">Ice</button>
+                    <button class="mat-btn is-active" data-mat="rock" title="Silicate (3.0 g/cm³)">Rock</button>
+                    <button class="mat-btn" data-mat="iron" title="Iron-Nickel (7.9 g/cm³)">Iron</button>
+                    <button class="mat-btn" data-mat="tungsten" title="Tungsten (19.3 g/cm³)">Tung</button>
+                    <button class="mat-btn" data-mat="exotic" title="Degenerate Matter">Exotic</button>
+                  </div>
+                </div>
+
+                <div class="control-group">
+                  <div class="control-row">
+                    <label for="sliderSize">Diameter</label>
+                    <span class="val" id="valSize">12 km</span>
+                  </div>
+                  <input type="range" id="sliderSize" min="0" max="100" step="0.5" value="58" />
+                </div>
+
+                <div class="control-group">
+                  <div class="control-row">
+                    <label for="sliderSpeed">Velocity</label>
+                    <span class="val" id="valSpeed">20.0 km/s</span>
+                  </div>
+                  <input type="range" id="sliderSpeed" min="0" max="100" step="0.5" value="44" />
+                </div>
+
+                <div id="impactorDrawer" class="impactor-drawer">
+                  <button id="btnMoreImpactor" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="moreImpactorOpts">
+                    <span>Angle, Shape &amp; Details</span>
+                    <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                      <path d="M4 6l4 4 4-4" />
+                    </svg>
+                  </button>
+
+                  <div id="moreImpactorOpts" class="more-opts-drawer" aria-hidden="true">
+                    <div class="more-opts-inner">
+                      <div class="more-opts-body">
+                        <div class="control-group">
+                          <div class="control-row">
+                            <label>Shape</label>
+                            <span class="val" id="valShape">Sphere</span>
+                          </div>
+                          <div class="shape-selector" id="shapeSelector">
+                            <button class="shape-btn is-active" data-shape="sphere" title="Sphere">
+                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5" /></svg>
+                            </button>
+                            <button class="shape-btn" data-shape="rod" title="Kinetic Rod (5.5:1 Cylinder)">
+                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="12" height="4" rx="2" transform="rotate(-35 9 9)" /></svg>
+                            </button>
+                            <button class="shape-btn" data-shape="cube" title="Monolithic Cube">
+                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><polygon points="9,2.8 14.4,5.8 14.4,12.2 9,15.2 3.6,12.2 3.6,5.8" /><path d="M9 8.8v6.4M9 8.8l5.4-3M9 8.8l-5.4-3" opacity="0.55" /></svg>
+                            </button>
+                            <button class="shape-btn" data-shape="disc" title="Flat Disc / Plate (4:1)">
+                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="9" cy="9" rx="6.5" ry="2.6" /></svg>
+                            </button>
+                            <button class="shape-btn" data-shape="fragment" title="Jagged Irregular Boulder">
+                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="9,2.8 14.2,5.6 15,11.6 9.8,15.2 4.2,12.8 3.5,6.8" /></svg>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="control-group is-disabled" id="orientGroup">
+                          <div class="control-row">
+                            <label for="sliderShapePitch">Shape Rotation</label>
+                            <span class="pitch-row-right">
+                              <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
+                              <span class="val" id="valShapePitch">Symmetric</span>
+                            </span>
+                          </div>
+                          <input type="range" id="sliderShapePitch" min="-90" max="90" step="1" value="0" />
+                        </div>
+
+                        <div class="impact-geom-wrap">
+                          <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
+                        </div>
+
+                        <div class="control-group">
+                          <div class="control-row">
+                            <label for="sliderAngle">Approach Angle</label>
+                            <span class="val" id="valAngle">55&deg; &middot; Oblique</span>
+                          </div>
+                          <input type="range" id="sliderAngle" min="5" max="90" step="1" value="55" />
+                        </div>
+
+                        <div class="control-group countdown-group">
+                          <div class="control-row">
+                            <label for="inputCountdownSec">Countdown</label>
+                            <div class="countdown-inputs" role="group" aria-label="Strike Countdown Duration">
+                              <label class="cd-field">
+                                <input type="number" id="inputCountdownMin" class="cd-num" min="0" max="59" step="1" value="0" inputmode="numeric" aria-label="Countdown minutes" />
+                                <span>m</span>
+                              </label>
+                              <span class="cd-sep">:</span>
+                              <label class="cd-field">
+                                <input type="number" id="inputCountdownSec" class="cd-num" min="0" max="59" step="1" value="3" inputmode="numeric" aria-label="Countdown seconds" />
+                                <span>s</span>
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="energy-strip">
+                          <div class="es-top">
+                            <strong id="previewTnt">&mdash;</strong>
+                            <span id="previewEnergy">&mdash;</span>
+                          </div>
+                          <div class="es-meta" id="previewMeta">&mdash;</div>
+                        </div>
                       </div>
                     </div>
                   </div>
+                </div>
 
-                  <div class="energy-strip">
-                    <div class="es-top">
-                      <strong id="previewTnt">&mdash;</strong>
-                      <span id="previewEnergy">&mdash;</span>
+                <div class="launch-action-row">
+                  <button id="btnLaunch" class="g-btn g-btn-launch">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <circle cx="12" cy="12" r="7.6" />
+                      <circle cx="12" cy="12" r="2.0" fill="currentColor" stroke="none" />
+                      <path d="M12 2.2v3.0M12 18.8v3.0M2.2 12h3.0M18.8 12h3.0" />
+                    </svg>
+                    <span>Strike</span>
+                  </button>
+                  <button id="btnCancelSurveyStrike" class="g-btn launch-cancel-btn hidden" type="button" title="Cancel Armed Strike (Esc)" aria-label="Cancel Strike">
+                    <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
+                      <line x1="6" y1="6" x2="14" y2="14" />
+                      <line x1="14" y1="6" x2="6" y2="14" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB 2: Survey Drop Zone (Overview) / Globe & Flight View Controls (Survey Mode) -->
+            <section class="side-tab-pane hidden" id="surveyPanel" data-pane="survey" role="tabpanel" aria-labelledby="modeSurvey">
+              <!-- Overview State: Drop Zone Picker -->
+              <div class="survey-tab-overview">
+                <div class="panel-header">
+                  <div class="header-title-wrap">
+                    <svg class="header-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+                    </svg>
+                    <h2>Survey</h2>
+                  </div>
+                  <button id="btnCollapseSurvey" class="g-icon-btn" type="button" title="Cancel &amp; collapse" aria-label="Collapse survey panel">
+                    <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M10 3.5L5.5 8 10 12.5" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="panel-body">
+                  <div id="spawnStatusCard" class="spawn-status-card">
+                    <span class="spawn-pin-dot" aria-hidden="true"></span>
+                    <div class="spawn-info">
+                      <span class="fr-lbl">DROP ZONE</span>
+                      <strong class="fr-val accent" id="spawnZoneLabel">Click body to place beacon</strong>
                     </div>
-                    <div class="es-meta" id="previewMeta">&mdash;</div>
+                  </div>
+
+                  <div class="control-group">
+                    <div class="control-row"><label>Deploy Altitude</label></div>
+                    <div class="spawn-alt-group" role="group" aria-label="Spawn Altitude">
+                      <button class="speed-btn is-active" data-spawn-mi="0" type="button">Low Alt</button>
+                      <button class="speed-btn" data-spawn-mi="800" type="button">Orbit</button>
+                      <button id="btnSpawnLastPos" class="speed-btn spawn-last-btn hidden" type="button" title="Return to previous ship position">Last Pos</button>
+                    </div>
+                  </div>
+
+                  <div id="spawnImpactWrap" class="control-group hidden">
+                    <div class="control-row"><label for="spawnImpactSelect">Impact Site</label></div>
+                    <div class="select-wrap">
+                      <select id="spawnImpactSelect" class="glass-select spawn-impact-select" aria-label="Jump to Planet Impact Site">
+                        <option value="">Impact Sites</option>
+                      </select>
+                      <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 6l4 4 4-4" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <button id="btnConfirmSpawn" class="g-btn confirm-btn survey-fly-cta" type="button" title="Enter Survey Mode at selected beacon">
+                    <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+                    </svg>
+                    <span>Fly</span>
+                  </button>
+
+                  <p class="panel-hint">Tap globe or a crater pin to move beacon.</p>
+                </div>
+              </div>
+
+              <!-- Survey Mode State: Return to Globe & Quick Flight View Actions -->
+              <div class="survey-tab-flight">
+                <div class="panel-header">
+                  <div class="header-title-wrap">
+                    <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="8.5" />
+                      <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+                      <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
+                      <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+                    </svg>
+                    <h2>Overview</h2>
+                  </div>
+                  <button id="btnCollapseSurveyFlight" class="g-icon-btn" type="button" title="Collapse panel" aria-label="Collapse overview panel">
+                    <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M10 3.5L5.5 8 10 12.5" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="panel-body">
+                  <div class="spawn-status-card flight-loc-card">
+                    <span class="spawn-pin-dot" aria-hidden="true"></span>
+                    <div class="spawn-info">
+                      <span class="fr-lbl">ACTIVE CRAFT</span>
+                      <strong class="fr-val accent" id="flightTabLoc">Earth &middot; Low Alt</strong>
+                    </div>
+                  </div>
+
+                  <button id="btnExitSurvey" class="g-btn return-globe-btn" type="button" title="Return to Globe View">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="8.5" />
+                      <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+                      <line x1="3.8" y1="9.5" x2="20.2" y2="9.5" />
+                      <line x1="3.8" y1="14.5" x2="20.2" y2="14.5" />
+                    </svg>
+                    <span>Return to Globe</span>
+                  </button>
+
+                  <div class="control-group">
+                    <div class="control-row"><label>Jump to View</label></div>
+                    <div id="surveyViewSwitch" class="survey-view-grid" role="group" aria-label="Switch to Overview Mode">
+                      <button type="button" class="pause-view-btn" data-view-mode="globe"><span>Globe</span></button>
+                      <button type="button" class="pause-view-btn" data-view-mode="cutaway"><span>Cutaway</span></button>
+                      <button type="button" class="pause-view-btn" data-view-mode="hemi"><span>Slice</span></button>
+                      <button type="button" class="pause-view-btn" data-view-mode="horizon"><span>Horizon</span></button>
+                    </div>
+                  </div>
+
+                  <div class="divider"></div>
+
+                  <div class="flight-quick-row">
+                    <button id="btnPanelLevelShip" class="g-btn flight-quick-btn" type="button" title="Flatten Horizon (L)">Level (L)</button>
+                    <button id="btnPanelResetWorld" class="g-btn flight-quick-btn danger-btn" type="button" title="Rebuild Planet (R)">Rebuild</button>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+            </section>
 
-          <div class="launch-action-row">
-            <button id="btnLaunch" class="g-btn g-btn-launch">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                <circle cx="12" cy="12" r="7.6" />
-                <circle cx="12" cy="12" r="2.0" fill="currentColor" stroke="none" />
-                <path d="M12 2.2v3.0M12 18.8v3.0M2.2 12h3.0M18.8 12h3.0" />
-              </svg>
-              <span>Strike</span>
-            </button>
-            <button id="btnCancelSurveyStrike" class="g-btn launch-cancel-btn hidden" type="button" title="Cancel Armed Strike (Esc)" aria-label="Cancel Strike">
-              <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
-                <line x1="6" y1="6" x2="14" y2="14" />
-                <line x1="14" y1="6" x2="6" y2="14" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Compact Floating Left Glass Card: Live Telemetry + Folded Layer Legend (Unified Left Drawer Slot) -->
-    <aside class="glass-pane compact-card left-drawer right-panel collapsed hud-el" id="rightPanel">
-      <div class="pane-surface"></div>
-      <div class="pane-content">
-        <div class="panel-header">
-          <div class="header-title-wrap">
-            <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
-            </svg>
-            <h2>Telemetry</h2>
-            <span class="status-badge" id="cataclysmBadge">Stable</span>
-          </div>
-          <button id="btnCollapseRight" class="g-icon-btn" title="Collapse telemetry" aria-label="Collapse telemetry panel">
-            <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 3.5L5.5 8 10 12.5" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="panel-body">
-          <div class="metric-grid">
-            <div class="metric-card" id="metricPrimaryCard">
-              <span class="m-label" id="metricPrimaryLabel">Crust</span>
-              <span class="m-val" id="statCrust">100%</span>
-              <div class="m-bar"><div class="m-fill crust" id="barCrust" style="width:100%"></div></div>
-            </div>
-            <div class="metric-card" id="metricOceanCard">
-              <span class="m-label" id="metricSecondaryLabel">Oceans</span>
-              <span class="m-val" id="statOcean">100%</span>
-              <div class="m-bar"><div class="m-fill ocean" id="barOcean" style="width:100%"></div></div>
-            </div>
-            <div class="metric-card">
-              <span class="m-label">Atmosphere</span>
-              <span class="m-val" id="statAtmo">100%</span>
-              <div class="m-bar"><div class="m-fill atmo" id="barAtmo" style="width:100%"></div></div>
-            </div>
-            <div class="metric-card">
-              <span class="m-label">Core</span>
-              <span class="m-val" id="statCore">100%</span>
-              <div class="m-bar"><div class="m-fill core" id="barCore" style="width:100%"></div></div>
-            </div>
-          </div>
-
-          <div class="telemetry-stats">
-            <div class="t-row"><span>Peak Temp</span><strong id="statPeakTemp">9,800 &deg;F</strong></div>
-            <div class="t-row"><span>Binding E</span><strong id="statBinding">0.0%</strong></div>
-            <div class="t-row"><span>Orbit / Esc</span><strong id="statOrbital">0 / 0</strong></div>
-          </div>
-
-          <div class="tel-controls" aria-label="Telemetry Overlays and Navigation">
-            <div class="tel-ctrl-row">
-              <span>Thermal FLIR</span>
-              <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
-                <span class="pref-thumb"></span>
-              </button>
-            </div>
-            <div class="tel-ctrl-row">
-              <span>Impact Pins</span>
-              <button id="telPins" class="pref-switch tel-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle Impact Pins">
-                <span class="pref-thumb"></span>
-              </button>
-            </div>
-            <div class="tel-ctrl-row">
-              <span>Impact Data</span>
-              <button id="telImpactData" class="pref-switch tel-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle Impact Data Rings">
-                <span class="pref-thumb"></span>
-              </button>
-            </div>
-            <div class="tel-ctrl-row tel-ctrl-col">
-              <span>Space Nav</span>
-              <div id="telSpaceNav" class="pref-segmented tel-segmented" role="group" aria-label="Space Navigation Mode">
-                <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
-                <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
-                <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+            <!-- TAB 3: Live Telemetry + Folded Layer Legend -->
+            <section class="side-tab-pane hidden" id="rightPanel" data-pane="telemetry" role="tabpanel" aria-labelledby="btnOpenRight">
+              <div class="panel-header">
+                <div class="header-title-wrap">
+                  <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
+                  </svg>
+                  <h2>Telemetry</h2>
+                  <span class="status-badge" id="cataclysmBadge">Stable</span>
+                </div>
+                <button id="btnCollapseRight" class="g-icon-btn" type="button" title="Collapse telemetry" aria-label="Collapse telemetry panel">
+                  <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3.5L5.5 8 10 12.5" />
+                  </svg>
+                </button>
               </div>
-            </div>
+
+              <div class="panel-body">
+                <div class="metric-grid">
+                  <div class="metric-card" id="metricPrimaryCard">
+                    <span class="m-label" id="metricPrimaryLabel">Crust</span>
+                    <span class="m-val" id="statCrust">100%</span>
+                    <div class="m-bar"><div class="m-fill crust" id="barCrust" style="width:100%"></div></div>
+                  </div>
+                  <div class="metric-card" id="metricOceanCard">
+                    <span class="m-label" id="metricSecondaryLabel">Oceans</span>
+                    <span class="m-val" id="statOcean">100%</span>
+                    <div class="m-bar"><div class="m-fill ocean" id="barOcean" style="width:100%"></div></div>
+                  </div>
+                  <div class="metric-card">
+                    <span class="m-label">Atmosphere</span>
+                    <span class="m-val" id="statAtmo">100%</span>
+                    <div class="m-bar"><div class="m-fill atmo" id="barAtmo" style="width:100%"></div></div>
+                  </div>
+                  <div class="metric-card">
+                    <span class="m-label">Core</span>
+                    <span class="m-val" id="statCore">100%</span>
+                    <div class="m-bar"><div class="m-fill core" id="barCore" style="width:100%"></div></div>
+                  </div>
+                </div>
+
+                <div class="telemetry-stats">
+                  <div class="t-row"><span>Peak Temp</span><strong id="statPeakTemp">9,800 &deg;F</strong></div>
+                  <div class="t-row"><span>Binding E</span><strong id="statBinding">0.0%</strong></div>
+                  <div class="t-row"><span>Orbit / Esc</span><strong id="statOrbital">0 / 0</strong></div>
+                </div>
+
+                <div class="tel-controls" aria-label="Telemetry Overlays and Navigation">
+                  <div class="tel-ctrl-row">
+                    <span>Thermal FLIR</span>
+                    <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+                  <div class="tel-ctrl-row">
+                    <span>Impact Pins</span>
+                    <button id="telPins" class="pref-switch tel-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle Impact Pins">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+                  <div class="tel-ctrl-row">
+                    <span>Impact Data</span>
+                    <button id="telImpactData" class="pref-switch tel-switch" type="button" role="switch" aria-checked="true" aria-label="Toggle Impact Data Rings">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+                  <div class="tel-ctrl-row tel-ctrl-col">
+                    <span>Space Nav</span>
+                    <div id="telSpaceNav" class="pref-segmented tel-segmented" role="group" aria-label="Space Navigation Mode">
+                      <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
+                      <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
+                      <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+                    </div>
+                  </div>
+                </div>
+
+                <button id="btnLegendToggle" class="legend-toggle" aria-expanded="false">
+                  <span id="legendToggleLabel">Layers &amp; Seismic</span>
+                  <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
+
+                <ul class="layer-legend hidden" id="layerLegend">
+                  <li><span class="swatch" style="background:radial-gradient(circle,#fffbe0,#ffd25a)"></span><b>Inner Core</b><span>Solid &middot; vP 11.2</span></li>
+                  <li><span class="swatch" style="background:#ff8c1a"></span><b>Outer Core</b><span>Liquid &middot; vS 0.0</span></li>
+                  <li><span class="swatch" style="background:#c43414"></span><b>Lower Mantle</b><span>vP 12.6 / vS 6.8</span></li>
+                  <li><span class="swatch" style="background:#7a1f16"></span><b>Upper Mantle</b><span>vP 8.5 / vS 4.6</span></li>
+                  <li><span class="swatch" style="background:linear-gradient(135deg,#3e8046,#6e675e)"></span><b>Crust</b><span>vP 6.2 / vS 3.6</span></li>
+                  <li><span class="swatch" style="background:#1677c2"></span><b>Oceans</b><span>59 &deg;F &middot; Liquid</span></li>
+                  <li><span class="swatch" style="background:#eef5fc"></span><b>Clouds</b><span>Troposphere</span></li>
+                  <li><span class="swatch" style="background:linear-gradient(135deg,#38a1ff,#102a63)"></span><b>Atmosphere</b><span>Rayleigh Rim</span></li>
+                </ul>
+              </div>
+            </section>
+
           </div>
-
-          <button id="btnLegendToggle" class="legend-toggle" aria-expanded="false">
-            <span id="legendToggleLabel">Layers &amp; Seismic</span>
-            <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-          </button>
-
-          <ul class="layer-legend hidden" id="layerLegend">
-            <li><span class="swatch" style="background:radial-gradient(circle,#fffbe0,#ffd25a)"></span><b>Inner Core</b><span>Solid &middot; vP 11.2</span></li>
-            <li><span class="swatch" style="background:#ff8c1a"></span><b>Outer Core</b><span>Liquid &middot; vS 0.0</span></li>
-            <li><span class="swatch" style="background:#c43414"></span><b>Lower Mantle</b><span>vP 12.6 / vS 6.8</span></li>
-            <li><span class="swatch" style="background:#7a1f16"></span><b>Upper Mantle</b><span>vP 8.5 / vS 4.6</span></li>
-            <li><span class="swatch" style="background:linear-gradient(135deg,#3e8046,#6e675e)"></span><b>Crust</b><span>vP 6.2 / vS 3.6</span></li>
-            <li><span class="swatch" style="background:#1677c2"></span><b>Oceans</b><span>288 K &middot; Liquid</span></li>
-            <li><span class="swatch" style="background:#eef5fc"></span><b>Clouds</b><span>Troposphere</span></li>
-            <li><span class="swatch" style="background:linear-gradient(135deg,#38a1ff,#102a63)"></span><b>Atmosphere</b><span>Rayleigh Rim</span></li>
-          </ul>
         </div>
       </div>
     </aside>
-
-    <!-- Survey Spawn Picker Confirmation Bar (Shown when choosing drop point on Globe) -->
-    <div id="surveySpawnBar" class="glass-pane survey-spawn-bar hud-el hidden" aria-label="Choose Survey Spawn Location">
-      <div class="pane-surface"></div>
-      <div class="pane-content spawn-bar-inner">
-        <div class="spawn-target-block">
-          <span class="spawn-pin-dot" aria-hidden="true"></span>
-          <div class="spawn-info">
-            <span class="fr-lbl">DROP ZONE</span>
-            <strong class="fr-val accent" id="spawnZoneLabel">Click body to place beacon</strong>
-          </div>
-        </div>
-        <div id="spawnImpactWrap" class="spawn-impact-wrap hidden">
-          <div class="select-wrap spawn-impact-select-wrap">
-            <select id="spawnImpactSelect" class="glass-select spawn-impact-select" aria-label="Jump to Planet Impact Site">
-              <option value="">Impact Sites</option>
-            </select>
-            <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 6l4 4 4-4" />
-            </svg>
-          </div>
-        </div>
-        <div class="spawn-alt-group" role="group" aria-label="Spawn Altitude">
-          <button class="speed-btn is-active" data-spawn-mi="0" type="button">Low Alt</button>
-          <button class="speed-btn" data-spawn-mi="800" type="button">Orbit</button>
-          <button id="btnSpawnLastPos" class="speed-btn spawn-last-btn hidden" type="button" title="Return to previous ship position">Last Pos</button>
-        </div>
-        <span class="dock-divider" aria-hidden="true"></span>
-        <div class="spawn-actions">
-          <button id="btnConfirmSpawn" class="dock-btn confirm-btn" type="button" title="Enter Survey Mode at selected beacon">
-            <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
-            </svg>
-            <span>Fly</span>
-          </button>
-          <button id="btnCancelSpawn" class="dock-btn dock-icon-only spawn-cancel-btn" type="button" title="Cancel Survey Selection (Esc)" aria-label="Cancel Survey Selection">
-            <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round">
-              <line x1="6" y1="6" x2="14" y2="14" />
-              <line x1="14" y1="6" x2="6" y2="14" />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
 
     <!-- Minimal Starfield / Elite Style Survey Speed Pill (Shown only in Survey Mode) -->
     <div id="surveyDock" class="survey-dock-wrap hud-el hidden" aria-label="Survey Craft Speed and Controls">
@@ -684,209 +762,238 @@
       </div>
     </div>
 
-    <!-- Compact Floating Left Glass Card: Menu, Settings & Controls (Unified Left Drawer Slot) -->
-    <aside id="pauseOverlay" class="glass-pane compact-card left-drawer menu-panel collapsed hud-el" aria-label="Menu &amp; Preferences">
-      <div class="pane-surface"></div>
-      <div class="pane-content">
-        <div class="panel-header">
-          <div class="header-title-wrap">
-            <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-              <line x1="4.5" y1="7" x2="19.5" y2="7" />
-              <line x1="4.5" y1="12" x2="19.5" y2="12" />
-              <line x1="4.5" y1="17" x2="19.5" y2="17" />
-            </svg>
-            <h2>Menu</h2>
+    <!-- Glassed Centered Pause Screen & Preferences Modal (Truly pauses simulation while open) -->
+    <div id="pauseOverlay" class="pause-overlay hidden" role="dialog" aria-modal="true" aria-label="GlobaStrike Pause &amp; Preferences">
+      <div class="glass-pane pause-card">
+        <div class="pane-surface"></div>
+        <div class="pane-content">
+          <div class="pause-header">
+            <div class="pause-brand-wrap">
+              <img src="globastrike-logo.png" alt="GlobaStrike" class="brand-logo pause-brand-logo" draggable="false" />
+            </div>
+            <button id="btnPauseClose" class="g-icon-btn" type="button" title="Resume Simulation" aria-label="Close Pause Menu">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
+              </svg>
+            </button>
           </div>
-          <button id="btnPauseClose" class="g-icon-btn" title="Collapse menu" aria-label="Collapse menu">
-            <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 3.5L5.5 8 10 12.5" />
-            </svg>
-          </button>
-        </div>
 
-        <div id="pauseTabs" class="pause-tabs" role="tablist" aria-label="Menu Sections">
-          <button type="button" class="pause-tab is-active" data-pause-tab="settings" role="tab" aria-selected="true">Settings</button>
-          <button type="button" class="pause-tab" data-pause-tab="controls" role="tab" aria-selected="false">Controls</button>
-        </div>
+          <div id="pauseTabs" class="pause-tabs" role="tablist" aria-label="Pause Menu Sections">
+            <button type="button" class="pause-tab is-active" data-pause-tab="settings" role="tab" aria-selected="true">Settings</button>
+            <button type="button" class="pause-tab" data-pause-tab="controls" role="tab" aria-selected="false">Controls</button>
+          </div>
 
-        <div class="panel-body menu-panel-body">
-          <!-- Tab 1: Settings (3D Planet View + Target World + Space Nav + Visual & Audio Preferences) -->
-          <div class="pause-tab-pane" data-pause-pane="settings">
-            <div class="control-group">
-              <div class="control-row"><label>3D Planet View</label></div>
-              <div id="pauseViewSwitch" class="pause-view-grid" role="group" aria-label="3D Planet View">
-                <button type="button" class="pause-view-btn is-active" data-view-mode="globe">
-                  <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="8.8" />
-                    <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
-                    <path d="M3.6 9h16.8M3.6 15h16.8" />
-                  </svg>
-                  <span>Globe</span>
-                </button>
-                <button type="button" class="pause-view-btn" data-view-mode="cutaway">
-                  <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
-                    <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
-                  </svg>
-                  <span>Cutaway</span>
-                </button>
-                <button type="button" class="pause-view-btn" data-view-mode="hemi">
-                  <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="8.8" />
-                    <circle cx="12" cy="12" r="5.3" opacity="0.72" />
-                    <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
-                  </svg>
-                  <span>Slice</span>
-                </button>
-                <button type="button" class="pause-view-btn" data-view-mode="horizon">
-                  <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 16.5h18" />
-                    <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
-                    <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
-                  </svg>
-                  <span>Horizon</span>
-                </button>
+          <div class="pause-body">
+            <!-- Tab 1: Settings -->
+            <div class="pause-tab-pane" data-pause-pane="settings">
+              <div class="pause-section">
+                <h3 class="pause-section-title">3D Planet View</h3>
+                <div id="pauseViewSwitch" class="pause-view-grid" role="group" aria-label="3D Planet View">
+                  <button type="button" class="pause-view-btn is-active" data-view-mode="globe">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="8.8" />
+                      <ellipse cx="12" cy="12" rx="4.0" ry="8.8" />
+                      <path d="M3.6 9h16.8M3.6 15h16.8" />
+                    </svg>
+                    <span>Globe</span>
+                  </button>
+                  <button type="button" class="pause-view-btn" data-view-mode="cutaway">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 12L19.6 7.6A8.8 8.8 0 1 0 19.6 16.4Z" />
+                      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" opacity="0.75" />
+                    </svg>
+                    <span>Cutaway</span>
+                  </button>
+                  <button type="button" class="pause-view-btn" data-view-mode="hemi">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="8.8" />
+                      <circle cx="12" cy="12" r="5.3" opacity="0.72" />
+                      <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span>Slice</span>
+                  </button>
+                  <button type="button" class="pause-view-btn" data-view-mode="horizon">
+                    <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 16.5h18" />
+                      <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
+                      <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
+                    </svg>
+                    <span>Horizon</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="pause-section">
+                <h3 class="pause-section-title">World &amp; Preferences</h3>
+                <div class="pref-list">
+                  <div class="pref-row pref-world-row">
+                    <div class="pref-copy">
+                      <label for="pauseBodySelect"><strong>Target World</strong></label>
+                    </div>
+                    <div class="select-wrap pause-select-wrap">
+                      <select id="pauseBodySelect" class="glass-select" aria-label="Target World">
+                        <option value="sun">Sun</option>
+                        <option value="mercury">Mercury</option>
+                        <option value="venus">Venus</option>
+                        <option value="earth" selected>Earth</option>
+                        <option value="moon">Moon</option>
+                        <option value="mars">Mars</option>
+                        <option value="jupiter">Jupiter</option>
+                        <option value="saturn">Saturn</option>
+                        <option value="uranus">Uranus</option>
+                        <option value="neptune">Neptune</option>
+                      </select>
+                      <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 6l4 4 4-4" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Sim Speed</strong>
+                      <span>Playback time scale</span>
+                    </div>
+                    <div id="prefSpeed" class="pref-segmented" role="group" aria-label="Simulation Speed">
+                      <button type="button" class="pref-seg-btn" data-speed="0.25">0.25&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="0.5">0.5&times;</button>
+                      <button type="button" class="pref-seg-btn is-active" data-speed="1">1&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="2">2&times;</button>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Units</strong>
+                      <span>Metric or Imperial</span>
+                    </div>
+                    <div id="prefUnits" class="pref-segmented" role="group" aria-label="Measurement Units">
+                      <button type="button" class="pref-seg-btn is-active" data-units="km">km</button>
+                      <button type="button" class="pref-seg-btn" data-units="mi">mi</button>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Temperature</strong>
+                      <span>HUD &amp; telemetry scale</span>
+                    </div>
+                    <div id="prefTempUnits" class="pref-segmented" role="group" aria-label="Temperature Units">
+                      <button type="button" class="pref-seg-btn is-active" data-temp="F">&deg;F</button>
+                      <button type="button" class="pref-seg-btn" data-temp="C">&deg;C</button>
+                      <button type="button" class="pref-seg-btn" data-temp="K">K</button>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Space Nav</strong>
+                      <span>Body tags &amp; warp lock</span>
+                    </div>
+                    <div id="prefSpaceNav" class="pref-segmented" role="group" aria-label="Space Navigation Mode">
+                      <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
+                      <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
+                      <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Thermal FLIR</strong>
+                    </div>
+                    <button id="prefThermal" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Audio</strong>
+                    </div>
+                    <button id="prefSound" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Engine and Impact Audio">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+
+                  <div id="prefSoundLabRow" class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Sound Studio</strong>
+                      <span>Standalone SFX &amp; preset editor</span>
+                    </div>
+                    <button id="btnOpenSoundLab" class="dock-btn sound-lab-launch-btn" type="button">Open Studio</button>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Tutorials</strong>
+                    </div>
+                    <div class="pref-tut-btns">
+                      <button id="btnMenuTutStrike" class="dock-btn sound-lab-launch-btn" type="button">Strike</button>
+                      <button id="btnMenuTutSurvey" class="dock-btn sound-lab-launch-btn" type="button">Survey</button>
+                    </div>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
+                      <strong>Cinema Mode</strong>
+                    </div>
+                    <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="control-group">
-              <div class="control-row"><label for="pauseBodySelect">Target World</label></div>
-              <div class="select-wrap">
-                <select id="pauseBodySelect" class="glass-select" aria-label="Target World">
-                  <option value="sun">Sun</option>
-                  <option value="mercury">Mercury</option>
-                  <option value="venus">Venus</option>
-                  <option value="earth" selected>Earth</option>
-                  <option value="moon">Moon</option>
-                  <option value="mars">Mars</option>
-                  <option value="jupiter">Jupiter</option>
-                  <option value="saturn">Saturn</option>
-                  <option value="uranus">Uranus</option>
-                  <option value="neptune">Neptune</option>
-                </select>
-                <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
-              </div>
+            <!-- Tab 2: Controls -->
+            <div class="pause-tab-pane hidden" data-pause-pane="controls">
+              <table class="controls-table" aria-label="Keyboard, Mouse and Touch Controls">
+                <thead>
+                  <tr><th>Action</th><th>Input</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="ct-group"><th colspan="2">Survey Flight</th></tr>
+                  <tr><td>Throttle Up / Down</td><td><kbd>W</kbd> <kbd>S</kbd></td></tr>
+                  <tr><td>Roll Left / Right</td><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
+                  <tr><td>Turn Left / Right</td><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td></tr>
+                  <tr><td>Pitch Up / Down</td><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td></tr>
+                  <tr><td>Takeoff / Boost</td><td><kbd>Space</kbd></td></tr>
+                  <tr><td>Stop / Hover Brake</td><td><kbd>X</kbd></td></tr>
+                  <tr><td>Flatten Horizon</td><td><kbd>L</kbd></td></tr>
+                  <tr><td>Arm / Confirm Strike</td><td><kbd>F</kbd></td></tr>
+                  <tr class="ct-group"><th colspan="2">Overview &amp; System</th></tr>
+                  <tr><td>Orbit / Zoom / Strike</td><td>Drag &middot; Scroll &middot; Click</td></tr>
+                  <tr><td>Move Sun</td><td><kbd>Shift</kbd>+Drag</td></tr>
+                  <tr><td>Pause / Rebuild</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
+                  <tr><td>Audio / HUD / Menu</td><td><kbd>M</kbd> &middot; <kbd>H</kbd> &middot; <kbd>P</kbd>/<kbd>Esc</kbd></td></tr>
+                  <tr class="ct-group"><th colspan="2">Touch</th></tr>
+                  <tr><td>Steer &amp; Roll</td><td>Left Stick &middot; Right Roll</td></tr>
+                  <tr><td>Zoom &amp; Sun</td><td>Pinch &middot; 2-Finger Drag</td></tr>
+                </tbody>
+              </table>
             </div>
+          </div>
 
-            <div class="divider"></div>
-
-            <div class="tel-controls menu-controls-list">
-              <div class="tel-ctrl-row tel-ctrl-col">
-                <span>Sim Speed</span>
-                <div id="prefSpeed" class="pref-segmented menu-seg-4" role="group" aria-label="Simulation Speed">
-                  <button type="button" class="pref-seg-btn" data-speed="0.25">0.25&times;</button>
-                  <button type="button" class="pref-seg-btn" data-speed="0.5">0.5&times;</button>
-                  <button type="button" class="pref-seg-btn is-active" data-speed="1">1&times;</button>
-                  <button type="button" class="pref-seg-btn" data-speed="2">2&times;</button>
-                </div>
-              </div>
-
-              <div class="tel-ctrl-row">
-                <span>Units</span>
-                <div id="prefUnits" class="pref-segmented" role="group" aria-label="Measurement Units">
-                  <button type="button" class="pref-seg-btn is-active" data-units="km">km</button>
-                  <button type="button" class="pref-seg-btn" data-units="mi">mi</button>
-                </div>
-              </div>
-
-              <div class="tel-ctrl-row">
-                <span>Temperature</span>
-                <div id="prefTempUnits" class="pref-segmented" role="group" aria-label="Temperature Units">
-                  <button type="button" class="pref-seg-btn is-active" data-temp="F">&deg;F</button>
-                  <button type="button" class="pref-seg-btn" data-temp="C">&deg;C</button>
-                  <button type="button" class="pref-seg-btn" data-temp="K">K</button>
-                </div>
-              </div>
-
-              <div class="tel-ctrl-row tel-ctrl-col">
-                <span>Space Nav</span>
-                <div id="prefSpaceNav" class="pref-segmented tel-segmented" role="group" aria-label="Space Navigation Mode">
-                  <button type="button" class="pref-seg-btn is-active" data-nav="off">Off</button>
-                  <button type="button" class="pref-seg-btn" data-nav="tags">Tags</button>
-                  <button type="button" class="pref-seg-btn" data-nav="warp">Warp</button>
-                </div>
-              </div>
-
-              <div class="tel-ctrl-row">
-                <span>Thermal FLIR</span>
-                <button id="prefThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
-                  <span class="pref-thumb"></span>
-                </button>
-              </div>
-
-              <div class="tel-ctrl-row">
-                <span>Audio</span>
-                <button id="prefSound" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Engine and Impact Audio">
-                  <span class="pref-thumb"></span>
-                </button>
-              </div>
-
-              <div class="tel-ctrl-row">
-                <span>Cinema Mode</span>
-                <button id="prefCinema" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
-                  <span class="pref-thumb"></span>
-                </button>
-              </div>
-
-              <div id="prefSoundLabRow" class="tel-ctrl-row">
-                <span>Sound Studio</span>
-                <button id="btnOpenSoundLab" class="dock-btn sound-lab-launch-btn" type="button">Open</button>
-              </div>
-
-              <div class="tel-ctrl-row">
-                <span>Tutorials</span>
-                <div class="pref-tut-btns">
-                  <button id="btnMenuTutStrike" class="dock-btn sound-lab-launch-btn" type="button">Strike</button>
-                  <button id="btnMenuTutSurvey" class="dock-btn sound-lab-launch-btn" type="button">Survey</button>
-                </div>
-              </div>
+          <div class="pause-footer">
+            <div class="pause-footer-left">
+              <span class="pause-perf-meta" id="statPerf">Eco &middot; 30 fps</span>
+              <button id="btnPauseLegal" class="pause-legal-link" type="button">Credits &amp; Legal</button>
             </div>
-
-            <div class="menu-drawer-footer">
-              <div class="menu-footer-meta">
-                <span class="pause-perf-meta" id="statPerf">Eco &middot; 30 fps</span>
-                <button id="btnPauseLegal" class="pause-legal-link" type="button">Credits &amp; Legal</button>
-              </div>
-              <button id="btnPauseReset" class="g-btn pause-reset-btn danger-btn menu-reset-btn" type="button">
+            <div class="pause-footer-actions">
+              <button id="btnPauseReset" class="g-btn pause-reset-btn danger-btn" type="button">
                 <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M4.5 10a5.5 5.5 0 1 0 1.4-3.7L4.2 8" />
                   <polyline points="4.2 4.5 4.2 8 7.7 8" />
                 </svg>
-                <span>Rebuild World</span>
+                <span>Reset</span>
               </button>
+              <button id="btnPauseResume" class="g-btn pause-resume-btn" type="button">Resume</button>
             </div>
-          </div>
-
-          <!-- Tab 2: Controls (Compact Reference Table) -->
-          <div class="pause-tab-pane hidden" data-pause-pane="controls">
-            <table class="controls-table menu-controls-table" aria-label="Keyboard, Mouse and Touch Controls">
-              <thead>
-                <tr><th>Action</th><th>Input</th></tr>
-              </thead>
-              <tbody>
-                <tr class="ct-group"><th colspan="2">Survey Flight</th></tr>
-                <tr><td>Throttle</td><td><kbd>W</kbd> <kbd>S</kbd></td></tr>
-                <tr><td>Roll</td><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
-                <tr><td>Steer</td><td><kbd>&larr;</kbd><kbd>&rarr;</kbd> <kbd>&uarr;</kbd><kbd>&darr;</kbd></td></tr>
-                <tr><td>Boost / Stop</td><td><kbd>Space</kbd> &middot; <kbd>X</kbd></td></tr>
-                <tr><td>Level / Strike</td><td><kbd>L</kbd> &middot; <kbd>F</kbd></td></tr>
-                <tr class="ct-group"><th colspan="2">Overview &amp; System</th></tr>
-                <tr><td>Orbit / Zoom</td><td>Drag &middot; Scroll</td></tr>
-                <tr><td>Move Sun</td><td><kbd>Shift</kbd>+Drag</td></tr>
-                <tr><td>Pause / Reset</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
-                <tr><td>Audio / HUD</td><td><kbd>M</kbd> &middot; <kbd>H</kbd></td></tr>
-                <tr><td>Menu</td><td><kbd>P</kbd> / <kbd>Esc</kbd></td></tr>
-                <tr class="ct-group"><th colspan="2">Touch</th></tr>
-                <tr><td>Steer / Roll</td><td>Stick &middot; Roll</td></tr>
-                <tr><td>Zoom / Sun</td><td>Pinch &middot; 2-Finger</td></tr>
-              </tbody>
-            </table>
           </div>
         </div>
       </div>
-    </aside>
+    </div>
 
     <!-- Impact Event Glass Toast (Critical World/Warp Alerts Only) -->
     <div id="impactToast" class="impact-toast hidden"></div>
@@ -1062,7 +1169,7 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=10"></script>
-  <script src="sim.js?v=137"></script>
+  <script src="sound-engine.js?v=11"></script>
+  <script src="sim.js?v=138"></script>
 </body>
 </html>

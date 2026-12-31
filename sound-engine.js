@@ -3831,6 +3831,172 @@
         this._autoDisconnect(src, flt, g);
       } catch (_) {}
     }
+
+    // Physical Ship Shockwave / Blast Core Hit Acoustics (Tier 1: Airburst/Shock Knockback | Tier 2: Blinding Direct Blast Blowback!)
+    playShipBlastHit(intensity = 0.6, tier = 1, opts = null) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const lastT = this._lastShipBlastSfxT || -99;
+        if (tier < 2 && now - lastT < 0.14) return;
+        this._lastShipBlastSfxT = now;
+
+        const amp = Math.max(0.12, Math.min(1.0, intensity));
+        const isVac = !!(opts && opts.isVacuum);
+        const panVal = Math.max(-0.85, Math.min(0.85, (opts && Number.isFinite(opts.pan)) ? opts.pan : 0));
+        const impactOut = this.nodes.impactBus;
+        let dest = impactOut;
+        let panner = null;
+        if (typeof ctx.createStereoPanner === 'function' && Math.abs(panVal) > 0.04) {
+          panner = ctx.createStereoPanner();
+          panner.pan.setValueAtTime(panVal, now);
+          panner.connect(impactOut);
+          dest = panner;
+        }
+
+        if (tier >= 2) {
+          // Tier 2: Heavy blast core hit — deep sensory flight duck + massive concussive hull slam + ear-safe muffled air hush!
+          this._duckFlightForImpact(0.68, 0.55, 2.20);
+
+          // 1. Sub-bass pressure slam (62 Hz -> 21 Hz)
+          const sub = ctx.createOscillator();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(62, now);
+          sub.frequency.exponentialRampToValueAtTime(21, now + 1.35);
+          const sg = ctx.createGain();
+          sg.gain.setValueAtTime(0.0008, now);
+          sg.gain.linearRampToValueAtTime(0.36 * amp, now + 0.014);
+          sg.gain.exponentialRampToValueAtTime(0.0008, now + 1.55);
+          sub.connect(sg).connect(impactOut);
+          sub.start(now); sub.stop(now + 1.60);
+          this._autoDisconnect(sub, sg);
+
+          // 2. Hull compression body punch (148 Hz -> 38 Hz)
+          const hull = ctx.createOscillator();
+          hull.type = 'triangle';
+          hull.frequency.setValueAtTime(148, now);
+          hull.frequency.exponentialRampToValueAtTime(38, now + 0.72);
+          const hFlt = ctx.createBiquadFilter();
+          hFlt.type = 'lowpass';
+          hFlt.frequency.setValueAtTime(360, now);
+          hFlt.frequency.exponentialRampToValueAtTime(92, now + 0.72);
+          const hg = ctx.createGain();
+          hg.gain.setValueAtTime(0.0008, now);
+          hg.gain.linearRampToValueAtTime(0.28 * amp, now + 0.008);
+          hg.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
+          hull.connect(hFlt).connect(hg).connect(dest);
+          hg.connect(this.nodes.cabinReverb);
+          hull.start(now); hull.stop(now + 0.90);
+          this._autoDisconnect(hull, hFlt, hg);
+
+          // 3. Friedlander overpressure shock slap + canopy shudder
+          if (this.nWaveBuf && !isVac) {
+            const nw = ctx.createBufferSource();
+            nw.buffer = this.nWaveBuf;
+            nw.playbackRate.value = 0.62;
+            const nFlt = ctx.createBiquadFilter();
+            nFlt.type = 'lowpass';
+            nFlt.frequency.setValueAtTime(1150, now);
+            nFlt.frequency.exponentialRampToValueAtTime(140, now + 0.55);
+            const ng = ctx.createGain();
+            ng.gain.setValueAtTime(0.0008, now);
+            ng.gain.linearRampToValueAtTime(0.30 * amp, now + 0.004);
+            ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.62);
+            nw.connect(nFlt).connect(ng).connect(dest);
+            nw.start(now); nw.stop(now + 0.66);
+            this._autoDisconnect(nw, nFlt, ng);
+          }
+          if (this.crackleBuf) {
+            const cr = ctx.createBufferSource();
+            cr.buffer = this.crackleBuf;
+            cr.loop = true;
+            const cFlt = ctx.createBiquadFilter();
+            cFlt.type = 'bandpass';
+            cFlt.frequency.setValueAtTime(520, now);
+            cFlt.frequency.exponentialRampToValueAtTime(180, now + 1.15);
+            cFlt.Q.value = 0.85;
+            const cg = ctx.createGain();
+            cg.gain.setValueAtTime(0.0006, now);
+            cg.gain.linearRampToValueAtTime(0.16 * amp, now + 0.025);
+            cg.gain.exponentialRampToValueAtTime(0.0006, now + 1.25);
+            cr.connect(cFlt).connect(cg).connect(dest);
+            cg.connect(this.nodes.cabinReverb);
+            cr.start(now, Math.random() * 1.4); cr.stop(now + 1.30);
+            this._autoDisconnect(cr, cFlt, cg);
+          }
+          // 4. Warm ear-safe muffled pressure recovery breath (no harsh tinnitus tone!)
+          if (this.windBuf) {
+            const hus = ctx.createBufferSource();
+            hus.buffer = this.windBuf;
+            hus.loop = true;
+            const huFlt = ctx.createBiquadFilter();
+            huFlt.type = 'lowpass';
+            huFlt.frequency.setValueAtTime(340, now + 0.10);
+            huFlt.frequency.exponentialRampToValueAtTime(115, now + 2.35);
+            const hug = ctx.createGain();
+            hug.gain.setValueAtTime(0.0004, now);
+            hug.gain.linearRampToValueAtTime(0.042 * amp, now + 0.24);
+            hug.gain.exponentialRampToValueAtTime(0.0004, now + 2.45);
+            hus.connect(huFlt).connect(hug).connect(impactOut);
+            hus.start(now, Math.random() * 2.0); hus.stop(now + 2.50);
+            this._autoDisconnect(hus, huFlt, hug);
+          }
+        } else {
+          // Tier 1: Airburst / shockwave knockback — sharp pressure slap + airframe groan + rattle!
+          this._duckFlightForImpact(0.16 + amp * 0.22, 0.08, 0.35);
+
+          if (this.nWaveBuf) {
+            const nw = ctx.createBufferSource();
+            nw.buffer = this.nWaveBuf;
+            nw.playbackRate.value = isVac ? 0.55 : (0.95 - amp * 0.25);
+            const nFlt = ctx.createBiquadFilter();
+            nFlt.type = 'lowpass';
+            nFlt.frequency.setValueAtTime(isVac ? 280 : (1150 + amp * 420), now);
+            nFlt.frequency.exponentialRampToValueAtTime(160, now + 0.28);
+            const ng = ctx.createGain();
+            ng.gain.setValueAtTime(0.0006, now);
+            ng.gain.linearRampToValueAtTime((isVac ? 0.14 : 0.24) * amp, now + 0.004);
+            ng.gain.exponentialRampToValueAtTime(0.0006, now + 0.32);
+            nw.connect(nFlt).connect(ng).connect(dest);
+            nw.start(now); nw.stop(now + 0.35);
+            this._autoDisconnect(nw, nFlt, ng);
+          }
+
+          const groan = ctx.createOscillator();
+          groan.type = 'triangle';
+          groan.frequency.setValueAtTime(108, now);
+          groan.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+          const gFlt = ctx.createBiquadFilter();
+          gFlt.type = 'lowpass';
+          gFlt.frequency.value = 260;
+          const gg = ctx.createGain();
+          gg.gain.setValueAtTime(0.0006, now);
+          gg.gain.linearRampToValueAtTime(0.17 * amp, now + 0.012);
+          gg.gain.exponentialRampToValueAtTime(0.0006, now + 0.34);
+          groan.connect(gFlt).connect(gg).connect(dest);
+          gg.connect(this.nodes.cabinReverb);
+          groan.start(now); groan.stop(now + 0.38);
+          this._autoDisconnect(groan, gFlt, gg);
+
+          if (this.crackleBuf) {
+            const cr = ctx.createBufferSource();
+            cr.buffer = this.crackleBuf;
+            const cFlt = ctx.createBiquadFilter();
+            cFlt.type = 'bandpass';
+            cFlt.frequency.value = 620;
+            cFlt.Q.value = 1.1;
+            const cg = ctx.createGain();
+            cg.gain.setValueAtTime(0.0005, now);
+            cg.gain.linearRampToValueAtTime(0.10 * amp, now + 0.015);
+            cg.gain.exponentialRampToValueAtTime(0.0005, now + 0.26);
+            cr.connect(cFlt).connect(cg).connect(dest);
+            cr.start(now, Math.random() * 1.6); cr.stop(now + 0.30);
+            this._autoDisconnect(cr, cFlt, cg);
+          }
+        }
+        if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 2700);
+      } catch (_) {}
+    }
   }
 
   global.GlobaStrikeSound = {
