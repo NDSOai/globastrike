@@ -15431,7 +15431,7 @@
       this.shipAutoLevel = false;
       this.shipWarpLockTimer = 0;
       this.shipWarpLockKey = '';
-      this.shipBlastAlertText = im.isAirburst ? 'AIRBURST BLAST  ·  BLOWN CLEAR' : 'SHOCKWAVE IMPACT  ·  BLOWN CLEAR';
+      this.shipBlastAlertText = im.isAirburst ? 'AIRBURST BLAST  ·  THERMAL FLASH' : 'DIRECT BLAST  ·  THERMAL FLASH';
       this.shipBlastAlertTimer = 4.6;
       if (!im.audioPlayed) {
         im.audioPlayed = true;
@@ -17336,16 +17336,12 @@
         this.syncImpactUniforms();
       }
 
-      // Advance real-time Tier-2 Heavy Blast Whiteout Hold -> Seamless Relocation -> Slow Cinematic Fade!
+      // Advance real-time Tier-2 Heavy Blast Whiteout Hold -> Slow Cinematic Fade (keeps player in place!)
       if (this.mode === 'survey' && this.shipWhiteoutPhase !== 'idle') {
         const dtW = Math.min(0.05, realDt || dt);
         this.shipWhiteoutTimer += dtW;
         if (this.shipWhiteoutPhase === 'hold') {
           this.shipWhiteout = 1.0;
-          if (!this.shipWhiteoutRelocated && this.shipWhiteoutTimer >= 0.16) {
-            this.shipWhiteoutRelocated = true;
-            this.relocateShipFromBlast();
-          }
           if (this.shipWhiteoutTimer >= (this.shipWhiteoutHoldDur || 0.60)) {
             this.shipWhiteoutPhase = 'fade';
             this.shipWhiteoutTimer = 0;
