@@ -5169,6 +5169,36 @@ body.splash-open .hud-el {
   color: #ffffff;
 }
 
+/* Guided Tutorial Live UI Spotlight */
+@keyframes tutSpotlightPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px rgba(132, 222, 255, 0.92),
+      0 0 0 5px rgba(84, 198, 255, 0.30),
+      0 0 18px rgba(84, 198, 255, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2.5px rgba(186, 240, 255, 1),
+      0 0 0 8px rgba(84, 198, 255, 0.14),
+      0 0 26px rgba(112, 214, 255, 0.65);
+  }
+}
+
+.tut-spotlight {
+  animation: tutSpotlightPulse 1.55s ease-in-out infinite !important;
+  border-color: rgba(168, 232, 255, 0.85) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tut-spotlight {
+    animation: none !important;
+    box-shadow:
+      0 0 0 2.5px rgba(146, 228, 255, 0.95),
+      0 0 16px rgba(84, 198, 255, 0.45);
+  }
+}
+
 /* Dual-Tab Sound Lab (Engine | Strike) */
 .sl-mode-tabs {
   display: grid;

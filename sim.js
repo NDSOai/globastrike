@@ -26948,28 +26948,68 @@
 
   const isTouchCopy = IS_MOBILE || (typeof window !== 'undefined' && window.innerWidth <= 680);
   const TUTORIALS = {
+    survey: {
+      label: 'FLIGHT TUTORIAL',
+      steps: [
+        { title: 'Pick a Drop Zone', desc: isTouchCopy ? 'Tap anywhere on Earth (or a crater pin) to set your Drop Zone, then tap the green Fly button to launch the USC Gideus.' : 'Click anywhere on Earth (or a crater pin) to set your Drop Zone, then press the green Fly button to launch the USC Gideus.' },
+        { title: 'Throttle & 5-Gear Drive', desc: isTouchCopy ? 'Tap + on the bottom Flight Deck to climb Gears 1–5. Tap − or × to slow down. Once out in deep space, accelerate freely.' : 'Press W or + on the bottom Flight Deck to climb Gears 1–5. Press S or − to slow down. Once clear of gravity in deep space, accelerate freely.' },
+        { title: 'Steer, Roll & Level', desc: isTouchCopy ? 'Drag anywhere on screen to steer, bank with the Roll buttons on the right of the Flight Deck, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and tap L to flatten the horizon.' },
+        { title: 'Call an Orbital Strike', desc: isTouchCopy ? 'Open Strike on the left, tap Choose Target, tap terrain to aim, then tap Strike on the floating pill above the Flight Deck.' : 'Open Strike on the left, click Choose Target, click terrain to aim, then click Strike on the bottom bar.' }
+      ]
+    },
     strike: {
       label: 'STRIKE TUTORIAL',
       steps: [
         { title: 'Orbit & Inspect', desc: isTouchCopy ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
-        { title: 'Configure Strike', desc: 'Open Strike on the left to choose a scenario, material, diameter, velocity, or angle & shape.' },
+        { title: 'Configure Impact', desc: 'Adjust Diameter & Velocity on the left, or open Impact Details to pick a Preset Scenario, Material, Shape, and Angle.' },
         { title: 'Aim & Strike', desc: isTouchCopy ? 'Tap Choose Target, tap anywhere on the planet to aim, then tap Strike on the bottom bar.' : 'Click Choose Target, click anywhere on the planet to aim, then click Strike on the bottom bar.' },
-        { title: 'Cutaway & Worlds', desc: 'Open Globe on the left to switch to Cutaway or Slice and watch interior shockwaves, or pick another planet.' }
-      ]
-    },
-    survey: {
-      label: 'SURVEY TUTORIAL',
-      steps: [
-        { title: 'Choose a Drop Zone', desc: isTouchCopy ? 'Tap any point (or crater pin) on the globe, then tap Fly to deploy.' : 'Click any point (or crater pin) on the globe, then press Fly to deploy your ship.' },
-        { title: 'Throttle & 5-Gear Drive', desc: isTouchCopy ? 'Tap + on the bottom dock to climb Gears 1–5. Tap − or × to slow down.' : 'Press W or + on the bottom dock to climb Gears 1–5. Press S or − to slow down to Neutral.' },
-        { title: 'Steer, Roll & Level', desc: isTouchCopy ? 'Drag anywhere on screen to steer, roll with the right buttons, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and flatten the horizon with L.' },
-        { title: 'Call a Ground Strike', desc: isTouchCopy ? 'Open Strike on the left, tap Choose Target, tap the terrain to aim, then tap Strike on the bottom bar.' : 'Open Strike on the left, click Choose Target, click the terrain to aim, then click Strike on the bottom bar.' }
+        { title: 'Views & Other Worlds', desc: 'Open Globe on the left to switch to Cutaway, Slice, or Orbital View, or visit another planet or moon.' }
       ]
     }
   };
 
-  let activeTutorial = null; // { kind: 'strike'|'survey', idx: 0, startImpacts: 0 }
+  let activeTutorial = null; // { kind: 'strike'|'survey', idx: 0, startImpacts: 0, startBody: 'earth' }
   let tutAdvanceTimer = null;
+  let tutSpotEl = null;
+
+  function setTutorialSpotlight(el) {
+    if (tutSpotEl === el) return;
+    if (tutSpotEl) tutSpotEl.classList.remove('tut-spotlight');
+    tutSpotEl = el || null;
+    if (tutSpotEl) tutSpotEl.classList.add('tut-spotlight');
+  }
+
+  function syncTutorialSpotlight() {
+    if (!activeTutorial) { setTutorialSpotlight(null); return; }
+    const { kind, idx } = activeTutorial;
+    let target = null;
+    if (kind === 'survey') {
+      if (idx === 0) target = document.getElementById('btnConfirmSpawn');
+      else if (idx === 1) target = document.getElementById('btnThrottleUp');
+      else if (idx === 2) {
+        const touchRoll = document.querySelector('#surveyDock .touch-roll-cluster');
+        target = (touchRoll && touchRoll.offsetParent !== null) ? touchRoll : document.getElementById('surveyDock');
+      }
+      else if (idx === 3) {
+        if (sim.surveyStrikeState === 'armed') target = document.getElementById('btnDockConfirmStrike');
+        else if (activeSideTab === 'strike' && sim.surveyStrikeState === 'idle') target = document.getElementById('btnLaunch');
+        else if (sim.surveyStrikeState === 'idle') target = document.getElementById('btnOpenLeft');
+      }
+    } else if (kind === 'strike') {
+      if (idx === 1) {
+        if (impactDetailsOpen) target = document.getElementById('btnImpactDetailsDone');
+        else if (activeSideTab === 'strike') target = document.getElementById('btnMoreImpactor');
+        else target = document.getElementById('btnOpenLeft');
+      } else if (idx === 2) {
+        if (sim.overviewLockedTarget) target = document.getElementById('btnOvDockConfirmStrike');
+        else if (activeSideTab === 'strike' && !sim.overviewTargeting) target = document.getElementById('btnLaunch');
+        else if (!sim.overviewTargeting) target = document.getElementById('btnOpenLeft');
+      } else if (idx === 3) {
+        target = activeSideTab === 'globe' ? document.querySelector('#globePanel [data-view-mode="cutaway"]') : document.getElementById('modeGlobe');
+      }
+    }
+    setTutorialSpotlight(target);
+  }
 
   function renderTutorialStep() {
     if (!activeTutorial || !tutorialOverlay) return;
@@ -26986,6 +27026,7 @@
     }
     if (btnTutNext) btnTutNext.textContent = activeTutorial.idx >= def.steps.length - 1 ? 'Done' : 'Next';
     tutorialOverlay.classList.remove('hidden');
+    syncTutorialSpotlight();
   }
 
   function advanceTutorialStep(fromIdx) {
@@ -27016,13 +27057,14 @@
   function stopTutorial() {
     if (tutAdvanceTimer) { clearTimeout(tutAdvanceTimer); tutAdvanceTimer = null; }
     activeTutorial = null;
+    setTutorialSpotlight(null);
     tutorialOverlay?.classList.add('hidden');
   }
 
   function startTutorial(kind) {
     const setupTut = () => {
       if (pauseMenuOpen) closePauseMenu(true);
-      activeTutorial = { kind, idx: 0, startImpacts: (sim.impacts?.length || 0) + (sim.projectiles?.length || 0) };
+      activeTutorial = { kind, idx: 0, startImpacts: (sim.impacts?.length || 0) + (sim.projectiles?.length || 0), startBody: sim.bodyKey, startGear: sim.shipGear };
       if (kind === 'strike') {
         if (sim.mode === 'survey') {
           sim.setMode('globe');
@@ -27051,26 +27093,28 @@
   btnTutNext?.addEventListener('click', () => advanceTutorialStep());
   btnTutSkip?.addEventListener('click', () => { stopTutorial(); sim.sound.playUiSound('cancel'); });
 
-  // Lightweight hook to auto-advance Strike/Survey tutorials on real user actions
+  // Lightweight hook to auto-advance Flight/Strike tutorials on real user actions & keep live spotlight synced
   function pollTutorialAutoAdvance() {
     if (!activeTutorial) return;
+    syncTutorialSpotlight();
     const { kind, idx } = activeTutorial;
     if (kind === 'strike') {
       const totalHits = (sim.impacts?.length || 0) + (sim.projectiles?.length || 0);
       if (idx === 2 && totalHits > activeTutorial.startImpacts) {
         activeTutorial.startImpacts = totalHits;
         scheduleTutAdvance(2, 950);
-      } else if (idx === 3 && (sim.mode === 'cutaway' || sim.mode === 'hemi' || sim.mode === 'orbital' || sim.mode === 'horizon')) {
+      } else if (idx === 3 && (sim.mode === 'cutaway' || sim.mode === 'hemi' || sim.mode === 'orbital' || sim.bodyKey !== activeTutorial.startBody)) {
         scheduleTutAdvance(3, 1800);
       }
     } else if (kind === 'survey') {
       if (idx === 0 && sim.mode === 'survey') {
+        activeTutorial.startGear = sim.shipGear;
         scheduleTutAdvance(0, 450);
-      } else if (idx === 1 && sim.mode === 'survey' && sim.shipGear >= 1 && sim.shipSpeedMph > 15) {
+      } else if (idx === 1 && sim.mode === 'survey' && sim.shipGear !== (activeTutorial.startGear ?? 1)) {
         scheduleTutAdvance(1, 900);
       } else if (idx === 2 && sim.mode === 'survey' && (Math.abs(sim.shipRollRate || 0) > 0.15 || Math.abs(sim.shipYawRate || 0) > 0.12 || Math.abs(sim.shipPitchRate || 0) > 0.12)) {
         scheduleTutAdvance(2, 1100);
-      } else if (idx === 3 && sim.mode === 'survey' && (sim.surveyStrikeState === 'armed' || sim.surveyStrikeState === 'countdown' || sim.surveyStrikeState === 'inbound')) {
+      } else if (idx === 3 && sim.mode === 'survey' && (sim.surveyStrikeState === 'countdown' || sim.surveyStrikeState === 'inbound')) {
         scheduleTutAdvance(3, 1400);
       }
     }
