@@ -5114,6 +5114,20 @@ body.splash-open .hud-el {
   letter-spacing: 0.08em;
 }
 
+.pref-tut-footer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(220, 240, 255, 0.08);
+}
+
+.pref-tut-full-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 36px;
+}
+
 .tutorial-inner {
   padding: 10px 13px 11px;
   gap: 5px;

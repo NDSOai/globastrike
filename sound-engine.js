@@ -2860,6 +2860,60 @@
       } catch (_) {}
     }
 
+    // Organic sand/grit/ash pelting against cockpit canopy & titanium hull inside dust coronas & shockwaves
+    playDustPatter(intensity = 0.5) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const dest = this.nodes.master;
+        const inten = Math.max(0.12, Math.min(1.0, intensity));
+        const buf = this.fractureBuf || this.hissBuf || this.noiseBuf;
+        if (!buf) return;
+        let outNode = dest;
+        let panner = null;
+        if (typeof ctx.createStereoPanner === 'function') {
+          panner = ctx.createStereoPanner();
+          panner.pan.setValueAtTime((Math.random() - 0.5) * 1.1, now);
+          panner.connect(dest);
+          outNode = panner;
+        }
+        // Crisp glass/metal grit tick (2.2-5.4 kHz bandpass, 12-26ms)
+        const src = ctx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2200 + Math.random() * 3200, now);
+        bp.Q.setValueAtTime(1.6 + Math.random() * 1.4, now);
+        const dur = 0.012 + Math.random() * 0.018;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0005, now);
+        g.gain.linearRampToValueAtTime((0.055 + Math.random() * 0.065) * inten, now + 0.0018);
+        g.gain.exponentialRampToValueAtTime(0.0004, now + dur);
+        src.connect(bp).connect(g).connect(outNode);
+        src.start(now, Math.random() * 1.5, dur + 0.01);
+        this._autoDisconnect(src, bp, g);
+
+        // Occasional heavier pebble/ash clink against outer hull (~35% chance)
+        if (Math.random() < 0.35 + inten * 0.25) {
+          const s2 = ctx.createBufferSource();
+          s2.buffer = buf; s2.loop = true;
+          const bp2 = ctx.createBiquadFilter();
+          bp2.type = 'bandpass';
+          bp2.frequency.setValueAtTime(420 + Math.random() * 520, now);
+          bp2.Q.setValueAtTime(1.2, now);
+          const d2 = 0.024 + Math.random() * 0.026;
+          const g2 = ctx.createGain();
+          g2.gain.setValueAtTime(0.0005, now);
+          g2.gain.linearRampToValueAtTime((0.045 + Math.random() * 0.045) * inten, now + 0.0025);
+          g2.gain.exponentialRampToValueAtTime(0.0004, now + d2);
+          s2.connect(bp2).connect(g2).connect(outNode);
+          s2.start(now, Math.random() * 1.5, d2 + 0.01);
+          this._autoDisconnect(s2, bp2, g2);
+        }
+        if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 120);
+      } catch (_) {}
+    }
+
     // Heavy 4-Layer Cinema Star Wars Twin Laser Cannon (impactBus + waveshaper + hissBuf/fractureBuf + cabinReverb, zero bird chirp!)
     playDrillLaser(side = 0) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;

@@ -3819,30 +3819,33 @@
           float clearBase = isAirbC
             ? max(cRad * 2.1, min(atmoShockR * 0.94, max(cRad * 4.5, 0.085)))
             : max(cRad * 1.55, min(atmoShockR * 0.92, cRad * 3.1));
-          float maxCheck = max(clearBase * 1.35, shockActC ? (atmoShockR + 0.16) : 0.0);
+          float bwC = clamp(0.014 + atmoShockR * 0.11, 0.016, 0.042);
+          float shockPad = bwC * 3.6 + 0.03;
+          float maxCheck = max(clearBase * 1.45, shockActC ? (atmoShockR + shockPad) : 0.0);
           vec3 dChC = dir - impDir;
           float ch2C = dot(dChC, dChC);
           if (maxCheck < 3.05 && ch2C > maxCheck * maxCheck * 1.06) continue;
 
           float ang = 2.0 * asin(clamp(sqrt(ch2C) * 0.5, 0.0, 1.0));
-          if (ang > clearBase * 1.35 && (!shockActC || abs(ang - atmoShockR) > 0.12)) continue;
+          if (ang > clearBase * 1.45 && (!shockActC || abs(ang - atmoShockR) > shockPad)) continue;
           float cosA = dot(dir, impDir);
           float ragAng = ang + wEdge * clearBase * 0.26;
           float hole = smoothstep(clearBase * 0.56, clearBase * 1.18, ragAng);
           holeMask *= mix(1.0, hole, exp(-age * 0.032));
 
         if (shockActC) {
-          float fade = smoothstep(0.0, 0.05, age) * exp(-atmoShockR * 0.55) / (1.0 + atmoShockR * 1.35);
+          // Crater-scaled cloud shock collar attenuation (prevents small craters from painting giant clipped white arcs across Earth!)
+          float scaleRange = max(0.055, cRad * 4.8);
+          float fade = smoothstep(0.0, 0.05, age) * exp(-atmoShockR / scaleRange) / (1.0 + atmoShockR * 1.65);
           float dW = (ang + wEdge * 0.012) - atmoShockR;
-          float bw = clamp(0.014 + atmoShockR * 0.11, 0.016, 0.042);
-          float env = exp(-pow(dW / bw, 2.0)) * fade;
+          float env = exp(-pow(dW / bwC, 2.0)) * fade;
           vec3 wTang = dir - impDir * cosA;
           float wLen = length(wTang);
           vec3 wDir = wLen > 0.0001 ? wTang / wLen : vec3(0.0, 1.0, 0.0);
           // Outward shockwave cloud-burst radial blowback + turbulent compressed condensation collar!
-          float pushAmp = isAirbC ? 0.042 : 0.030;
+          float pushAmp = isAirbC ? 0.038 : 0.026;
           cloudDisp += wDir * (env * pushAmp * min(1.35, 0.55 + heat * 0.42));
-          shockCollar = max(shockCollar, env * (isAirbC ? 0.92 : 0.76) * min(1.3, 0.45 + heat * 0.42));
+          shockCollar = max(shockCollar, env * (isAirbC ? 0.85 : 0.68) * min(1.3, 0.45 + heat * 0.42));
         }
         if (ang < max(cRad * 2.6, clearBase * 1.15)) {
           float f = 1.0 - ang / max(0.001, max(cRad * 2.6, clearBase * 1.15));
@@ -5459,11 +5462,11 @@
         float f3 = f3Atten > 0.01 ? mix(0.5, n2(mRot * (p * 4.6) + 7.4), f3Atten) : 0.5;
         float f = f1 * 0.52 + f2 * 0.32 + f3 * 0.16;
 
-        // Continuous unbroken volumetric cloud body + feathery turbulent billowing edge + close-up dust-storm edge fuzziness!
-        float closeFuzz = smoothstep(130.0, 420.0, vSize);
-        float rimNoise = (f - 0.48) * mix(0.42, 0.68, closeFuzz) * smoothstep(0.08, 0.88, rad);
+        // Continuous unbroken volumetric cloud body + feathery turbulent billowing edge + Survey close-up dust-storm fuzziness!
+        float closeFuzz = (uIsSurvey > 0.5) ? smoothstep(130.0, 420.0, vSize) : 0.0;
+        float rimNoise = (f - 0.48) * mix(0.42, 0.62, closeFuzz) * smoothstep(0.08, 0.88, rad);
         float rEff = clamp(rad + rimNoise, 0.0, 1.0);
-        float softCore = pow(max(0.0, 1.0 - rEff * rEff), mix(2.10, 0.88, closeFuzz));
+        float softCore = pow(max(0.0, 1.0 - rEff * rEff), mix(2.10, 1.35, closeFuzz));
         float billowTex = mix(0.70, 0.84, closeFuzz) + mix(0.30, 0.16, closeFuzz) * smoothstep(0.16, 0.86, f);
         float density = clamp(softCore * billowTex, 0.0, 1.0) * mix(1.0, 0.78, closeFuzz);
         if (density < 0.008) discard;
@@ -6087,9 +6090,11 @@
       return mix(t0, t1, f);
     }
 
-    // Zero-Extra-Tap Motion Blur Sampler via scaled analytical textureGrad()!
+    // Zero-Extra-Tap Motion + Distance/Grazing Mip-Blur Sampler via scaled analytical textureGrad() (kills distant terrain moire & boosts GPU cache!)
     vec4 sampleGrowingPBRBlur(sampler2D tex, vec3 cHi, vec3 cLo, vec3 dDelta, vec3 dDdx, vec3 dDdy, vec3 blendW, float basePow2, float lod0, float lodFrac, vec3 blurOff, float proxBlur) {
-      float gradMul = 1.0 + proxBlur * 2.4;
+      float footT = length(dDdx) + length(dDdy);
+      float distBlurT = smoothstep(0.00018, 0.0028, footT) * 2.4;
+      float gradMul = 1.0 + proxBlur * 2.4 + distBlurT;
       return sampleGrowingPBR(tex, cHi, cLo, dDelta, dDdx, dDdy, blendW, basePow2, lod0, lodFrac, gradMul);
     }
 
@@ -6584,14 +6589,18 @@
           float spd0 = clamp(0.08 * exp2((lod0 - 14.0) * 0.5), 0.008, 0.24);
           float spd1 = clamp(0.11 * exp2((lod0 + 1.0 - 14.0) * 0.5), 0.012, 0.30);
           vec3 nW0, nW1;
-          float gMulW = 1.0 + proxBlur * 2.0;
+          float ndvGraz = max(0.0, dot(dir, V));
+          float distMipBlur = smoothstep(0.0004, 0.012, camDist) * 2.4 + (1.0 - smoothstep(0.05, 0.40, ndvGraz)) * 3.0;
+          float gMulW = 1.0 + proxBlur * 2.0 + distMipBlur;
           float wF = mix(0.34, 0.66, smoothstep(0.0, 1.0, lodFrac));
           vec4 w0 = sampleWaterTri(uTexWater, uCenterHi, uCenterLo, dDelta, dDdx, dDdy, sDir, wS0, flow0, spd0, sh0W, gMulW, nW0);
           vec4 w1 = sampleWaterTri(uTexWater, uCenterHi, uCenterLo, dDelta, dDdx, dDdy, sDir, wS1, flow1, spd1, sh1W, gMulW, nW1);
           wComb = mix(w0, w1, wF);
           wNormT = nW0 * (1.0 - wF * 0.45) + nW1 * (0.45 + wF * 0.55);
-          // Close-range analytical capillary ripples so ocean stays crisp & liquid even 5 ft off the waves!
-          float capFade = (1.0 - smoothstep(0.00018, 0.0018, camDist)) * (1.0 - proxBlur * 0.72);
+          // Nyquist-filtered close-range analytical capillary ripples (ZERO horizon moire & skips ALU past Nyquist limit!)
+          float capFoot = max(length(dDdx), length(dDdy)) * 2.0e6;
+          float capNyq = 1.0 - smoothstep(0.35, 1.35, capFoot);
+          float capFade = (1.0 - smoothstep(0.00018, 0.0014, camDist)) * capNyq * (1.0 - proxBlur * 0.72);
           if (capFade > 0.01) {
             vec3 refC = abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
             vec3 cT1 = normalize(cross(refC, dir));
@@ -6602,7 +6611,8 @@
             float r2 = cos(-cu * 0.85 + cv * 1.45 - uTime * 4.1);
             wNormT += (cT1 * (r1 * 1.15 - r2 * 0.85) + cT2 * (r1 * 0.72 + r2 * 1.45)) * (0.045 * capFade);
           }
-          wNormT *= (0.58 + 0.42 * microBlend) * swellVis * (1.0 - proxBlur * 0.58) * (1.0 - oceanCavity * 0.72);
+          float grazAtten = smoothstep(0.015, 0.22, ndvGraz);
+          wNormT *= (0.58 + 0.42 * microBlend) * swellVis * grazAtten * (1.0 - proxBlur * 0.58) * (1.0 - oceanCavity * 0.72);
         }
         surfN = normalize(dir + wNormT + clamp(oceanWaveNorm, vec3(-0.45), vec3(0.45)) - shockNormPush);
         // Beer-Lambert Depth Absorption + Mottled Turquoise Shoals & Multi-Wave Breaking Surf!
@@ -16788,8 +16798,18 @@
       const transonicBuf = atmo.rho > 0.02 ? Math.exp(-Math.pow((atmo.mach - 1.0) / 0.14, 2)) * Math.min(1, atmo.qPa / 28000) : 0;
       const maxQBuf = (hasAir && br > 0.05) ? br * Math.min(1, atmo.qPa / 520000) * 0.0024 : 0;
       const atmoBreakAmt = hasAir ? Math.max(br * Math.min(1, atmo.qPa / 280000), this.shipHeat * atmoBlend) : 0;
-      const breakBuf = atmoBreakAmt * 0.0028 + maxQBuf;
-      const subtleBuf = transonicBuf * 0.00085 + Math.min(0.0008, this.shipBounceShake * 0.00065) + this.shipTakeoffSpool * 0.00065 + this.shipCloudFog * 0.00036 + floorTurbulence * 0.10;
+      const dustStormInt = Math.max(this.shipPlumeFog || 0, (this.shipBlastDust || 0) * 1.15);
+      const breakBuf = atmoBreakAmt * 0.0028 + maxQBuf + dustStormInt * 0.0026;
+      const subtleBuf = transonicBuf * 0.00085 + Math.min(0.0032, (this.shipBounceShake || 0) * 0.0024) + this.shipTakeoffSpool * 0.00065 + this.shipCloudFog * 0.00036 + dustStormInt * 0.0014 + floorTurbulence * 0.10;
+      // Tactile sand/grit/ash pelting against canopy & hull when flying inside dust clouds or shockwave blasts!
+      if (dustStormInt > 0.06 && !this.paused) {
+        const spdBoostD = Math.min(1.8, 0.7 + (this.shipSpeedMph || 0) / 450);
+        this._dustPatterTimer = (this._dustPatterTimer ?? 0.05) - dt * spdBoostD;
+        if (this._dustPatterTimer <= 0) {
+          this.sound.playDustPatter(Math.min(1.0, dustStormInt * (0.65 + 0.45 * spdBoostD)));
+          this._dustPatterTimer = (0.045 + Math.random() * 0.13) / Math.max(0.35, dustStormInt);
+        }
+      }
       const floorSway = floorTurbulence * 0.28;
       const totalBuf = breakBuf + subtleBuf + floorSway;
       const tBuf = this.simTime || 0;
@@ -23278,6 +23298,23 @@
               ctx.globalAlpha = Math.min(0.42, pFogHud * 0.45 * litScale);
               ctx.drawImage(this._windshieldCloudCanvas, 0, 0, w, h);
             }
+            ctx.restore();
+          }
+
+          // 1D) Very Slight Optical Lens Edge Chromatic Dispersion (zero FBO / zero extra shader pass!)
+          if (!this.thermal) {
+            const caStr = 0.018 + 0.018 * dayLit + 0.016 * solarCone;
+            const caR = Math.max(w, h) * 0.74;
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            const caGrad = ctx.createRadialGradient(cx, cy, caR * 0.62, cx, cy, caR);
+            caGrad.addColorStop(0.00, 'rgba(0, 0, 0, 0)');
+            caGrad.addColorStop(0.74, 'rgba(0, 0, 0, 0)');
+            caGrad.addColorStop(0.89, `rgba(65, 205, 255, ${(caStr * 0.72).toFixed(3)})`);
+            caGrad.addColorStop(0.96, `rgba(255, 86, 68, ${(caStr * 0.85).toFixed(3)})`);
+            caGrad.addColorStop(1.00, `rgba(255, 64, 52, ${(caStr * 0.55).toFixed(3)})`);
+            ctx.fillStyle = caGrad;
+            ctx.fillRect(0, 0, w, h);
             ctx.restore();
           }
 
