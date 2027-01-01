@@ -3028,63 +3028,114 @@
           fSrc.start(now, Math.random() * 1.2, 0.026);
           this._autoDisconnect(fSrc, bpF, gf);
         }
+
+        // 4. Star Wars Guy-Wire / Dispersive Metallic Blaster Sauce (fast high-Q resonant spring sweep into tanh saturation!)
+        const oZ1 = ctx.createOscillator();
+        oZ1.type = 'sawtooth';
+        oZ1.frequency.setValueAtTime(1520 * pv, now);
+        oZ1.frequency.exponentialRampToValueAtTime(360 * pv, now + 0.018);
+        oZ1.frequency.exponentialRampToValueAtTime(155 * pv, now + 0.068);
+
+        const oZ2 = ctx.createOscillator();
+        oZ2.type = 'triangle';
+        oZ2.frequency.setValueAtTime(2290 * pv, now);
+        oZ2.frequency.exponentialRampToValueAtTime(235 * pv, now + 0.056);
+
+        const bpZ = ctx.createBiquadFilter();
+        bpZ.type = 'bandpass';
+        bpZ.Q.setValueAtTime(5.2, now);
+        bpZ.frequency.setValueAtTime(2600 * pv, now);
+        bpZ.frequency.exponentialRampToValueAtTime(310 * pv, now + 0.064);
+
+        const shaperZ = ctx.createWaveShaper();
+        shaperZ.curve = this._blasterShaperCurve;
+        shaperZ.oversample = 'none';
+
+        const gZ = ctx.createGain();
+        gZ.gain.setValueAtTime(0.001, now);
+        gZ.gain.linearRampToValueAtTime(0.155, now + 0.0015);
+        gZ.gain.exponentialRampToValueAtTime(0.042, now + 0.022);
+        gZ.gain.exponentialRampToValueAtTime(0.0005, now + 0.072);
+
+        oZ1.connect(bpZ); oZ2.connect(bpZ);
+        bpZ.connect(shaperZ).connect(gZ).connect(outNode);
+        if (reverbDest) {
+          const gZr = ctx.createGain();
+          gZr.gain.setValueAtTime(0.14, now);
+          gZ.connect(gZr).connect(reverbDest);
+          this._autoDisconnect(gZr);
+        }
+        oZ1.start(now); oZ2.start(now);
+        oZ1.stop(now + 0.078); oZ2.stop(now + 0.078);
+        this._autoDisconnect(oZ1, oZ2, bpZ, shaperZ, gZ);
+
         if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 250);
       } catch (_) {}
     }
 
-    // Crisp 3D asteroid split / satellite shatter blast routed through impactBus + cabinReverb + real noiseBuf/fractureBuf!
-    playDrillBlast(tier = 2, isSat = false) {
+    // Grounded, cinematic 3D rock/debris shatter blast (unified for asteroids & satellites — zero silly arcade tones!)
+    playDrillBlast(tier = 2, _isSat = false) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
         const dest = this.nodes.impactBus || this.nodes.master;
         const reverbDest = this.nodes.cabinReverb || null;
-        const dur = isSat ? 0.42 : (0.24 + tier * 0.12);
-        const o = ctx.createOscillator();
-        o.type = isSat ? 'sawtooth' : 'triangle';
-        o.frequency.setValueAtTime(isSat ? 290 : (145 - tier * 24 + Math.random() * 25), now);
-        o.frequency.exponentialRampToValueAtTime(isSat ? 52 : 26, now + dur);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(isSat ? 0.18 : (0.14 + tier * 0.04), now + 0.006);
-        g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
-        o.connect(g).connect(dest);
-        o.start(now); o.stop(now + dur + 0.03);
-        this._autoDisconnect(o, g);
+        const tScale = Math.max(1, Math.min(3, tier || 2));
+        const dur = 0.22 + tScale * 0.095;
+        const pv = 0.90 + Math.random() * 0.20;
 
+        // 1. Deep non-tonal sub-concussion thud
+        const oSub = ctx.createOscillator();
+        oSub.type = 'sine';
+        oSub.frequency.setValueAtTime((78 - tScale * 8) * pv, now);
+        oSub.frequency.exponentialRampToValueAtTime(22, now + dur * 0.85);
+        const gSub = ctx.createGain();
+        gSub.gain.setValueAtTime(0.001, now);
+        gSub.gain.linearRampToValueAtTime(0.16 + tScale * 0.045, now + 0.004);
+        gSub.gain.exponentialRampToValueAtTime(0.0005, now + dur * 0.90);
+        oSub.connect(gSub).connect(dest);
+        oSub.start(now); oSub.stop(now + dur);
+        this._autoDisconnect(oSub, gSub);
+
+        // 2. Heavy low-passed debris blast roar
         const roarBuf = this.noiseBuf || this.hissBuf;
         if (roarBuf) {
           const src = ctx.createBufferSource();
           src.buffer = roarBuf; src.loop = true;
           const lp = ctx.createBiquadFilter();
           lp.type = 'lowpass';
-          lp.frequency.setValueAtTime(isSat ? 2800 : (1500 - tier * 220), now);
-          lp.frequency.exponentialRampToValueAtTime(190, now + dur);
+          lp.Q.setValueAtTime(0.75, now);
+          lp.frequency.setValueAtTime((1350 - tScale * 180) * pv, now);
+          lp.frequency.exponentialRampToValueAtTime(150, now + dur);
           const gn = ctx.createGain();
           gn.gain.setValueAtTime(0.001, now);
-          gn.gain.linearRampToValueAtTime(isSat ? 0.22 : (0.16 + tier * 0.03), now + 0.005);
+          gn.gain.linearRampToValueAtTime(0.16 + tScale * 0.035, now + 0.004);
           gn.gain.exponentialRampToValueAtTime(0.0005, now + dur);
           src.connect(lp).connect(gn).connect(dest);
           if (reverbDest) {
             const gr = ctx.createGain();
-            gr.gain.setValueAtTime(0.22, now);
+            gr.gain.setValueAtTime(0.18, now);
             gn.connect(gr).connect(reverbDest);
             this._autoDisconnect(gr);
           }
           src.start(now, Math.random() * 1.5, dur + 0.04);
           this._autoDisconnect(src, lp, gn);
         }
+
+        // 3. Dry rocky fracture crackle
         if (this.fractureBuf) {
           const fs = ctx.createBufferSource();
           fs.buffer = this.fractureBuf; fs.loop = true;
           const bp = ctx.createBiquadFilter();
-          bp.type = 'bandpass'; bp.frequency.setValueAtTime(isSat ? 2200 : 1150, now); bp.Q.setValueAtTime(1.2, now);
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime((980 + Math.random() * 260) * pv, now);
+          bp.Q.setValueAtTime(0.95, now);
           const gf = ctx.createGain();
           gf.gain.setValueAtTime(0.001, now);
-          gf.gain.linearRampToValueAtTime(0.18, now + 0.004);
-          gf.gain.exponentialRampToValueAtTime(0.0005, now + dur * 0.65);
+          gf.gain.linearRampToValueAtTime(0.20, now + 0.003);
+          gf.gain.exponentialRampToValueAtTime(0.0005, now + dur * 0.60);
           fs.connect(bp).connect(gf).connect(dest);
-          fs.start(now, Math.random() * 1.2, dur * 0.7);
+          fs.start(now, Math.random() * 1.2, dur * 0.65);
           this._autoDisconnect(fs, bp, gf);
         }
       } catch (_) {}

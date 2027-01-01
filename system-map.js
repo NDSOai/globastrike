@@ -14,6 +14,7 @@
   const titleEl   = document.getElementById('sysMapTitle');
   const subEl     = document.getElementById('sysMapSub');
   const btnBack   = document.getElementById('btnSysMapBack');
+  const btnSelect = document.getElementById('btnSysMapSelect');
   const btnClose  = document.getElementById('btnSysMapClose');
   const hoverTip  = document.getElementById('sysMapHoverTip');
 
@@ -21,6 +22,7 @@
   const ctx = canvas.getContext('2d');
 
   let open = false;
+  let mapMode = 'map'; // 'map' = Telemetry System Map | 'pick' = Target World Picker
   let rafId = 0;
   let focusedBodyKey = null;
   let w = 1280, h = 800, dpr = 1;
@@ -47,6 +49,9 @@
   function setView(bodyKey) {
     focusedBodyKey = bodyKey || null;
     btnBack?.classList.toggle('hidden', !focusedBodyKey);
+    if (btnSelect) {
+      btnSelect.classList.toggle('hidden', !(mapMode === 'pick' && focusedBodyKey));
+    }
     hoveredKey = null;
     hoverTip?.classList.add('hidden');
     tgtZoom = 1.0;
@@ -58,34 +63,46 @@
     const data = window.__globastrikeGetMapData?.();
     if (!data) return;
     if (!focusedBodyKey) {
-      if (titleEl) titleEl.textContent = 'System Map';
-      const legCount = data.legs.length;
-      const totalStrikes = data.bodies.reduce((sum, b) => sum + (b.sites ? b.sites.length : 0), 0);
-      if (subEl) subEl.textContent = `${totalStrikes} strike${totalStrikes === 1 ? '' : 's'} · ${legCount} transit${legCount === 1 ? '' : 's'}`;
+      if (titleEl) titleEl.textContent = mapMode === 'pick' ? 'Target World' : 'System Map';
+      if (mapMode === 'pick') {
+        if (subEl) subEl.textContent = 'Select any planet or moon to visit';
+      } else {
+        const legCount = data.legs.length;
+        const totalStrikes = data.bodies.reduce((sum, b) => sum + (b.sites ? b.sites.length : 0), 0);
+        if (subEl) subEl.textContent = `${totalStrikes} strike${totalStrikes === 1 ? '' : 's'} · ${legCount} transit${legCount === 1 ? '' : 's'}`;
+      }
     } else {
       const b = data.bodies.find(x => x.key === focusedBodyKey);
       if (b) {
         const moons = data.bodies.filter(x => x.parent === b.key);
-        if (titleEl) titleEl.textContent = `${b.name} System`;
+        if (titleEl) titleEl.textContent = mapMode === 'pick' ? `Target World · ${b.name}` : `${b.name} System`;
+        if (btnSelect) btnSelect.textContent = `Select ${b.name}`;
         if (subEl) {
-          const mStr = moons.length > 0 ? `${moons.length} moon${moons.length === 1 ? '' : 's'}` : b.subtitle;
-          const sStr = `${b.sites.length} strike${b.sites.length === 1 ? '' : 's'}`;
-          const fStr = b.flightPath.length > 1 ? `${b.flightPath.length} flight pts` : 'no flight log';
-          subEl.textContent = `${mStr} · ${sStr} · ${fStr}`;
+          if (mapMode === 'pick') {
+            subEl.textContent = moons.length > 0 ? `Click ${b.name} or any of its ${moons.length} moons` : b.subtitle;
+          } else {
+            const mStr = moons.length > 0 ? `${moons.length} moon${moons.length === 1 ? '' : 's'}` : b.subtitle;
+            const sStr = `${b.sites.length} strike${b.sites.length === 1 ? '' : 's'}`;
+            const fStr = b.flightPath.length > 1 ? `${b.flightPath.length} flight pts` : 'no flight log';
+            subEl.textContent = `${mStr} · ${sStr} · ${fStr}`;
+          }
         }
       }
     }
   }
 
-  // 3D Perspective Hologram Projection (world unit radius ~1.0 fits cleanly in viewport)
+  // 3D Perspective Hologram Projection (world unit radius ~1.25 fits cleanly in viewport)
+  function getCamParams() {
+    const camDist = 3.55 / Math.max(0.42, Math.min(3.2, camZoom));
+    const focal = Math.min(w, h) * 1.16;
+    return { camYaw, camPitch, camDist, focal, cx: w * 0.5, cyS: h * 0.52 };
+  }
+
   function makeProjector() {
+    const { camDist, focal, cx, cyS } = getCamParams();
     const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
-    const camDist = 3.15 / Math.max(0.45, Math.min(2.8, camZoom));
-    const focal = Math.min(w, h) * 1.12;
-    const cx = w * 0.5, cyS = h * 0.52;
     return (x, y, z) => {
-      // Yaw around Y, then Pitch around X
       const x1 = x * cy - z * sy;
       const z1 = x * sy + z * cy;
       const y2 = y * cp - z1 * sp;
@@ -95,6 +112,301 @@
       const sc = focal / depth;
       return { sx: cx + x1 * sc, sy: cyS - y2 * sc, z: z2, sc, depth };
     };
+  }
+
+  function hexToRgb01(hex) {
+    if (!hex || hex[0] !== '#') return [0.47, 0.88, 1.0];
+    const n = parseInt(hex.slice(1), 16);
+    if (Number.isNaN(n)) return [0.47, 0.88, 1.0];
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  // ---- Lazy Low-Detail WebGL2 3D Holographic Planet & Ring Renderer (real 3D meshes + hardware Z-buffer + scanlines!) ----
+  let holoGL = null;
+  function initHoloGL() {
+    if (holoGL) return holoGL;
+    const glCanvas = document.createElement('canvas');
+    const gl = glCanvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, depth: true });
+    if (!gl) return null;
+
+    const VS = `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec3 aPos;
+      layout(location = 1) in vec3 aNorm;
+      uniform vec3 uPos;
+      uniform float uRadius;
+      uniform float uSpin;
+      uniform float uTilt;
+      uniform vec4 uCam;  // yaw, pitch, camDist, focal
+      uniform vec4 uView; // w, h, cx, cyS
+      out vec3 vLocal;
+      out vec3 vWorldN;
+      out vec3 vViewDir;
+      void main() {
+        float cs = cos(uSpin), ss = sin(uSpin);
+        vec3 pS = vec3(aPos.x * cs - aPos.z * ss, aPos.y, aPos.x * ss + aPos.z * cs);
+        vec3 nS = vec3(aNorm.x * cs - aNorm.z * ss, aNorm.y, aNorm.x * ss + aNorm.z * cs);
+        float ct = cos(uTilt), st = sin(uTilt);
+        vec3 pT = vec3(pS.x, pS.y * ct - pS.z * st, pS.y * st + pS.z * ct);
+        vec3 nT = vec3(nS.x, nS.y * ct - nS.z * st, nS.y * st + nS.z * ct);
+        vec3 wp = uPos + pT * uRadius;
+
+        float cy = cos(uCam.x), sy = sin(uCam.x);
+        float cp = cos(uCam.y), sp = sin(uCam.y);
+        float x1 = wp.x * cy - wp.z * sy;
+        float z1 = wp.x * sy + wp.z * cy;
+        float y2 = wp.y * cp - z1 * sp;
+        float z2 = wp.y * sp + z1 * cp;
+        float depth = max(0.25, uCam.z + z2);
+        float sc = uCam.w / depth;
+        float sx = uView.z + x1 * sc;
+        float syS = uView.w - y2 * sc;
+        float ndcX = (sx / uView.x) * 2.0 - 1.0;
+        float ndcY = 1.0 - (syS / uView.y) * 2.0;
+        float ndcZ = clamp((depth - 0.25) / 14.0, 0.0, 1.0) * 2.0 - 1.0;
+
+        vLocal = aPos;
+        vWorldN = normalize(nT);
+        // Exact world-space vector from object toward camera (inverse of yaw/pitch rotation of (0,0,-1))
+        vViewDir = normalize(vec3(-sy * cp, -sp, -cy * cp));
+        // Multiply by depth for true hardware perspective-correct interpolation of vLocal & vWorldN!
+        gl_Position = vec4(ndcX * depth, ndcY * depth, ndcZ * depth, depth);
+      }
+    `;
+
+    const FS = `#version 300 es
+      precision highp float;
+      in vec3 vLocal;
+      in vec3 vWorldN;
+      in vec3 vViewDir;
+      uniform vec3 uColor;
+      uniform vec3 uLightDir;
+      uniform float uTime;
+      uniform int uStyle; // 0=Sun, 1=Earth, 2=Gas/Ice Bands, 3=Rocky/Moon/Mars, 4=Ring
+      uniform float uHover;
+      out vec4 fragColor;
+
+      float hash3(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float noise3(vec3 p) {
+        vec3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+      float fbm(vec3 p) {
+        return 0.58 * noise3(p) + 0.28 * noise3(p * 2.15 + 3.1) + 0.14 * noise3(p * 4.4 - 1.7);
+      }
+
+      void main() {
+        float scan = 0.78 + 0.22 * sin(gl_FragCoord.y * 1.85 - uTime * 7.5);
+        vec3 baseTint = uColor;
+        vec3 hiTint = mix(uColor, vec3(1.0), 0.48);
+
+        if (uStyle == 4) {
+          // Real 3D Holographic Ring Disc (with subtle concentric ring bands + scanlines!)
+          float rr = length(vLocal.xz);
+          float bands = 0.55 + 0.45 * sin(rr * 24.0) * cos(rr * 11.0);
+          float edgeFade = smoothstep(1.22, 1.38, rr) * (1.0 - smoothstep(2.05, 2.28, rr));
+          float a = edgeFade * (0.28 + 0.34 * bands) * scan;
+          if (a < 0.01) discard;
+          vec3 rc = mix(baseTint, hiTint, bands * 0.6) * (0.85 + uHover * 0.25);
+          fragColor = vec4(rc * a, a);
+          return;
+        }
+
+        vec3 N = normalize(vWorldN);
+        vec3 V = normalize(vViewDir);
+        vec3 L = normalize(uLightDir);
+        float ndv = max(0.0, dot(N, V));
+        float ndl = max(0.0, dot(N, L));
+        float wrap = clamp((dot(N, L) + 0.28) / 1.28, 0.0, 1.0);
+        vec3 d = normalize(vLocal);
+
+        // Low-detail procedural surface features watered down into monochrome hologram tint
+        float feat = 0.5;
+        if (uStyle == 0) {
+          // Sun: boiling plasma granulation (opaque so orbits behind the Sun never bleed through!)
+          feat = fbm(d * 5.2 + vec3(uTime * 0.18, -uTime * 0.12, uTime * 0.14));
+          vec3 c = mix(baseTint * 0.85, vec3(1.0, 0.98, 0.86), 0.38 + feat * 0.52) * scan;
+          fragColor = vec4(c, 1.0);
+          return;
+        } else if (uStyle == 1) {
+          // Earth: low-detail continents & oceans
+          float h = fbm(d * 2.3 + vec3(1.3, -0.7, 2.1));
+          float land = smoothstep(0.49, 0.55, h);
+          float poles = smoothstep(0.76, 0.90, abs(d.y));
+          feat = mix(0.28, 0.88, land) + poles * 0.25;
+        } else if (uStyle == 2) {
+          // Gas / Ice Giants: equatorial bands & subtle storm shear
+          float warp = (noise3(d * 4.0) - 0.5) * 0.35;
+          feat = 0.35 + 0.55 * (0.5 + 0.5 * sin((d.y + warp) * 16.0)) * (0.75 + 0.25 * noise3(d * 7.0));
+        } else {
+          // Rocky planets / Moons / Dwarfs: highland & mare basins
+          feat = 0.32 + 0.65 * fbm(d * 3.6 + vec3(0.4, 1.8, -0.9));
+        }
+
+        // Pure 3D holographic directional lighting (opaque alpha=1.0 so orbit rings NEVER show through planets, ZERO outlines!)
+        float shade = 0.14 + 0.96 * wrap;
+        float limbSoft = 0.62 + 0.38 * pow(ndv, 0.45);
+        vec3 col = mix(baseTint * 0.48, hiTint, clamp(feat, 0.0, 1.0)) * shade * limbSoft * (0.95 + uHover * 0.28) * scan;
+        fragColor = vec4(col, 1.0);
+      }
+    `;
+
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.warn('HoloMap shader error:', gl.getShaderInfoLog(sh));
+        return null;
+      }
+      return sh;
+    };
+    const vs = compile(gl.VERTEX_SHADER, VS);
+    const fs = compile(gl.FRAGMENT_SHADER, FS);
+    if (!vs || !fs) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+
+    // Build low-detail 24x16 3D UV-sphere mesh
+    const sV = [], sI = [];
+    const latN = 16, lonN = 24;
+    for (let y = 0; y <= latN; y++) {
+      const v = y / latN, phi = v * Math.PI;
+      const sp = Math.sin(phi), cp = Math.cos(phi);
+      for (let x = 0; x <= lonN; x++) {
+        const u = x / lonN, th = u * Math.PI * 2;
+        const nx = Math.cos(th) * sp, ny = cp, nz = Math.sin(th) * sp;
+        sV.push(nx, ny, nz, nx, ny, nz);
+      }
+    }
+    for (let y = 0; y < latN; y++) {
+      for (let x = 0; x < lonN; x++) {
+        const a = y * (lonN + 1) + x, b = a + lonN + 1;
+        // Outward-facing CCW winding in screen NDC so gl.cullFace(gl.BACK) culls the back hemisphere, never the front!
+        sI.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+    const mkVao = (verts, idxs) => {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      const ebo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idxs), gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      return { vao, count: idxs.length };
+    };
+    const sphere = mkVao(sV, sI);
+
+    // Build low-detail 3D ring annulus mesh (r = 1.22..2.28 in XZ plane)
+    const rV = [], rI = [];
+    const rSeg = 40;
+    for (let i = 0; i <= rSeg; i++) {
+      const a = (i / rSeg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      rV.push(ca * 1.22, 0, sa * 1.22, 0, 1, 0);
+      rV.push(ca * 2.28, 0, sa * 2.28, 0, 1, 0);
+    }
+    for (let i = 0; i < rSeg; i++) {
+      const k = i * 2;
+      rI.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    const ring = mkVao(rV, rI);
+
+    const loc = (n) => gl.getUniformLocation(prog, n);
+    holoGL = {
+      canvas: glCanvas, gl, prog, sphere, ring,
+      uPos: loc('uPos'), uRadius: loc('uRadius'), uSpin: loc('uSpin'), uTilt: loc('uTilt'),
+      uCam: loc('uCam'), uView: loc('uView'), uColor: loc('uColor'), uLightDir: loc('uLightDir'),
+      uTime: loc('uTime'), uStyle: loc('uStyle'), uHover: loc('uHover')
+    };
+    return holoGL;
+  }
+
+  function bodyHoloStyle(b) {
+    if (!b) return 3;
+    if (b.key === 'sun') return 0;
+    if (b.key === 'earth') return 1;
+    if (b.kind === 'gas-giant' || b.kind === 'ice-giant') return 2;
+    return 3;
+  }
+
+  function renderHoloModels3D(items, nowSec) {
+    const hg = initHoloGL();
+    if (!hg || !items || items.length === 0) return;
+    const { canvas: gc, gl } = hg;
+    const tw = Math.floor(w * dpr), th = Math.floor(h * dpr);
+    if (gc.width !== tw || gc.height !== th) { gc.width = tw; gc.height = th; }
+    gl.viewport(0, 0, tw, th);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(hg.prog);
+
+    const cp = getCamParams();
+    gl.uniform4f(hg.uCam, cp.camYaw, cp.camPitch, cp.camDist, cp.focal);
+    gl.uniform4f(hg.uView, w, h, cp.cx, cp.cyS);
+    gl.uniform1f(hg.uTime, nowSec);
+
+    // 1. Draw all opaque/translucent 3D spheres with depth write ON so rings & moons occlude cleanly!
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.bindVertexArray(hg.sphere.vao);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const [cr, cg, cb] = it.isSun ? [1.0, 0.86, 0.34] : hexToRgb01(it.color);
+      gl.uniform3f(hg.uPos, it.x, it.y, it.z);
+      gl.uniform1f(hg.uRadius, it.r);
+      gl.uniform1f(hg.uSpin, it.spin);
+      gl.uniform1f(hg.uTilt, it.tilt || 0);
+      gl.uniform3f(hg.uColor, cr, cg, cb);
+      gl.uniform3f(hg.uLightDir, it.lx, it.ly, it.lz);
+      gl.uniform1i(hg.uStyle, it.style);
+      gl.uniform1f(hg.uHover, it.isHov ? 1.0 : 0.0);
+      gl.drawElements(gl.TRIANGLES, hg.sphere.count, gl.UNSIGNED_SHORT, 0);
+    }
+
+    // 2. Draw all 3D rings with depth test ON & depth write OFF (back half automatically hidden behind sphere!)
+    gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);
+    gl.bindVertexArray(hg.ring.vao);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.hasRings) continue;
+      const [cr, cg, cb] = it.ringCol || [0.92, 0.86, 0.68];
+      gl.uniform3f(hg.uPos, it.x, it.y, it.z);
+      gl.uniform1f(hg.uRadius, it.r);
+      gl.uniform1f(hg.uSpin, 0);
+      gl.uniform1f(hg.uTilt, it.ringTilt || 0.46);
+      gl.uniform3f(hg.uColor, cr, cg, cb);
+      gl.uniform3f(hg.uLightDir, it.lx, it.ly, it.lz);
+      gl.uniform1i(hg.uStyle, 4);
+      gl.uniform1f(hg.uHover, it.isHov ? 1.0 : 0.0);
+      gl.drawElements(gl.TRIANGLES, hg.ring.count, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.depthMask(true);
+    gl.bindVertexArray(null);
+
+    // Composite real 3D WebGL2 hologram models cleanly onto the 2D map canvas!
+    ctx.drawImage(gc, 0, 0, w, h);
   }
 
   // Exact J2000 3D Heliocentric Cartesian formula (100% identical to sim.js getSolarNavBeacons!)
@@ -152,33 +464,29 @@
     ctx.restore();
   }
 
-  // Draw a glowing 3D holographic wireframe + translucent sphere globe!
+  // Draw a glowing 3D holographic wireframe + translucent sphere globe with subtle scanlines!
   function drawHoloGlobe3D(proj, radius, tintHex, spin) {
     const pC = proj(0, 0, 0);
     if (!pC) return;
     const rPx = radius * pC.sc;
+    const [r0, g0, b0] = hexToRgb(tintHex);
+    const hiR = Math.min(255, Math.round(r0 + (255 - r0) * 0.55));
+    const hiG = Math.min(255, Math.round(g0 + (255 - g0) * 0.55));
+    const hiB = Math.min(255, Math.round(b0 + (255 - b0) * 0.55));
 
-    // Translucent holographic core glow
-    const g = ctx.createRadialGradient(pC.sx - rPx * 0.25, pC.sy - rPx * 0.25, rPx * 0.08, pC.sx, pC.sy, rPx);
-    g.addColorStop(0.0, 'rgba(130, 234, 255, 0.28)');
-    g.addColorStop(0.62, 'rgba(32, 130, 195, 0.20)');
-    g.addColorStop(1.0, 'rgba(88, 226, 255, 0.44)');
+    // Pure 3D directional spherical lighting (no bright rim outline at edge!)
+    const g = ctx.createRadialGradient(pC.sx - rPx * 0.32, pC.sy - rPx * 0.32, rPx * 0.06, pC.sx, pC.sy, rPx);
+    g.addColorStop(0.0, `rgba(${hiR}, ${hiG}, ${hiB}, 0.50)`);
+    g.addColorStop(0.55, `rgba(${r0}, ${g0}, ${b0}, 0.30)`);
+    g.addColorStop(0.88, `rgba(${Math.round(r0 * 0.42)}, ${Math.round(g0 * 0.42)}, ${Math.round(b0 * 0.42)}, 0.20)`);
+    g.addColorStop(1.0, `rgba(${Math.round(r0 * 0.30)}, ${Math.round(g0 * 0.30)}, ${Math.round(b0 * 0.30)}, 0.06)`);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(pC.sx, pC.sy, rPx, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle tinted body aura
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = tintHex;
-    ctx.beginPath();
-    ctx.arc(pC.sx, pC.sy, rPx * 0.96, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
     // 3D Latitude wireframe rings
-    ctx.strokeStyle = 'rgba(116, 232, 255, 0.22)';
+    ctx.strokeStyle = `rgba(${hiR}, ${hiG}, ${hiB}, 0.26)`;
     ctx.lineWidth = 0.85;
     for (let li = -2; li <= 2; li++) {
       const lat = (li / 3) * (Math.PI * 0.45);
@@ -215,25 +523,44 @@
       ctx.stroke();
     }
 
-    // Crisp holographic outer Fresnel rim
-    ctx.strokeStyle = 'rgba(156, 240, 255, 0.72)';
-    ctx.lineWidth = 1.4;
+    // Subtle cheap drifting holographic scanlines clipped to globe silhouette
+    ctx.save();
     ctx.beginPath();
     ctx.arc(pC.sx, pC.sy, rPx, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.clip();
+    const step = 3.2;
+    const phase = (spin * 26) % step;
+    ctx.fillStyle = 'rgba(4, 14, 24, 0.28)';
+    for (let y = pC.sy - rPx + phase; y <= pC.sy + rPx; y += step) {
+      ctx.fillRect(pC.sx - rPx, y, rPx * 2, 1.0);
+    }
+    ctx.restore();
   }
 
   function drawSolarSystem3D(data, proj, nowSec) {
     hitNodes = [];
-    drawHoloGrid(proj, 1.05);
 
     const majors = data.bodies.filter(b => !b.parent);
     const posByKey = Object.create(null);
 
+    // Power-law AU spacing (au^0.54): preserves the true Solar System layout — compact inner rocky worlds (0.4-1.5 AU),
+    // clean Asteroid Belt gap (2.4-2.8 AU), and progressively wider spacing out through Jupiter, Saturn, Uranus, Neptune & Pluto/Eris!
     const auTo3D = (au) => {
       if (au <= 0.01) return 0;
-      const t = Math.log(1 + au * 3.8) / Math.log(1 + 42 * 3.8);
-      return 0.14 + t * 0.90;
+      const t = Math.pow(au, 0.54) / Math.pow(42.0, 0.54);
+      return 0.145 + t * 1.15;
+    };
+
+    // Visually proportional radius scale (Sun huge, Jupiter/Saturn large, Uranus/Neptune mid, Earth/Venus rocky, belt dwarfs petite!)
+    const bodyMapRadius = (b, sc) => {
+      const rKm = b.radiusKm || 6371;
+      if (b.key === 'sun') return Math.max(24, 0.098 * sc);
+      const isBelt = b.key === 'ceres' || b.key === 'vesta' || b.key === 'pallas';
+      const worldR = isBelt
+        ? (0.0058 + Math.min(0.0024, (rKm / 500) * 0.0022))
+        : (0.0068 + Math.pow(rKm / 69911, 0.36) * 0.042);
+      const minPx = isBelt ? 2.6 : (b.kind === 'dwarf' ? 3.4 : (b.kind === 'gas-giant' ? 10.5 : (b.kind === 'ice-giant' ? 7.5 : 4.2)));
+      return Math.max(minPx, worldR * sc);
     };
 
     const curBodyObj = data.bodies.find(b => b.key === data.currentBodyKey);
@@ -249,9 +576,9 @@
       if (rad > 0) {
         drawOrbit3D(
           proj, rad, inclDeg, nodeDeg,
-          b.key === shipMajorKey ? 'rgba(116, 236, 255, 0.44)' : 'rgba(110, 214, 255, 0.18)',
-          b.key === shipMajorKey ? 1.35 : 0.95,
-          b.kind === 'dwarf'
+          b.key === shipMajorKey ? 'rgba(116, 236, 255, 0.22)' : 'rgba(110, 214, 255, 0.08)',
+          b.key === shipMajorKey ? 1.1 : 0.8,
+          false
         );
       }
       // Exact Kepler's 3rd Law angular velocity (Earth = 1.991e-7 rad/s) driven by authoritative SI physTime!
@@ -293,62 +620,39 @@
       ctx.restore();
     }
 
-    // 3. Depth-sorted 3D Holographic Planets, Vertical Stems & Beacons
+    // 3. Render REAL Low-Detail 3D WebGL2 Holographic Planet Models + Hardware-Depth 3D Rings!
     renderList.sort((a, b) => b.p.depth - a.p.depth);
+    const glItems = [];
     for (let i = 0; i < renderList.length; i++) {
       const { b, x, y, z, p } = renderList[i];
       const isSun = b.key === 'sun';
-      const baseR = isSun ? 0.055 : (b.kind === 'gas-giant' ? 0.032 : (b.kind === 'ice-giant' ? 0.025 : (b.kind === 'dwarf' ? 0.015 : 0.020)));
-      const dotR = Math.max(isSun ? 12 : 4.2, baseR * p.sc);
+      const dotR = bodyMapRadius(b, p.sc);
+      const effWorldR = dotR / Math.max(1, p.sc);
       const isHov = hoveredKey === b.key;
+      const dSun = Math.hypot(x, y, z) || 1;
+      glItems.push({
+        x, y, z, r: effWorldR,
+        color: b.navColor, isSun,
+        style: bodyHoloStyle(b),
+        spin: nowSec * (isSun ? 0.14 : 0.42) + i * 0.8,
+        tilt: b.key === 'uranus' ? 1.46 : (b.key === 'saturn' ? 0.46 : 0.22),
+        lx: isSun ? 0 : (-x / dSun), ly: isSun ? 1 : (-y / dSun), lz: isSun ? 0 : (-z / dSun),
+        hasRings: !isSun && !!b.hasRings,
+        ringTilt: b.key === 'uranus' ? 1.46 : 0.46,
+        ringCol: b.key === 'uranus' ? [0.54, 0.88, 0.96] : [0.94, 0.86, 0.68],
+        isHov
+      });
+    }
+    renderHoloModels3D(glItems, nowSec);
 
-      // Vertical holographic drop-stem to ecliptic plane
-      if (Math.abs(y) > 0.005) {
-        const pFloor = proj(x, 0, z);
-        if (pFloor) {
-          ctx.strokeStyle = 'rgba(104, 224, 255, 0.28)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(p.sx, p.sy);
-          ctx.lineTo(pFloor.sx, pFloor.sy);
-          ctx.stroke();
-        }
-      }
-
+    // 4. Crisp 2D Labels, Strike Beacons & Active Ship Pulse over the 3D Hologram Globes
+    for (let i = 0; i < renderList.length; i++) {
+      const { b, p } = renderList[i];
+      const isSun = b.key === 'sun';
+      const dotR = bodyMapRadius(b, p.sc);
+      const isHov = hoveredKey === b.key;
       const childMoons = data.bodies.filter(m => m.parent === b.key);
       const strikeCnt = b.sites.length + childMoons.reduce((s, m) => s + m.sites.length, 0);
-
-      if (isSun) {
-        const sg = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, dotR * 2.2);
-        sg.addColorStop(0.0, '#fffdf0');
-        sg.addColorStop(0.40, 'rgba(255, 200, 92, 0.85)');
-        sg.addColorStop(1.0, 'rgba(255, 140, 42, 0)');
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, dotR * 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        if (b.hasRings) {
-          ctx.save();
-          ctx.strokeStyle = b.key === 'uranus' ? 'rgba(130, 214, 240, 0.55)' : 'rgba(235, 222, 185, 0.72)';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.ellipse(p.sx, p.sy, dotR * 2.15, dotR * 0.74, -0.32, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-        const pg = ctx.createRadialGradient(p.sx - dotR * 0.3, p.sy - dotR * 0.3, 1, p.sx, p.sy, dotR);
-        pg.addColorStop(0.0, '#e8fbff');
-        pg.addColorStop(0.45, b.navColor);
-        pg.addColorStop(1.0, 'rgba(10, 40, 72, 0.85)');
-        ctx.fillStyle = pg;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, dotR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = isHov ? '#ffffff' : 'rgba(150, 236, 255, 0.65)';
-        ctx.lineWidth = isHov ? 1.8 : 0.9;
-        ctx.stroke();
-      }
 
       if (strikeCnt > 0) {
         ctx.fillStyle = '#ff7e52';
@@ -387,18 +691,23 @@
     const hasMoons = moons.length > 0;
     const planetR = hasMoons ? 0.30 : 0.48;
 
-    drawHoloGrid(proj, 1.02);
+    // 1. 3D Rings are now rendered as real depth-buffered WebGL2 meshes in renderHoloModels3D()!
 
-    // 1. 3D Holographic Rings (Saturn / Uranus)
-    if (b.hasRings) {
-      const tiltDeg = b.key === 'uranus' ? 84.0 : 26.7;
-      for (let k = 0; k < 4; k++) {
-        const rr = planetR * (b.ringInner + (b.ringOuter - b.ringInner) * (k / 3));
-        drawOrbit3D(proj, Math.min(0.92, rr), tiltDeg, 0, b.key === 'uranus' ? 'rgba(128, 212, 240, 0.30)' : 'rgba(225, 220, 190, 0.34)', 1.2);
-      }
-    }
-
-    // 2. 3D Inclined Moon Orbits & Moons
+    // 2. 3D Inclined Moon Orbits & Collect 3D WebGL2 Hologram Models (Main Planet + Rings + Moons!)
+    const detailItems = [{
+      x: 0, y: 0, z: 0, r: planetR,
+      color: b.navColor || '#6ec6ff',
+      isSun: b.key === 'sun',
+      style: bodyHoloStyle(b),
+      spin: nowSec * 0.22,
+      tilt: b.key === 'uranus' ? 1.46 : (b.key === 'saturn' ? 0.46 : 0.22),
+      lx: 0.65, ly: 0.45, lz: 0.62,
+      hasRings: !!b.hasRings,
+      ringTilt: b.key === 'uranus' ? 1.46 : 0.46,
+      ringCol: b.key === 'uranus' ? [0.54, 0.88, 0.96] : [0.94, 0.86, 0.68],
+      isHov: false
+    }];
+    const moonLabels = [];
     for (let i = 0; i < moons.length; i++) {
       const m = moons[i];
       const frac = (i + 1) / (moons.length + 0.35);
@@ -406,40 +715,61 @@
       const mInclDeg = m.key === 'triton' ? 156.8 : (m.key === 'iapetus' ? 15.5 : (m.key === 'moon' ? 5.14 : (b.key === 'uranus' ? 84.0 : (4.0 + i * 2.5))));
       const mNodeDeg = i * 48.0;
       const isHov = hoveredKey === m.key;
-      drawOrbit3D(proj, mOrbR, mInclDeg, mNodeDeg, isHov || data.currentBodyKey === m.key ? 'rgba(124, 240, 255, 0.50)' : 'rgba(116, 216, 255, 0.20)', isHov ? 1.4 : 0.95);
+      drawOrbit3D(proj, mOrbR, mInclDeg, mNodeDeg, isHov || data.currentBodyKey === m.key ? 'rgba(124, 240, 255, 0.26)' : 'rgba(116, 216, 255, 0.09)', isHov ? 1.15 : 0.8);
 
-      // Exact Keplerian moon orbital velocity driven by authoritative SI physTime!
       const mOmega = m.key === 'moon' ? 2.6617e-6 : (m.key === 'phobos' ? 2.280e-4 : (m.key === 'triton' ? -1.237e-5 : (2.66e-6 * (1.8 / (1 + i * 0.45)))));
       const mAng = (i * 2.15 + 0.6) + (data.physTime || 0) * mOmega;
       const [lx, my, mz] = orbitalPos3D(mOrbR, mAng, mInclDeg, mNodeDeg);
       const pm = proj(lx, my, mz);
       if (pm) {
-        const mR = Math.max(4.5, 0.018 * pm.sc);
-        ctx.fillStyle = m.navColor || '#d4ecff';
-        ctx.beginPath(); ctx.arc(pm.sx, pm.sy, mR, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = isHov ? '#ffffff' : 'rgba(156, 240, 255, 0.72)';
-        ctx.lineWidth = 1; ctx.stroke();
-        if (m.sites.length > 0) {
-          ctx.fillStyle = '#ff7e52';
-          ctx.beginPath(); ctx.arc(pm.sx + mR + 3, pm.sy - mR - 2, 2.8, 0, Math.PI * 2); ctx.fill();
-        }
-        if (data.currentBodyKey === m.key) {
-          ctx.strokeStyle = '#74f6ce'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(pm.sx, pm.sy, mR + 5, 0, Math.PI * 2); ctx.stroke();
-        }
-        ctx.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isHov ? '#ffffff' : 'rgba(196, 238, 255, 0.82)';
-        ctx.fillText(m.name, pm.sx, pm.sy + mR + 13);
+        const mR = Math.max(5.5, 0.024 * pm.sc);
+        const effMoonR = mR / Math.max(1, pm.sc);
+        detailItems.push({
+          x: lx, y: my, z: mz, r: effMoonR,
+          color: m.navColor || '#d4ecff', isSun: false, style: 3,
+          spin: nowSec * 0.55 + i * 1.1, tilt: 0.1,
+          lx: 0.65, ly: 0.45, lz: 0.62, hasRings: false, isHov
+        });
+        moonLabels.push({ m, pm, mR, isHov });
+      }
+    }
+
+    // 3. Render REAL 3D WebGL2 Hologram Planet + Rings + Moons with Hardware Depth!
+    renderHoloModels3D(detailItems, nowSec);
+
+    // In Target World picker mode, allow clicking the central 3D planet itself to select & visit it immediately!
+    if (mapMode === 'pick') {
+      const pCenter = proj(0, 0, 0);
+      if (pCenter) {
         hitNodes.push({
-          key: m.key, name: m.name, x: pm.sx, y: pm.sy, r: Math.max(15, mR + 9),
-          meta: `${m.subtitle} · ${m.sites.length} strike${m.sites.length === 1 ? '' : 's'} · Click to inspect`
+          key: b.key, name: b.name, x: pCenter.sx, y: pCenter.sy,
+          r: Math.max(24, planetR * pCenter.sc),
+          meta: `Click to select ${b.name}`,
+          isDirectPick: true
         });
       }
     }
 
-    // 3. Rotating 3D Holographic Planet Wireframe Globe
-    drawHoloGlobe3D(proj, planetR, b.navColor, nowSec * 0.08);
+    // Draw Moon Labels, Strike Pins & Ship Pulse cleanly over the 3D Hologram Globes
+    for (let i = 0; i < moonLabels.length; i++) {
+      const { m, pm, mR, isHov } = moonLabels[i];
+      if (m.sites.length > 0) {
+        ctx.fillStyle = '#ff7e52';
+        ctx.beginPath(); ctx.arc(pm.sx + mR + 3, pm.sy - mR - 2, 2.8, 0, Math.PI * 2); ctx.fill();
+      }
+      if (data.currentBodyKey === m.key) {
+        ctx.strokeStyle = '#74f6ce'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(pm.sx, pm.sy, mR + 5, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.font = '500 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isHov ? '#ffffff' : 'rgba(196, 238, 255, 0.82)';
+      ctx.fillText(m.name, pm.sx, pm.sy + mR + 13);
+      hitNodes.push({
+        key: m.key, name: m.name, x: pm.sx, y: pm.sy, r: Math.max(15, mR + 9),
+        meta: `${m.subtitle} · ${m.sites.length} strike${m.sites.length === 1 ? '' : 's'} · Click to inspect`
+      });
+    }
 
     // Helper: scale 3D body-local position into hologram coordinates (surface = planetR, orbit smoothly compressed outside)
     const toHolo3D = (vx, vy, vz) => {
@@ -596,8 +926,17 @@
     if (dragMoved < 7 && e.type === 'pointerup') {
       const node = pickNode(e.clientX, e.clientY);
       if (node) {
-        setView(node.key);
         window.__globastrikeSound?.playUiSound?.('click');
+        if (mapMode === 'pick') {
+          const data = window.__globastrikeGetMapData?.();
+          const hasMoons = !!(data && data.bodies.some(x => x.parent === node.key));
+          if (node.isDirectPick || focusedBodyKey || !hasMoons) {
+            window.__globastrikeSelectBody?.(node.key);
+            closeMap();
+            return;
+          }
+        }
+        setView(node.key);
       }
     }
   };
@@ -610,9 +949,10 @@
     tgtZoom = Math.max(0.55, Math.min(2.4, tgtZoom * (e.deltaY > 0 ? 0.90 : 1.11)));
   }, { passive: false });
 
-  function openMap(initialBodyKey = null) {
+  function openMap(initialBodyKey = null, mode = 'map') {
     if (open) return;
     open = true;
+    mapMode = mode === 'pick' ? 'pick' : 'map';
     overlay.classList.remove('hidden');
     resize();
     setView(initialBodyKey);
@@ -630,6 +970,13 @@
   }
 
   btnBack?.addEventListener('click', () => setView(null));
+  btnSelect?.addEventListener('click', () => {
+    if (focusedBodyKey) {
+      window.__globastrikeSound?.playUiSound?.('click');
+      window.__globastrikeSelectBody?.(focusedBodyKey);
+      closeMap();
+    }
+  });
   btnClose?.addEventListener('click', closeMap);
   window.addEventListener('resize', () => { if (open) resize(); }, { passive: true });
   window.addEventListener('keydown', (e) => {

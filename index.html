@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=94" />
+  <link rel="stylesheet" href="style.css?v=95" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -227,20 +227,12 @@
       </button>
     </header>
 
-    <!-- Unified 4-Tab Rail & Expandable Floating Glass Side Panel (Strike | Globe | Survey | Telemetry) -->
+    <!-- Unified 4-Tab Rail & Expandable Floating Glass Side Panel (Globe | Survey | Telemetry | Strike) -->
     <aside id="sideDock" class="glass-pane side-dock is-collapsed hud-el" data-active-tab="" aria-label="Simulation Tools">
       <div class="pane-surface"></div>
       <div class="pane-content side-dock-inner">
         <!-- Attached Left Vertical Icon Tab Rail -->
         <nav class="side-tab-rail" role="tablist" aria-orientation="vertical" aria-label="Tool Tabs">
-          <button id="btnOpenLeft" class="side-tab-btn strike-rail-btn" type="button" role="tab" data-tab="strike" aria-selected="false" aria-controls="leftPanel" title="Strike">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-              <circle cx="12" cy="12" r="7.5" />
-              <circle cx="12" cy="12" r="1.8" />
-              <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
-            </svg>
-          </button>
-
           <button id="modeGlobe" class="side-tab-btn globe-rail-btn" type="button" role="tab" data-tab="globe" aria-selected="false" aria-controls="globePanel" title="Globe &amp; Planet Views">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="8.5" />
@@ -259,6 +251,14 @@
           <button id="btnOpenRight" class="side-tab-btn telemetry-pill-btn" type="button" role="tab" data-tab="telemetry" aria-selected="false" aria-controls="rightPanel" title="Telemetry">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 13 7.5 13 10 6 14 18 16.5 13 21 13" />
+            </svg>
+          </button>
+
+          <button id="btnOpenLeft" class="side-tab-btn strike-rail-btn" type="button" role="tab" data-tab="strike" aria-selected="false" aria-controls="leftPanel" title="Strike">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="12" cy="12" r="7.5" />
+              <circle cx="12" cy="12" r="1.8" />
+              <path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8" />
             </svg>
           </button>
         </nav>
@@ -287,28 +287,26 @@
 
               <div class="panel-body">
                 <div class="control-group">
-                  <div class="control-row unit-header-row">
-                    <label for="sliderSize">Diameter</label>
-                    <div id="diamUnitRow" class="unit-pill-row" role="group" aria-label="Diameter Unit"></div>
-                  </div>
                   <div class="pill-slider" data-slider="sliderSize" tabindex="0">
                     <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
                     <span class="pill-slider-label">Size</span>
-                    <span class="pill-slider-val val" id="valSize">12 km</span>
-                    <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Diameter" />
+                    <span class="pill-slider-val val" id="valSize">12.0</span>
+                    <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Size" />
+                  </div>
+                  <div class="unit-footer-row">
+                    <div id="diamUnitRow" class="unit-pill-row" role="group" aria-label="Size Unit"></div>
                   </div>
                 </div>
 
                 <div class="control-group">
-                  <div class="control-row unit-header-row">
-                    <label for="sliderSpeed">Velocity</label>
-                    <div id="speedUnitRow" class="unit-pill-row" role="group" aria-label="Velocity Unit"></div>
-                  </div>
                   <div class="pill-slider" data-slider="sliderSpeed" tabindex="0">
                     <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
                     <span class="pill-slider-label">Speed</span>
-                    <span class="pill-slider-val val" id="valSpeed">20.0 km/s</span>
-                    <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Velocity" />
+                    <span class="pill-slider-val val" id="valSpeed">20.0</span>
+                    <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Speed" />
+                  </div>
+                  <div class="unit-footer-row">
+                    <div id="speedUnitRow" class="unit-pill-row" role="group" aria-label="Speed Unit"></div>
                   </div>
                 </div>
 
@@ -364,25 +362,19 @@
               <div class="panel-body">
                 <div class="control-group world-row">
                   <div class="control-row">
-                    <label for="bodySelect">Target World</label>
+                    <label for="btnTargetWorld">Target World</label>
                   </div>
-                  <div class="select-wrap">
-                    <select id="bodySelect" class="glass-select" aria-label="Select Solar System Body">
-                      <option value="sun">Sun</option>
-                      <option value="mercury">Mercury</option>
-                      <option value="venus">Venus</option>
-                      <option value="earth" selected>Earth</option>
-                      <option value="moon">Moon</option>
-                      <option value="mars">Mars</option>
-                      <option value="jupiter">Jupiter</option>
-                      <option value="saturn">Saturn</option>
-                      <option value="uranus">Uranus</option>
-                      <option value="neptune">Neptune</option>
-                    </select>
-                    <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 6l4 4 4-4" />
+                  <button id="btnTargetWorld" class="more-toggle-btn target-world-btn" type="button" aria-label="Choose Target World on 3D Map" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 12px;">
+                    <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                      <span id="targetWorldDot" style="width:8px;height:8px;border-radius:50%;background:#4da6ff;flex-shrink:0;box-shadow:0 0 8px rgba(77,166,255,0.65);"></span>
+                      <span id="targetWorldName" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Earth</span>
+                    </span>
+                    <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;opacity:0.75;flex-shrink:0;">
+                      <circle cx="12" cy="12" r="2.6" />
+                      <ellipse cx="12" cy="12" rx="9.2" ry="4.4" transform="rotate(-22 12 12)" />
+                      <circle cx="19.2" cy="9.2" r="1.4" fill="currentColor" stroke="none" />
                     </svg>
-                  </div>
+                  </button>
                 </div>
 
                 <div class="control-group">
@@ -881,28 +873,26 @@
               </div>
 
               <div class="control-group">
-                <div class="control-row unit-header-row">
-                  <label for="modalSliderSize">Diameter</label>
-                  <div id="modalDiamUnitRow" class="unit-pill-row" role="group" aria-label="Diameter Unit"></div>
-                </div>
                 <div class="pill-slider" data-slider="modalSliderSize" tabindex="0">
                   <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
                   <span class="pill-slider-label">Size</span>
-                  <span class="pill-slider-val val" id="modalValSize">12 km</span>
-                  <input type="range" id="modalSliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Diameter" />
+                  <span class="pill-slider-val val" id="modalValSize">12.0</span>
+                  <input type="range" id="modalSliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Size" />
+                </div>
+                <div class="unit-footer-row">
+                  <div id="modalDiamUnitRow" class="unit-pill-row" role="group" aria-label="Size Unit"></div>
                 </div>
               </div>
 
               <div class="control-group">
-                <div class="control-row unit-header-row">
-                  <label for="modalSliderSpeed">Velocity</label>
-                  <div id="modalSpeedUnitRow" class="unit-pill-row" role="group" aria-label="Velocity Unit"></div>
-                </div>
                 <div class="pill-slider" data-slider="modalSliderSpeed" tabindex="0">
                   <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
                   <span class="pill-slider-label">Speed</span>
-                  <span class="pill-slider-val val" id="modalValSpeed">20.0 km/s</span>
-                  <input type="range" id="modalSliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Velocity" />
+                  <span class="pill-slider-val val" id="modalValSpeed">20.0</span>
+                  <input type="range" id="modalSliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Speed" />
+                </div>
+                <div class="unit-footer-row">
+                  <div id="modalSpeedUnitRow" class="unit-pill-row" role="group" aria-label="Speed Unit"></div>
                 </div>
               </div>
 
@@ -1215,7 +1205,7 @@
       <div class="pane-surface"></div>
       <div class="pane-content tutorial-inner">
         <div class="tut-head">
-          <span class="tut-badge" id="tutBadge">STRIKE TUTORIAL · 1/4</span>
+          <span class="tut-badge" id="tutBadge">STRIKE TUTORIAL · 1/3</span>
           <button id="btnTutSkip" class="g-icon-btn tiny-close" type="button" title="Exit tutorial" aria-label="Exit tutorial">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
               <line x1="5.5" y1="5.5" x2="14.5" y2="14.5" />
@@ -1277,7 +1267,8 @@
       <div class="sysmap-scanlines" aria-hidden="true"></div>
       <div class="sysmap-hud-top">
         <div class="sysmap-head-left sysmap-head-clean">
-          <button id="btnSysMapBack" class="g-btn sysmap-back-btn hidden" type="button">&larr; System Map</button>
+          <button id="btnSysMapBack" class="g-btn sysmap-back-btn hidden" type="button">&larr; Back</button>
+          <button id="btnSysMapSelect" class="g-btn sysmap-back-btn hidden" type="button" style="background:rgba(76,184,255,0.22);border-color:rgba(128,224,255,0.52);color:#e8fbff;">Select World</button>
           <div class="sysmap-title-wrap">
             <h2 id="sysMapTitle">System Map</h2>
             <span id="sysMapSub">0 strikes &middot; 0 transits</span>
@@ -1454,8 +1445,8 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=25"></script>
-  <script src="sim.js?v=201"></script>
-  <script src="system-map.js?v=5"></script>
+  <script src="sound-engine.js?v=26"></script>
+  <script src="sim.js?v=230"></script>
+  <script src="system-map.js?v=15"></script>
 </body>
 </html>

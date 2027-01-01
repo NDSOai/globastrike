@@ -1931,6 +1931,12 @@ select::picker-icon {
   margin-bottom: 1px;
 }
 
+.unit-footer-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
 .unit-pill-row {
   display: inline-flex;
   align-items: center;
