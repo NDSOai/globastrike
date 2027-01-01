@@ -3004,14 +3004,20 @@
 
       // ---- MODE C: 3D OUTER PLANETARY / SOLAR SURFACE (ALL 36 SOLAR BODIES!) ----
       vec3 dirDisp = uIsHorizon > 0.5 ? dir : normalize(dir + shockDisp);
-      // Pre-Lighting 3D Tectonic Plate Evaluation (0% ALU cost on intact hemisphere! Strictly causal via locBreak!)
-      bool hasPlateDmg = isSolid && uIsHorizon < 0.5 && (vCrack > 0.004 || locBreak > 0.08);
+      // Pre-Lighting 3D Tectonic Plate Evaluation (0% ALU cost on intact planets! Per-pixel continuous canyons -> ZERO dotted vertex lines!)
+      bool hasPlateDmg = isSolid && uIsHorizon < 0.5 && (vCrack > 0.002 || locBreak > 0.025 || uCrustDamage > 0.025);
       PlateHit pHit;
       pHit.edgeDist = 1.0; pHit.pid1 = 0.5; pHit.pid2 = 0.5;
       pHit.edgeDirT = vec3(1.0, 0.0, 0.0); pHit.localOff = vec3(0.0); pHit.driftDir = vec3(0.0);
       vec3 geoDir = dirDisp;
       if (hasPlateDmg) {
         pHit = tectonicPlateFull(dir);
+        // Re-evaluate crack mask PER PIXEL from continuous Voronoi plate edge (eliminates coarse vertex-interpolated dotted beads!)
+        float effBreakP = max(locBreak, max(uBreakage, uCrustDamage) * 0.55);
+        float faultWP = 0.018 + effBreakP * 0.070;
+        float jagEdge = (fastNoise3(dir * 36.0) - 0.5) * faultWP * 0.34;
+        float pxCrack = smoothstep(faultWP, 0.0, max(0.0, pHit.edgeDist + jagEdge)) * smoothstep(0.025, 0.24, effBreakP);
+        vCrack = max(pxCrack, vCrack * 0.25);
         if (locBreak > 0.32) {
           // Jigsaw continental separation ONLY behind the causal fracture wave!
           geoDir = normalize(dirDisp - pHit.driftDir * smoothstep(0.32, 0.96, locBreak) * 0.055);
@@ -6486,8 +6492,8 @@
       float lodFrac = fract(lodF);
       float microBlend = 1.0 - smoothstep(0.0006, 0.10, camDist);
 
-      // Pre-Lighting 3D Tectonic Plate Evaluation in Survey (0% cost on intact hemisphere! Strictly causal via locBreak!)
-      bool hasPlateDmgS = isSolid && (vCrack > 0.004 || locBreak > 0.08);
+      // Pre-Lighting 3D Tectonic Plate Evaluation in Survey (0% cost on intact worlds! Per-pixel continuous canyons -> ZERO dotted lines!)
+      bool hasPlateDmgS = isSolid && (vCrack > 0.002 || locBreak > 0.025 || uCrustDamage > 0.025);
       PlateHit pHitS;
       pHitS.edgeDist = 1.0; pHitS.pid1 = 0.5; pHitS.pid2 = 0.5;
       pHitS.edgeDirT = vec3(1.0, 0.0, 0.0); pHitS.localOff = vec3(0.0); pHitS.driftDir = vec3(0.0);
@@ -6500,6 +6506,12 @@
       float plateWallUS = 0.0;
       if (hasPlateDmgS) {
         pHitS = tectonicPlateFull(sDir);
+        // Re-evaluate crack mask PER PIXEL from continuous Voronoi plate edge (razor-sharp continuous canyons from orbit to 50 ft!)
+        float effBreakPS = max(locBreak, max(uBreakage, uCrustDamage) * 0.55);
+        float faultWPS = 0.018 + effBreakPS * 0.070;
+        float jagEdgeS = (fastNoise3(sDir * 95.0) - 0.5) * faultWPS * 0.32;
+        float pxCrackS = smoothstep(faultWPS, 0.0, max(0.0, pHitS.edgeDist + jagEdgeS)) * smoothstep(0.025, 0.24, effBreakPS);
+        vCrack = max(pxCrackS, vCrack * 0.25);
         if (vCrack > 0.005) {
           plateChasmStrS = clamp(vCrack * (0.72 + 0.28 * fastNoise3(sDir * 120.0)), 0.0, 1.0);
           float lipZoneS = smoothstep(0.02, 0.28, plateChasmStrS) * (1.0 - smoothstep(0.36, 0.72, plateChasmStrS));
