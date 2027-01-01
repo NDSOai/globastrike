@@ -2709,66 +2709,54 @@
         if (foleyScale <= 0.02) return;
         const bodyScale = (0.65 + inAtmo * 0.35) * foleyScale;
 
-        // 1. Primary Colossal Chest-Punch & Sub-Bass Bulkhead Heave (audible on ALL speakers + deep sub below!)
-        const punch = ctx.createOscillator();
-        punch.type = 'triangle';
-        punch.frequency.setValueAtTime(dir > 0 ? 118 : 96, now);
-        punch.frequency.exponentialRampToValueAtTime(dir > 0 ? 34 : 26, now + 0.24);
-        const punchLP = ctx.createBiquadFilter();
-        punchLP.type = 'lowpass';
-        punchLP.frequency.setValueAtTime(240, now);
-        punchLP.frequency.exponentialRampToValueAtTime(75, now + 0.28);
-        punchLP.Q.value = 0.85;
-        const pg = ctx.createGain();
-        pg.gain.setValueAtTime(0.0008, now);
-        pg.gain.linearRampToValueAtTime(0.32 * bodyScale, now + 0.012);
-        pg.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
-        punch.connect(punchLP).connect(pg).connect(this.nodes.master);
-        pg.connect(this.nodes.cabinReverb);
-        punch.start(now); punch.stop(now + 0.36);
-        this._autoDisconnect(punch, punchLP, pg);
-
+        // 1. Primary Colossal Bulkhead Sub-Thud (pure low-frequency mass, ZERO tonal ding/doink!)
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(dir > 0 ? 64 : 52, now);
-        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 22 : 18, now + 0.32);
+        sub.frequency.setValueAtTime(dir > 0 ? 58 : 48, now);
+        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 20 : 17, now + 0.28);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.0008, now);
-        sg.gain.linearRampToValueAtTime(0.28 * bodyScale, now + 0.016);
-        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+        sg.gain.linearRampToValueAtTime(0.34 * bodyScale, now + 0.010);
+        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
         sub.connect(sg).connect(this.nodes.master);
-        sub.start(now); sub.stop(now + 0.40);
+        sub.start(now); sub.stop(now + 0.36);
         this._autoDisconnect(sub, sg);
 
-        // 2. Delayed Second-Stage Giant Cast-Steel Tooth Slam (+56ms: heavy inharmonic low-iron KA-CHUNK, strictly LP <= 340 Hz!)
-        const tLock = now + 0.056;
-        const lockLP = ctx.createBiquadFilter();
-        lockLP.type = 'lowpass';
-        lockLP.frequency.setValueAtTime(340, tLock);
-        lockLP.frequency.exponentialRampToValueAtTime(92, tLock + 0.24);
-        lockLP.Q.value = 1.05;
-        const lg = ctx.createGain();
-        lg.gain.setValueAtTime(0.0008, tLock);
-        lg.gain.linearRampToValueAtTime(0.28 * bodyScale, tLock + 0.010);
-        lg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.30);
-        lockLP.connect(lg).connect(this.nodes.master);
-        lg.connect(this.nodes.cabinReverb);
+        // 2. Delayed Second-Stage Colossal Cast-Steel Gear-Tooth Lock (+52ms: non-tonal iron impact + deep pawl settle!)
+        const tLock = now + 0.052;
+        const lockSub = ctx.createOscillator();
+        lockSub.type = 'sine';
+        lockSub.frequency.setValueAtTime(dir > 0 ? 48 : 40, tLock);
+        lockSub.frequency.exponentialRampToValueAtTime(18, tLock + 0.22);
+        const lsg = ctx.createGain();
+        lsg.gain.setValueAtTime(0.0008, tLock);
+        lsg.gain.linearRampToValueAtTime(0.30 * bodyScale, tLock + 0.008);
+        lsg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.28);
+        lockSub.connect(lsg).connect(this.nodes.master);
+        lockSub.start(tLock); lockSub.stop(tLock + 0.30);
+        this._autoDisconnect(lockSub, lsg);
 
-        const ironA = ctx.createOscillator();
-        ironA.type = 'sawtooth';
-        ironA.frequency.setValueAtTime(dir > 0 ? 148 : 118, tLock);
-        ironA.frequency.exponentialRampToValueAtTime(dir > 0 ? 44 : 34, tLock + 0.22);
-        const ironB = ctx.createOscillator();
-        ironB.type = 'triangle';
-        ironB.frequency.setValueAtTime(dir > 0 ? 204 : 162, tLock); // inharmonic 1.38x iron-ring ratio, heavy & dull!
-        ironB.frequency.exponentialRampToValueAtTime(dir > 0 ? 61 : 48, tLock + 0.19);
-        const ironBG = ctx.createGain();
-        ironBG.gain.value = 0.55;
-        ironA.connect(lockLP);
-        ironB.connect(ironBG).connect(lockLP);
-        ironA.start(tLock); ironA.stop(tLock + 0.32);
-        ironB.start(tLock); ironB.stop(tLock + 0.28);
-        this._autoDisconnect(ironA, ironB, ironBG, lockLP, lg);
+        const mechBuf = this.fractureBuf || this.noiseBuf;
+        if (mechBuf) {
+          const mSrc = ctx.createBufferSource();
+          mSrc.buffer = mechBuf; mSrc.loop = true;
+          const mBP = ctx.createBiquadFilter();
+          mBP.type = 'bandpass';
+          mBP.frequency.setValueAtTime(dir > 0 ? 155 : 125, tLock);
+          mBP.frequency.exponentialRampToValueAtTime(62, tLock + 0.16);
+          mBP.Q.setValueAtTime(0.95, tLock);
+          const mLP = ctx.createBiquadFilter();
+          mLP.type = 'lowpass';
+          mLP.frequency.setValueAtTime(240, tLock);
+          const mg = ctx.createGain();
+          mg.gain.setValueAtTime(0.0008, tLock);
+          mg.gain.linearRampToValueAtTime(0.46 * bodyScale, tLock + 0.006);
+          mg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.22);
+          mSrc.connect(mBP).connect(mLP).connect(mg).connect(this.nodes.master);
+          mg.connect(this.nodes.cabinReverb);
+          mSrc.start(tLock, Math.random() * 1.2, 0.25);
+          this._autoDisconnect(mSrc, mBP, mLP, mg);
+        }
 
         // 3. Cavernous Steel-Casing Impact Burst & Heavy Hydraulic Sigh (strictly low-passed <= 290 Hz)
         if (this.noiseBuf) {
@@ -2869,6 +2857,292 @@
           c.start(now); c.stop(now + 0.032);
           this._autoDisconnect(c, bp, cg);
         }
+      } catch (_) {}
+    }
+
+    // Heavy 4-Layer Cinema Star Wars Twin Laser Cannon (impactBus + waveshaper + hissBuf/fractureBuf + cabinReverb, zero bird chirp!)
+    playDrillLaser(side = 0) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const impactDest = this.nodes.impactBus || this.nodes.master;
+        const reverbDest = this.nodes.cabinReverb || null;
+        const pv = 0.94 + Math.random() * 0.12;
+
+        // Stereo wing-cannon panner
+        let outNode = impactDest;
+        let panner = null;
+        if (typeof ctx.createStereoPanner === 'function' && side !== 0) {
+          panner = ctx.createStereoPanner();
+          panner.pan.setValueAtTime(Math.max(-0.35, Math.min(0.35, side * 0.26)), now);
+          panner.connect(impactDest);
+          outNode = panner;
+        }
+
+        // Shared asymmetric plasma waveshaper curve (cached once!)
+        if (!this._blasterShaperCurve) {
+          const curve = new Float32Array(257);
+          const norm = Math.tanh(3.8) || 1.0;
+          for (let i = 0; i < 257; i++) {
+            const x = (i - 128) / 128;
+            curve[i] = Math.tanh(x * 3.8 + 0.18 * x * x) / norm;
+          }
+          this._blasterShaperCurve = curve;
+        }
+
+        // 1. Heavy Sub-Rail Cannon Recoil Thump (deep chest punch!)
+        const oSub = ctx.createOscillator();
+        oSub.type = 'sine';
+        oSub.frequency.setValueAtTime(92 * pv, now);
+        oSub.frequency.exponentialRampToValueAtTime(26 * pv, now + 0.10);
+        const gSub = ctx.createGain();
+        gSub.gain.setValueAtTime(0.001, now);
+        gSub.gain.linearRampToValueAtTime(0.32, now + 0.0025);
+        gSub.gain.exponentialRampToValueAtTime(0.0005, now + 0.14);
+        oSub.connect(gSub).connect(outNode);
+        oSub.start(now); oSub.stop(now + 0.15);
+        this._autoDisconnect(oSub, gSub);
+
+        // 2. Deep Cinema Sound-Design Plasma Discharge (low-register detuned pair + tanh saturation + dark sweeping LPF, ZERO arcade pew!)
+        const o1 = ctx.createOscillator();
+        o1.type = 'sawtooth';
+        o1.frequency.setValueAtTime(230 * pv, now);
+        o1.frequency.exponentialRampToValueAtTime(95 * pv, now + 0.024);
+        o1.frequency.exponentialRampToValueAtTime(52 * pv, now + 0.135);
+
+        const o2 = ctx.createOscillator();
+        o2.type = 'triangle';
+        o2.frequency.setValueAtTime(155 * pv, now);
+        o2.frequency.exponentialRampToValueAtTime(38 * pv, now + 0.125);
+
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = this._blasterShaperCurve;
+        shaper.oversample = 'none';
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.Q.setValueAtTime(1.35, now);
+        lp.frequency.setValueAtTime(880 * pv, now);
+        lp.frequency.exponentialRampToValueAtTime(135 * pv, now + 0.13);
+
+        const gCore = ctx.createGain();
+        gCore.gain.setValueAtTime(0.001, now);
+        gCore.gain.linearRampToValueAtTime(0.22, now + 0.002);
+        gCore.gain.exponentialRampToValueAtTime(0.055, now + 0.042);
+        gCore.gain.exponentialRampToValueAtTime(0.0005, now + 0.155);
+
+        o1.connect(shaper); o2.connect(shaper);
+        shaper.connect(lp).connect(gCore).connect(outNode);
+        if (reverbDest) {
+          const gRev = ctx.createGain();
+          gRev.gain.setValueAtTime(0.18, now);
+          gCore.connect(gRev).connect(reverbDest);
+          this._autoDisconnect(gRev);
+        }
+        o1.start(now); o2.start(now);
+        o1.stop(now + 0.165); o2.stop(now + 0.165);
+        this._autoDisconnect(o1, o2, shaper, lp, gCore);
+
+        // 3. Dry Supersonic Plasma Tear (hissBuf) + Mechanical Breech Snap (fractureBuf)
+        const plasmaBuf = this.hissBuf || this.noiseBuf;
+        if (plasmaBuf) {
+          const src = ctx.createBufferSource();
+          src.buffer = plasmaBuf; src.loop = true;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(1250 * pv, now);
+          bp.frequency.exponentialRampToValueAtTime(290 * pv, now + 0.055);
+          bp.Q.setValueAtTime(0.90, now);
+          const gn = ctx.createGain();
+          gn.gain.setValueAtTime(0.001, now);
+          gn.gain.linearRampToValueAtTime(0.24, now + 0.0015);
+          gn.gain.exponentialRampToValueAtTime(0.0005, now + 0.058);
+          src.connect(bp).connect(gn).connect(outNode);
+          src.start(now, Math.random() * 1.5, 0.07);
+          this._autoDisconnect(src, bp, gn);
+        }
+        if (this.fractureBuf) {
+          const fSrc = ctx.createBufferSource();
+          fSrc.buffer = this.fractureBuf; fSrc.loop = true;
+          const bpF = ctx.createBiquadFilter();
+          bpF.type = 'bandpass'; bpF.frequency.setValueAtTime(760 * pv, now); bpF.Q.setValueAtTime(0.8, now);
+          const gf = ctx.createGain();
+          gf.gain.setValueAtTime(0.001, now);
+          gf.gain.linearRampToValueAtTime(0.16, now + 0.0015);
+          gf.gain.exponentialRampToValueAtTime(0.0005, now + 0.020);
+          fSrc.connect(bpF).connect(gf).connect(outNode);
+          fSrc.start(now, Math.random() * 1.2, 0.026);
+          this._autoDisconnect(fSrc, bpF, gf);
+        }
+        if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 250);
+      } catch (_) {}
+    }
+
+    // Crisp 3D asteroid split / satellite shatter blast routed through impactBus + cabinReverb + real noiseBuf/fractureBuf!
+    playDrillBlast(tier = 2, isSat = false) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const dest = this.nodes.impactBus || this.nodes.master;
+        const reverbDest = this.nodes.cabinReverb || null;
+        const dur = isSat ? 0.42 : (0.24 + tier * 0.12);
+        const o = ctx.createOscillator();
+        o.type = isSat ? 'sawtooth' : 'triangle';
+        o.frequency.setValueAtTime(isSat ? 290 : (145 - tier * 24 + Math.random() * 25), now);
+        o.frequency.exponentialRampToValueAtTime(isSat ? 52 : 26, now + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(isSat ? 0.18 : (0.14 + tier * 0.04), now + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+        o.connect(g).connect(dest);
+        o.start(now); o.stop(now + dur + 0.03);
+        this._autoDisconnect(o, g);
+
+        const roarBuf = this.noiseBuf || this.hissBuf;
+        if (roarBuf) {
+          const src = ctx.createBufferSource();
+          src.buffer = roarBuf; src.loop = true;
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(isSat ? 2800 : (1500 - tier * 220), now);
+          lp.frequency.exponentialRampToValueAtTime(190, now + dur);
+          const gn = ctx.createGain();
+          gn.gain.setValueAtTime(0.001, now);
+          gn.gain.linearRampToValueAtTime(isSat ? 0.22 : (0.16 + tier * 0.03), now + 0.005);
+          gn.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+          src.connect(lp).connect(gn).connect(dest);
+          if (reverbDest) {
+            const gr = ctx.createGain();
+            gr.gain.setValueAtTime(0.22, now);
+            gn.connect(gr).connect(reverbDest);
+            this._autoDisconnect(gr);
+          }
+          src.start(now, Math.random() * 1.5, dur + 0.04);
+          this._autoDisconnect(src, lp, gn);
+        }
+        if (this.fractureBuf) {
+          const fs = ctx.createBufferSource();
+          fs.buffer = this.fractureBuf; fs.loop = true;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass'; bp.frequency.setValueAtTime(isSat ? 2200 : 1150, now); bp.Q.setValueAtTime(1.2, now);
+          const gf = ctx.createGain();
+          gf.gain.setValueAtTime(0.001, now);
+          gf.gain.linearRampToValueAtTime(0.18, now + 0.004);
+          gf.gain.exponentialRampToValueAtTime(0.0005, now + dur * 0.65);
+          fs.connect(bp).connect(gf).connect(dest);
+          fs.start(now, Math.random() * 1.2, dur * 0.7);
+          this._autoDisconnect(fs, bp, gf);
+        }
+      } catch (_) {}
+    }
+
+    // Submarine-grade metallic bulkhead groan & structural creak under intense planetary crush pressure
+    playHullStrain(stress = 0.6) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const s = Math.max(0.15, Math.min(1.0, stress));
+        const dest = this.nodes.flightBus || this.nodes.master;
+        const dur = 0.85 + Math.random() * 1.15;
+        const baseF = 54 + Math.random() * 34;
+        const bendDir = Math.random() < 0.65 ? -1 : 1;
+
+        // 1. Two detuned resonant bulkhead groan oscillators swept through a tight metallic bandpass
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(7.5 + Math.random() * 5.0, now);
+        const bpStart = 185 + Math.random() * 160;
+        const bpEnd = Math.max(110, bpStart + bendDir * (75 + Math.random() * 110));
+        bp.frequency.setValueAtTime(bpStart, now);
+        bp.frequency.exponentialRampToValueAtTime(bpEnd, now + dur);
+
+        const gMain = ctx.createGain();
+        const peak = (0.048 + s * 0.068) * (0.85 + Math.random() * 0.30);
+        gMain.gain.setValueAtTime(0.0005, now);
+        gMain.gain.linearRampToValueAtTime(peak, now + dur * 0.24);
+        gMain.gain.exponentialRampToValueAtTime(peak * 0.55, now + dur * 0.72);
+        gMain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+
+        const o1 = ctx.createOscillator();
+        o1.type = 'sawtooth';
+        o1.frequency.setValueAtTime(baseF, now);
+        o1.frequency.exponentialRampToValueAtTime(Math.max(32, baseF * (1 + bendDir * 0.20)), now + dur);
+
+        const o2 = ctx.createOscillator();
+        o2.type = 'triangle';
+        o2.frequency.setValueAtTime(baseF * 1.618, now);
+        o2.frequency.exponentialRampToValueAtTime(Math.max(48, baseF * 1.618 * (1 + bendDir * 0.16)), now + dur);
+
+        o1.connect(bp); o2.connect(bp);
+        bp.connect(gMain).connect(dest);
+        o1.start(now); o2.start(now);
+        o1.stop(now + dur + 0.04); o2.stop(now + dur + 0.04);
+        this._autoDisconnect(o1, o2, bp, gMain);
+
+        // 2. Subtle structural hull rivet/plate metallic ping harmonic
+        if (Math.random() < 0.75) {
+          const tPing = now + dur * (0.15 + Math.random() * 0.45);
+          const oP = ctx.createOscillator();
+          oP.type = 'sine';
+          const fP = 420 + Math.random() * 480;
+          oP.frequency.setValueAtTime(fP, tPing);
+          oP.frequency.exponentialRampToValueAtTime(fP * 0.88, tPing + 0.26);
+          const gP = ctx.createGain();
+          gP.gain.setValueAtTime(0.0004, tPing);
+          gP.gain.linearRampToValueAtTime(0.016 + s * 0.024, tPing + 0.008);
+          gP.gain.exponentialRampToValueAtTime(0.0004, tPing + 0.28);
+          oP.connect(gP).connect(dest);
+          oP.start(tPing); oP.stop(tPing + 0.30);
+          this._autoDisconnect(oP, gP);
+        }
+      } catch (_) {}
+    }
+
+    // Crisp laminated-canopy hairline glass crack snap + micro-fracture ticks under crush pressure
+    playGlassCrack(stress = 0.6) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const s = Math.max(0.2, Math.min(1.0, stress));
+        const dest = this.nodes.impactBus || this.nodes.flightBus || this.nodes.master;
+        const buf = this.fractureBuf || this.noiseBuf || this.hissBuf;
+
+        // 1. Sharp crystalline crack snap + 2 staggered micro-fracture ticks
+        const nTicks = 2 + (Math.random() < 0.55 ? 1 : 0);
+        for (let i = 0; i < nTicks; i++) {
+          const t0 = now + (i === 0 ? 0 : (0.016 + i * 0.022 + Math.random() * 0.028));
+          const tickGain = (i === 0 ? 1.0 : (0.48 - i * 0.12)) * (0.075 + s * 0.075);
+          if (buf) {
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.loop = true;
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(2900 + Math.random() * 3400, t0);
+            bp.Q.setValueAtTime(2.6 + Math.random() * 2.2, t0);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0006, t0);
+            g.gain.linearRampToValueAtTime(tickGain, t0 + 0.0018);
+            g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.028 + Math.random() * 0.018);
+            src.connect(bp).connect(g).connect(dest);
+            src.start(t0, Math.random() * 1.5, 0.06);
+            this._autoDisconnect(src, bp, g);
+          }
+        }
+
+        // 2. Delicate high-frequency glass stress ring
+        const oR = ctx.createOscillator();
+        oR.type = 'sine';
+        const fR = 3400 + Math.random() * 2100;
+        oR.frequency.setValueAtTime(fR, now);
+        oR.frequency.exponentialRampToValueAtTime(fR * 0.94, now + 0.11);
+        const gR = ctx.createGain();
+        gR.gain.setValueAtTime(0.0004, now);
+        gR.gain.linearRampToValueAtTime(0.020 + s * 0.024, now + 0.002);
+        gR.gain.exponentialRampToValueAtTime(0.0004, now + 0.12);
+        oR.connect(gR).connect(dest);
+        oR.start(now); oR.stop(now + 0.13);
+        this._autoDisconnect(oR, gR);
       } catch (_) {}
     }
 

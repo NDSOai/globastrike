@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=84" />
+  <link rel="stylesheet" href="style.css?v=92" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -594,6 +594,15 @@
                   </div>
                 </div>
 
+                <button id="btnOpenSystemMap" class="more-toggle-btn tel-map-btn" type="button">
+                  <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;">
+                    <circle cx="12" cy="12" r="2.6" />
+                    <ellipse cx="12" cy="12" rx="9.2" ry="4.4" transform="rotate(-22 12 12)" />
+                    <circle cx="19.2" cy="9.2" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                  <span>System Map</span>
+                </button>
+
                 <div id="legendDrawer" class="impactor-drawer legend-drawer">
                   <button id="btnLegendToggle" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="legendDrawerBody">
                     <span id="legendToggleLabel">Layers &amp; Seismic</span>
@@ -751,6 +760,11 @@
             <polygon points="5.5,5.5 12,10 5.5,14.5" />
             <line x1="14.5" y1="5.5" x2="14.5" y2="14.5" />
           </svg>
+        </button>
+
+        <button id="btnTimeTicker" class="dock-btn time-ticker-btn" type="button" title="Cycle Time Scale (Real-Time 1:1 / Slow / Game / Fast / Ultra)">
+          <span class="ticker-dot" aria-hidden="true"></span>
+          <span id="timeTickerLabel">Game 1&times;</span>
         </button>
 
         <button id="btnSunStep" class="dock-btn dock-icon-only" title="Rotate Sun Terminator (or Shift+Drag)" aria-label="Rotate Sun">
@@ -1022,10 +1036,11 @@
                       <span>Playback time scale</span>
                     </div>
                     <div id="prefSpeed" class="pref-segmented" role="group" aria-label="Simulation Speed">
-                      <button type="button" class="pref-seg-btn" data-speed="0.25">0.25&times;</button>
-                      <button type="button" class="pref-seg-btn" data-speed="0.5">0.5&times;</button>
-                      <button type="button" class="pref-seg-btn is-active" data-speed="1">1&times;</button>
-                      <button type="button" class="pref-seg-btn" data-speed="2">2&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="1" title="True 1:1 SI Real-Time & Real Moon Distances">Real 1&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="10">10&times;</button>
+                      <button type="button" class="pref-seg-btn is-active" data-speed="60">60&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="250">250&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="1000">1000&times;</button>
                     </div>
                   </div>
 
@@ -1093,16 +1108,6 @@
 
                   <div class="pref-row">
                     <div class="pref-copy">
-                      <strong>Mobile Controls</strong>
-                      <span>On-screen roll &amp; level deck</span>
-                    </div>
-                    <button id="prefMobileControls" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Mobile Controls">
-                      <span class="pref-thumb"></span>
-                    </button>
-                  </div>
-
-                  <div class="pref-row">
-                    <div class="pref-copy">
                       <strong>Cinema Mode</strong>
                     </div>
                     <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
@@ -1115,7 +1120,16 @@
 
             <!-- Tab 2: Controls -->
             <div class="pause-tab-pane hidden" data-pause-pane="controls">
-              <table class="controls-table" aria-label="Keyboard, Mouse and Touch Controls">
+              <div class="pref-row controls-mode-row">
+                <div class="pref-copy">
+                  <strong>Mobile Controls</strong>
+                  <span>On-screen roll &amp; level deck</span>
+                </div>
+                <button id="prefMobileControls" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Mobile Controls">
+                  <span class="pref-thumb"></span>
+                </button>
+              </div>
+              <table id="controlsDesktopTable" class="controls-table" aria-label="Keyboard and Mouse Controls">
                 <thead>
                   <tr><th>Action</th><th>Input</th></tr>
                 </thead>
@@ -1123,7 +1137,7 @@
                   <tr class="ct-group"><th colspan="2">Survey Flight</th></tr>
                   <tr><td>Throttle Up / Down</td><td><kbd>W</kbd> <kbd>S</kbd></td></tr>
                   <tr><td>Roll Left / Right</td><td><kbd>A</kbd> <kbd>D</kbd></td></tr>
-                  <tr><td>Steer Pitch &amp; Yaw</td><td>Arrows &middot; Drag</td></tr>
+                  <tr><td>Steer Pitch &amp; Yaw</td><td>Arrow Keys</td></tr>
                   <tr><td>Boost</td><td><kbd>Space</kbd></td></tr>
                   <tr><td>Stop / Hover</td><td><kbd>X</kbd></td></tr>
                   <tr><td>Flatten Horizon</td><td><kbd>L</kbd></td></tr>
@@ -1133,12 +1147,33 @@
                   <tr><td>Move Sun</td><td><kbd>Shift</kbd>+Drag</td></tr>
                   <tr><td>Pause / Reset</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
                   <tr><td>Audio / HUD / Menu</td><td><kbd>M</kbd> &middot; <kbd>H</kbd> &middot; <kbd>P</kbd>/<kbd>Esc</kbd></td></tr>
-                  <tr class="ct-group"><th colspan="2">Touch</th></tr>
-                  <tr><td>Steer &amp; Roll</td><td>Drag Screen &middot; Right Roll</td></tr>
-                  <tr><td>Zoom &amp; Sun</td><td>Pinch &middot; 2-Finger Drag</td></tr>
+                </tbody>
+              </table>
+              <table id="controlsMobileTable" class="controls-table hidden" aria-label="Mobile Touch Controls">
+                <thead>
+                  <tr><th>Action</th><th>Gesture / Deck</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="ct-group"><th colspan="2">Survey Flight</th></tr>
+                  <tr><td>Steer Pitch &amp; Yaw</td><td>Drag Anywhere</td></tr>
+                  <tr><td>Throttle Up / Down</td><td>Flight Deck <kbd>+</kbd> <kbd>&minus;</kbd></td></tr>
+                  <tr><td>Stop / Hover</td><td>Flight Deck <kbd>&times;</kbd></td></tr>
+                  <tr><td>Roll Left / Right</td><td>Flight Deck Roll Buttons</td></tr>
+                  <tr><td>Flatten Horizon</td><td>Flight Deck Level Button</td></tr>
+                  <tr><td>Aim / Strike</td><td>Tap Surface &middot; Floating Pill</td></tr>
+                  <tr class="ct-group"><th colspan="2">Overview &amp; System</th></tr>
+                  <tr><td>Orbit / Zoom</td><td>Drag &middot; Pinch</td></tr>
+                  <tr><td>Move Sun</td><td>2-Finger Drag</td></tr>
                   <tr><td>Aim &amp; Strike</td><td>Tap Surface &middot; Bottom Bar</td></tr>
                 </tbody>
               </table>
+              <div class="ast-egg-row">
+                <div class="ast-egg-copy">
+                  <strong>Flight Drill &middot; Asteroid Field</strong>
+                  <span>Classic arcade targeting sim</span>
+                </div>
+                <button id="btnLaunchAsteroids" class="dock-btn sound-lab-launch-btn" type="button">Launch</button>
+              </div>
             </div>
 
             <!-- Tab 3: About -->
@@ -1237,6 +1272,70 @@
     </div>
 
     <!-- Smooth Fade-to-Black Transition Curtain (with subtle spinning Earth loader shown ONLY if a slow device takes >180ms) -->
+    <!-- Fullscreen Interactive 3D Solar System & Planet Telemetry Map -->
+    <div id="systemMapOverlay" class="sysmap-fullscreen hidden" role="dialog" aria-modal="true" aria-labelledby="sysMapTitle">
+      <canvas id="systemMapCanvas"></canvas>
+      <div class="sysmap-scanlines" aria-hidden="true"></div>
+      <div class="sysmap-hud-top">
+        <div class="sysmap-head-left sysmap-head-clean">
+          <button id="btnSysMapBack" class="g-btn sysmap-back-btn hidden" type="button">&larr; System Map</button>
+          <div class="sysmap-title-wrap">
+            <h2 id="sysMapTitle">System Map</h2>
+            <span id="sysMapSub">0 strikes &middot; 0 transits</span>
+          </div>
+        </div>
+        <button id="btnSysMapClose" class="g-icon-btn sysmap-close-x" type="button" title="Close Map (Esc)" aria-label="Close System Map">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </div>
+      <div id="sysMapHoverTip" class="sysmap-tip hidden"></div>
+      <div class="sysmap-legend-bar glass-pill-group">
+        <span class="sysmap-leg-item"><i class="leg-dot leg-ship"></i>USC Gideus</span>
+        <span class="sysmap-leg-item"><i class="leg-line leg-path"></i>Flight Path</span>
+        <span class="sysmap-leg-item"><i class="leg-dot leg-strike"></i>Strike Site</span>
+        <span class="sysmap-leg-item"><i class="leg-line leg-orbit"></i>3D Orbit</span>
+      </div>
+    </div>
+
+    <!-- In-Engine 3D Orbital Asteroid & Satellite Drill HUD (overlays real WebGL2 Survey flight!) -->
+    <div id="drillHud" class="drill-hud hidden" aria-label="USC Gideus Orbital Laser Drill">
+      <div class="drill-hud-top">
+        <div class="ast-hud-pill glass-pill-group">
+          <span class="ast-stat"><span>SCORE</span><strong id="drillScore">0</strong></span>
+          <span class="ast-sep"></span>
+          <span class="ast-stat"><span>BEST</span><strong id="drillBest">0</strong></span>
+          <span class="ast-sep"></span>
+          <span class="ast-stat"><span>SECTOR</span><strong id="drillWave">1</strong></span>
+          <span class="ast-sep"></span>
+          <span class="ast-stat"><span>HULL</span><strong id="drillHull">3/3</strong></span>
+          <span class="ast-sep"></span>
+          <span class="ast-stat"><span>CLEARED</span><strong id="drillLeft">0</strong></span>
+        </div>
+        <button id="btnDrillExit" class="g-icon-btn sysmap-close-x" type="button" title="Exit Drill (Esc)" aria-label="Exit Drill">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </div>
+      <div id="drillGameOver" class="ast-banner hidden">
+        <div class="ast-banner-card glass-pane is-stacked">
+          <div class="pane-surface"></div>
+          <div class="pane-content ast-banner-inner">
+            <h3>HULL BREACHED</h3>
+            <p id="drillGameOverSub">SCORE 0 &middot; WAVE 1</p>
+            <div class="drill-go-actions">
+              <button id="btnDrillRetry" class="g-btn confirm-btn" type="button">Play Again</button>
+              <button id="btnDrillGoExit" class="g-btn ast-exit-btn" type="button">Exit</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button id="btnDrillFire" class="touch-roll-btn drill-fire-fab" type="button" aria-label="Fire Laser Cannons">FIRE</button>
+      <div class="ast-hint drill-hint">Space / Click: Fire Lasers &middot; Arrows / Drag: Steer &middot; W/S: Throttle &middot; Esc: Exit</div>
+    </div>
+
     <div id="transitionCurtain" class="transition-curtain" aria-hidden="true">
       <div class="mini-globe-spinner">
         <div class="mini-globe-land"></div>
@@ -1356,7 +1455,8 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=19"></script>
-  <script src="sim.js?v=174"></script>
+  <script src="sound-engine.js?v=24"></script>
+  <script src="sim.js?v=195"></script>
+  <script src="system-map.js?v=5"></script>
 </body>
 </html>

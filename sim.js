@@ -79,6 +79,37 @@
     }, o);
   }
 
+  const J2000_ORBITAL_ELEMENTS = {
+    sun:     { inclDeg: 0.000,  nodeDeg: 0.000   },
+    mercury: { inclDeg: 7.005,  nodeDeg: 48.331  },
+    venus:   { inclDeg: 3.395,  nodeDeg: 76.680  },
+    earth:   { inclDeg: 0.000,  nodeDeg: 0.000   },
+    mars:    { inclDeg: 1.850,  nodeDeg: 49.558  },
+    ceres:   { inclDeg: 10.594, nodeDeg: 80.305  },
+    vesta:   { inclDeg: 7.142,  nodeDeg: 103.851 },
+    pallas:  { inclDeg: 34.837, nodeDeg: 173.080 },
+    jupiter: { inclDeg: 1.303,  nodeDeg: 100.464 },
+    saturn:  { inclDeg: 2.489,  nodeDeg: 113.666 },
+    uranus:  { inclDeg: 0.773,  nodeDeg: 74.006  },
+    neptune: { inclDeg: 1.770,  nodeDeg: 131.784 },
+    pluto:   { inclDeg: 17.142, nodeDeg: 110.299 },
+    eris:    { inclDeg: 44.040, nodeDeg: 35.951  }
+  };
+  function heliocentricPos3D(orbitAU, orbitAng, bodyKey) {
+    const b = SOLAR_BODIES[bodyKey];
+    const pKey = (b && b.parent) ? b.parent : bodyKey;
+    const el = J2000_ORBITAL_ELEMENTS[pKey] || J2000_ORBITAL_ELEMENTS.earth;
+    const inclRad = el.inclDeg * (Math.PI / 180);
+    const nodeRad = el.nodeDeg * (Math.PI / 180);
+    const u = orbitAng - nodeRad, cu = Math.cos(u), su = Math.sin(u);
+    const ci = Math.cos(inclRad), cn = Math.cos(nodeRad), sn = Math.sin(nodeRad);
+    return [
+      orbitAU * (cn * cu - sn * su * ci),
+      orbitAU * (su * Math.sin(inclRad)),
+      orbitAU * (sn * cu + cn * su * ci)
+    ];
+  }
+
   const SOLAR_BODIES = {
     sun: {
       id: 0, key: 'sun', name: 'Sun', group: 'Star', subtitle: 'G2V Star', kind: 'star',
@@ -1754,6 +1785,7 @@
     uniform float uIsHorizon;
     uniform float uShowShock;
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform int uBodyId;
     uniform float uCoreR;
     uniform float uOuterCoreR;
@@ -1794,7 +1826,7 @@
           float age = uImpData[i].y;
           if (cRad <= 0.001 || cDepth <= 0.001) continue;
           // Unified 6-phase S-curve excavation (crisp 0.02 compression beat -> visible opening -> rim lift -> peak rebound)
-          float tExc = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+          float tExc = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
           float uE = clamp((age - tExc * 0.02) / tExc, 0.0, 1.0);
           float radGrow = smoothstep(0.0, 1.0, pow(uE, 0.78));
           float curRad = cRad * (0.06 + 0.94 * radGrow);
@@ -1935,14 +1967,13 @@
           // Fast chord-squared early reject (works even while shockwaves are active -> 30-55% less VS/FS ALU!)
           vec3 dChord = dir - impDir;
           float ch2 = dot(dChord, dChord);
-          float maxAgeV = clamp(6.0 + cRad * 20.0, 6.0, 14.5);
-          bool shockActive = (uShowShock > 0.5 && aFaceType < 0.5 && shockR > 0.008 && age < maxAgeV);
+          bool shockActive = (uShowShock > 0.5 && aFaceType < 0.5 && shockR > 0.002);
           float bandW = 0.020 + shockR * 0.011;
           float stressRange = max(0.24, cRad * 4.8);
           float needAng = max(cRad * stretch * (isEarthOceanV ? 1.90 : 2.18), (uBreakage > 0.03 || uCrustDamage > 0.03 || uCrackWave.w > 0.001) ? stressRange : 0.0);
           float maxCheckV = max(needAng, shockActive ? (shockR + bandW * 3.2) : 0.0);
           // Interior P-wave flex on cutaway walls needs a wider check than surface crater radius
-          if (aFaceType > 0.5 && uShowShock > 0.5 && shockR > 0.02 && cRad > 0.04 && age < maxAgeV) {
+          if (aFaceType > 0.5 && uShowShock > 0.5 && shockR > 0.01 && cRad > 0.04) {
             float d3W = length(pos - impDir);
             float pSpdW = isSolid ? ((r < uOuterCoreR && r > uCoreR) ? 0.78 : (r <= uCoreR ? 0.94 : 1.0)) : 0.92;
             float pFrontW = shockR * 0.96 * pSpdW;
@@ -1959,7 +1990,7 @@
           if (ang > needAng && (!shockActive || abs(ang - shockR) > bandW * 3.1)) continue;
 
           float cosA = dot(dir, impDir);
-          float tExc = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+          float tExc = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
           float absShockR = abs(shockR);
           if (isSolid && cDepth > 1e-7) {
             float seisSpd = clamp(0.065 + sqrt(cRad) * 0.16, 0.065, 0.22);
@@ -1997,7 +2028,7 @@
                 float rCavMax = curRad * 1.28;
                 float tHold = clamp(0.45 + cRad * 16.0, 0.45, 2.4);
                 float hEffMV = clamp(cRad * 6371000.0 * 0.65, 8.0, 4000.0);
-                float cBore = max(rCavMax / 18.0, (sqrt(9.81 * hEffMV) / 6371000.0) * 2.4) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+                float cBore = (sqrt(9.81 * hEffMV) / 6371000.0) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
                 float refillFrac = clamp(cBore * max(0.0, age - tHold) / max(1e-7, rCavMax), 0.0, 1.0);
                 float dryFloor = smoothstep(0.42, 0.12, uOceanHealth);
                 float activeCavFrac = max(dryFloor, 1.0 - refillFrac);
@@ -2045,7 +2076,7 @@
 
           // Dispersive Multi-Cycle Rayleigh Flexural Buckling Wave (visibly ripples crust + focuses dramatically at antipode!)
           if (shockActive) {
-            float waveFade = exp(-age * 0.44) * smoothstep(0.0, 0.06, age) * smoothstep(maxAgeV, maxAgeV * 0.68, age) / (1.0 + shockR * 0.95);
+            float waveFade = smoothstep(0.0, 0.06, age) * exp(-shockR * 0.45) / (1.0 + shockR * 0.95);
             float antipodeAmp = 1.0 + 1.35 * smoothstep(2.55, 3.10, shockR) * smoothstep(2.65, 3.14, ang);
             float dAng = ang - shockR;
             if (abs(dAng) < bandW * 3.0) {
@@ -2175,6 +2206,7 @@
     uniform vec4 uDisintWave;
     uniform float uDisintegrate;
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform vec4 uOceanPeel;     // xyz = peel epicenter dir (or horizon xyz), w = expanding peel front rad (0 = inactive)
     uniform vec2 uOceanPeelSpan; // x = pre-impact ocean health ahead of front, y = post-impact ocean health behind front
     uniform float uAtmoHealth;
@@ -2450,9 +2482,8 @@
               plumeGlow = max(plumeGlow, f * f * heatLvl * exp(-age * 0.24) * depthFade);
             }
           }
-          float maxAgeH = clamp(4.8 + cRad * 16.0, 4.8, 10.5);
-          if (uShowShock > 0.5 && shockR > 0.005 && age < maxAgeH) {
-            float waveFade = exp(-age * 0.62) * smoothstep(0.0, 0.06, age) * smoothstep(maxAgeH, maxAgeH * 0.68, age) / (1.0 + shockR * 1.15);
+          if (uShowShock > 0.5 && shockR > 0.002) {
+            float waveFade = smoothstep(0.0, 0.06, age) * exp(-shockR * 0.50) / (1.0 + shockR * 1.15);
             if (vFaceType < 0.5) {
               float dW = dXZ - shockR * 1.35;
               float band = exp(-pow(dW / 0.032, 2.0));
@@ -2499,8 +2530,7 @@
         float stretch = max(1.0, uImpAxis[i].w);
         vec3 dChordE = dir - impDir;
         float ch2E = dot(dChordE, dChordE);
-        float maxAgeE = clamp(4.8 + cRad * 16.0, 4.8, 11.5);
-        bool shockOnE = (uShowShock > 0.5 && shockR > 0.005 && age < maxAgeE);
+        bool shockOnE = (uShowShock > 0.5 && shockR > 0.001);
         float maxRangeE = isSolid ? (cRad * stretch * 3.95) : (isSun ? cRad * 2.65 : cRad * 9.5);
         float shockBandE = 0.018 + shockR * 0.009;
         float maxCheckE = max(maxRangeE, shockOnE ? (shockR + shockBandE * 3.0) : 0.0);
@@ -2510,7 +2540,7 @@
         if (vFaceType < 0.5 && ang > maxRangeE && (!shockOnE || abs(ang - shockR) > shockBandE * 3.0)) continue;
 
         float cosA = dot(dir, impDir);
-        float tExcS = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+        float tExcS = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
         float uES = clamp((age - tExcS * 0.02) / tExcS, 0.0, 1.0);
         float curRadS = cRad * (0.06 + 0.94 * smoothstep(0.0, 1.0, pow(uES, 0.78)));
 
@@ -2688,7 +2718,7 @@
                 float rCavMax = curRadS * 1.28;
                 float tHold = clamp(0.45 + cRad * 16.0, 0.45, 2.4);
                 float hEffME = clamp(cRad * 6371000.0 * 0.65, 8.0, 4000.0);
-                float cBore = max(rCavMax / 18.0, (sqrt(9.81 * hEffME) / 6371000.0) * 2.4) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+                float cBore = (sqrt(9.81 * hEffME) / 6371000.0) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
                 float refillFrac = clamp(cBore * max(0.0, age - tHold) / max(1e-7, rCavMax), 0.0, 1.0);
                 float dryFloor = smoothstep(0.42, 0.12, uOceanHealth);
                 float activeCavFrac = max(dryFloor, 1.0 - refillFrac);
@@ -2735,7 +2765,7 @@
         }
 
         if (shockOnE) {
-          float waveFade = exp(-age * 0.62) * smoothstep(0.0, 0.06, age) * smoothstep(maxAgeE, maxAgeE * 0.68, age) / (1.0 + shockR * 1.15);
+          float waveFade = smoothstep(0.0, 0.06, age) * exp(-shockR * 0.48) / (1.0 + shockR * 1.15);
           if (vFaceType < 0.5) {
             float antipodeAmp = 1.0 + 1.35 * smoothstep(2.55, 3.10, shockR) * smoothstep(2.65, 3.14, ang);
             float dW = ang - shockR;
@@ -3126,7 +3156,7 @@
       // Cheap 1-tap sun-offset cloud shadow on Earth's sunlit surface (unified rotation rate with CLOUD_FS & CLOUD_DECK_FS!)
       float clSh = 0.0;
       if (uBodyId == 3 && day > 0.01 && locBreak < 0.99) {
-        float rotC = uTime * 0.00035;
+        float rotC = uTime * 2.354e-6;
         float ca = cos(rotC), sa = sin(rotC);
         vec3 shDir = normalize(dir + L * 0.024);
         vec3 rSh = vec3(shDir.x * ca - shDir.z * sa, shDir.y, shDir.x * sa + shDir.z * ca);
@@ -3768,7 +3798,7 @@
       float holeMask = 1.0;
 
       // Pre-compute cloud warp once so shock/airburst hole edges are ragged & billowing (not clinical circles!)
-      float rot = uTime * 0.00035;
+      float rot = uTime * 2.354e-6;
       float ca = cos(rot), sa = sin(rot);
       vec3 dirRot = vec3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca);
       float wEdge = fastFbm2(dirRot * 5.2 + vec3(1.3, -2.1, 0.7)) - 0.5;
@@ -3785,8 +3815,7 @@
 
           bool isAirbC = (cDepth < 1e-6);
           float atmoShockR = shockR * (isAirbC ? 0.62 : 0.48);
-          float maxAgeC = clamp(5.5 + cRad * 14.0 + (isAirbC ? 2.5 : 0.0), 5.5, 12.5);
-          bool shockActC = (uShowShock > 0.5 && atmoShockR > 0.005 && age < maxAgeC);
+          bool shockActC = (uShowShock > 0.5 && atmoShockR > 0.001);
           float clearBase = isAirbC
             ? max(cRad * 2.1, min(atmoShockR * 0.94, max(cRad * 4.5, 0.085)))
             : max(cRad * 1.55, min(atmoShockR * 0.92, cRad * 3.1));
@@ -3803,7 +3832,7 @@
           holeMask *= mix(1.0, hole, exp(-age * 0.032));
 
         if (shockActC) {
-          float fade = exp(-age * 0.48) * smoothstep(0.0, 0.05, age) * smoothstep(maxAgeC, maxAgeC * 0.62, age) / (1.0 + atmoShockR * 1.35);
+          float fade = smoothstep(0.0, 0.05, age) * exp(-atmoShockR * 0.55) / (1.0 + atmoShockR * 1.35);
           float dW = (ang + wEdge * 0.012) - atmoShockR;
           float bw = clamp(0.014 + atmoShockR * 0.11, 0.016, 0.042);
           float env = exp(-pow(dW / bw, 2.0)) * fade;
@@ -3831,7 +3860,7 @@
       vec3 cloudBaseTint = uCloudTint;
       if (uBodyId == 2) {
         // Venus super-rotating chevron / Y-wave sulfuric acid cloud shroud (synced with CLOUD_DECK_FS -> zero phase ghosting!)
-        float lonV = atan(rDir.z, rDir.x) + uTime * 0.00045;
+        float lonV = atan(rDir.z, rDir.x) + uTime * 1.65e-5;
         float chev = sin(lonV * 2.0 - abs(rDir.y) * 5.4 + w1 * 1.6);
         float streak = fastFbm3(vec3(rDir.x * 2.5, rDir.y * 8.5 + chev * 0.42, rDir.z * 2.5) + vec3(w1 * 0.45));
         float bandV = clamp(0.52 + 0.26 * chev + (streak - 0.5) * 0.55, 0.0, 1.0);
@@ -4018,17 +4047,19 @@
         + 0.036 * sin(r * 980.0 + 2.1) * bl980
         + 0.022 * cos(r * 1650.0) * bl1650;
       float camRingD = length(uCamPos - vWorldPos);
-      // Imperceptible from full-planet view; fine icy sparkle emerges only when approaching the ring plane!
-      float nearSparkleMask = 1.0 - smoothstep(0.18, 0.85, camRingD);
-      float microGrain = 1.0 + nearSparkleMask * 0.09 * sin(r * 1650.0 + dot(vWorldPos.xz, vec2(42.0, -37.0))) * bl1650;
+      // Imperceptible from full-planet view; fine icy sparkle & cloudy ring-dust wisps emerge as you approach the ring plane!
+      float nearSparkleMask = 1.0 - smoothstep(0.14, 1.05, camRingD);
+      float microGrain = 1.0 + nearSparkleMask * 0.14 * sin(r * 1650.0 + dot(vWorldPos.xz, vec2(42.0, -37.0))) * bl1650;
+      float dustCloud = nearSparkleMask > 0.01 ? fastFbm2(vWorldPos * 16.0 + vec3(1.7, -2.3, 0.9)) : 0.5;
+      float dustWisps = 1.0 + nearSparkleMask * (dustCloud - 0.48) * 0.58;
       float alpha;
       vec3 col;
       if (uIsUranus > 0.5) {
-        // Real Uranian rings: dark radiation-processed charcoal-slate organics (much darker than Saturn's water-ice rings!)
+        // Real Uranian rings: dark radiation-processed charcoal-slate organics + fine dusty ice haze up close!
         float bands = smoothstep(0.32, 0.86, sin(r * 44.0) * 0.5 + 0.5);
-        float epsilon = exp(-pow((r - 0.84) / 0.024, 2.0)) * 0.48;
-        alpha = edgeFade * max((0.10 + 0.22 * bands) * ringlets, epsilon);
-        col = mix(vec3(0.20, 0.27, 0.34), vec3(0.42, 0.50, 0.58), clamp(bands + epsilon, 0.0, 1.0));
+        float epsilon = exp(-pow((r - 0.84) / 0.024, 2.0)) * 0.52;
+        alpha = edgeFade * max((0.12 + 0.24 * bands) * ringlets, epsilon) * clamp(0.82 + dustWisps * 0.26, 0.55, 1.35);
+        col = mix(vec3(0.20, 0.27, 0.34), vec3(0.46, 0.55, 0.64), clamp(bands + epsilon, 0.0, 1.0)) * microGrain * mix(1.0, dustWisps, 0.45);
       } else {
         // 1. C-Ring (translucent smoky crepe ring + Colombo & Maxwell gaps)
         float colombo = 1.0 - 0.62 * exp(-pow((r - 0.088) / 0.0055, 2.0));
@@ -4066,7 +4097,7 @@
         col = mix(cCol, bCol, smoothstep(0.195, 0.226, r));
         col = mix(col, aCol, smoothstep(0.605, 0.658, r));
         col = mix(col, fCol, smoothstep(0.942, 0.965, r));
-        col *= microGrain;
+        col *= microGrain * mix(1.0, dustWisps, 0.38);
       }
       if (alpha < 0.012) discard;
       vec3 L = normalize(uSunDir);
@@ -4090,9 +4121,10 @@
       vec3 shadowTint = col * vec3(0.055, 0.062, 0.082);
       vec3 sunLit = col * (1.06 * phase) + vec3(0.24, 0.12, 0.04) * penumbra;
       vec3 lit = mix(shadowTint, sunLit, shadow);
-      // Full silky Cassini optical depth from orbital/full-planet view; dissolves smoothly ONLY when flying right inside the ring plane!
-      float farSheetFade = smoothstep(0.022, 0.24, camRingD);
-      float outA = clamp(alpha * farSheetFade, 0.0, 0.94);
+      // Full silky Cassini optical depth from orbital view; keeps a subtle misty ice-dust cloud veil right inside the ring plane alongside 3D rocks!
+      float farSheetFade = smoothstep(0.016, 0.24, camRingD);
+      float closeMistFloor = (0.20 + 0.22 * dustCloud) * (1.0 - farSheetFade);
+      float outA = clamp(alpha * max(farSheetFade, closeMistFloor), 0.0, 0.94);
       if (outA < 0.008) discard;
       fragColor = vec4(filmicTonemap(lit, uExposure), outA);
     }
@@ -4502,9 +4534,9 @@
       vec3 world = uOffset + worldOff;
       vLocal = aPos;
       vObjPos = localP;
-      vObjNorm = normalize(localN);
+      vObjNorm = normalize(localN / max(vec3(1e-5), uScaleVec));
       vFaceKind = aNorm.y;
-      vNorm = normalize(uRot * localN);
+      vNorm = normalize(uRot * vObjNorm);
       vRelPos = world;
       vWorldPos = world + uCamShift;
       if (dot(uBirthPos, uBirthPos) > 0.01) {
@@ -4535,6 +4567,7 @@
     uniform float uLogF;
     uniform float uIsSurvey;
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform vec3 uSunDir;
     uniform mat3 uRot;
     uniform vec3 uColor;
@@ -4834,9 +4867,9 @@
       if (dot(facetN, smoothN) < 0.0) facetN = -facetN;
       float facetW;
       if (uViscous > 0.85) facetW = 0.08;
-      else if (uViscous > 0.60) facetW = 0.56;
-      else if (uViscous > 0.10) facetW = (vFaceKind > 0.5 ? 0.06 : (vFaceKind < -0.5 ? 0.55 : 0.62));
-      else facetW = 0.52;
+      else if (uViscous > 0.60) facetW = 0.64;
+      else if (uViscous > 0.10) facetW = (vFaceKind > 0.5 ? 0.06 : (vFaceKind < -0.5 ? 0.58 : 0.68));
+      else facetW = 0.68;
       vec3 N = normalize(mix(smoothN, facetN, facetW));
 
       // Planet-Matched Infinite Continuous Log-2 Triplanar PBR Detail (exact SURVEY_FS camDist*2.4 texel density -> mip 0 crispness from orbit to 50 ft!)
@@ -4891,15 +4924,34 @@
       float macroCracks = pow(1.0 - abs(fbm3(vLocal * 6.5 + vec3(uSeed)) * 2.0 - 1.0), 2.4);
       float cracks = clamp(mix(macroCracks, max(macroCracks * 0.35, fineCracks * 1.25), closeDetailW), 0.0, 1.0);
       float diff = max(0.0, dot(N, L)) * sunVis;
-      // Subtle daytime planetary sky-bounce ambient so shadowed faces of flying/landed crust slabs & boulders match terrain folds!
+      // Match SURVEY_FS solar warmth, terminator reddening, sky-bounce & cool orbital Earthshine so fragments share 1:1 world lighting!
       vec3 bodyUp = normalize(vWorldPos + vec3(1e-5));
-      float bodyDay = smoothstep(-0.16, 0.22, dot(bodyUp, L)) * sunVis;
+      float bodyNdl = dot(bodyUp, L);
+      float bodyDay = smoothstep(-0.16, 0.22, bodyNdl) * sunVis;
+      float bodyTerm = exp(-pow((bodyNdl - 0.02) / 0.14, 2.0));
+      vec3 termSunB = uBodyId == 5 ? vec3(0.68, 0.84, 1.18) : vec3(1.28, 0.58, 0.24);
+      vec3 bodySunTint = mix(vec3(1.12, 1.04, 0.92), termSunB, bodyTerm * 0.65);
       float bodyAltKmAmb = max(0.0, (length(vWorldPos) - 1.0) * max(1.0, uAtmoParams.y));
       float bodyAtmoAmb = exp(-bodyAltKmAmb / 18.0) * clamp(uAtmoHealth, 0.0, 1.0) * uEarthExists;
-      vec3 bodySkyAmb = mix(vec3(0.016, 0.020, 0.030), mix(vec3(0.14, 0.20, 0.30), uAtmoDay * 0.34, 0.55), bodyDay * bodyAtmoAmb * (0.45 + 0.55 * max(0.0, dot(N, bodyUp))));
-      vec3 pbrMod = mix(vec3(1.0), (pbrRockCol / 0.44) * 0.76 + (pbrDirtCol / 0.42) * 0.24, 0.58 + 0.38 * closeDetailW);
-      vec3 baseAlb = uColor * pbrMod * mix(0.68 + grain * 0.52, 0.52 + microRock * 0.76, closeDetailW * 0.90) * (1.0 - fineCracks * 0.46);
-      vec3 col = baseAlb * (bodySkyAmb + vec3(1.16 * diff));
+      float planetBounce = clamp(0.55 - 0.45 * dot(N, bodyUp), 0.0, 1.0) * bodyDay * uEarthExists * exp(-bodyAltKmAmb / max(220.0, uAtmoParams.y * 0.55));
+      float orbRimF = pow(1.0 - max(0.0, dot(N, Vb)), 2.8) * 0.16 * bodyDay * uEarthExists;
+      vec3 hemiSkyB = mix(vec3(0.16, 0.26, 0.44), uAtmoDay * 0.52, 0.55);
+      vec3 earthshineB = mix(vec3(0.12, 0.16, 0.22), uAtmoDay * 0.26, clamp(uAtmoHealth, 0.0, 1.0)) * (planetBounce + orbRimF);
+      vec3 bodySkyAmb = mix(vec3(0.022, 0.026, 0.036) + earthshineB, hemiSkyB, bodyDay * bodyAtmoAmb * (0.58 + 0.42 * max(0.0, dot(N, bodyUp))));
+      bool isSpacecraftMetal = (uViscous > 0.59 && uViscous < 0.635);
+      vec3 pbrMod = isSpacecraftMetal ? vec3(1.0) : mix(vec3(1.0), (pbrRockCol / 0.64) * 0.76 + (pbrDirtCol / 0.60) * 0.24, 0.52 + 0.38 * closeDetailW);
+      vec3 baseAlb = isSpacecraftMetal
+        ? uColor * (0.86 + grain * 0.22)
+        : uColor * pbrMod * mix(0.58 + grain * 0.36, 0.48 + microRock * 0.52, closeDetailW * 0.85) * (1.0 - fineCracks * 0.38);
+      if (isSpacecraftMetal && uColor.b > uColor.r * 2.0) {
+        // Crisp procedural solar-cell grid + gold busbar lines on spacecraft solar arrays!
+        vec2 scG = fract(vLocal.xz * 6.0);
+        float cellLine = smoothstep(0.06, 0.12, scG.x) * smoothstep(0.06, 0.12, scG.y);
+        float busbar = 1.0 - smoothstep(0.02, 0.05, abs(fract(vLocal.z * 2.0) - 0.5));
+        baseAlb = mix(baseAlb * 0.45, baseAlb * 1.18, cellLine);
+        baseAlb = mix(baseAlb, vec3(0.88, 0.76, 0.42), busbar * 0.45);
+      }
+      vec3 col = baseAlb * (bodySkyAmb + bodySunTint * (0.94 * diff));
 
       float tempK = 240.0 + uHeat * 5200.0 + cracks * uHeat * 2200.0;
       if (uThermal > 0.5) { fragColor = vec4(thermalFLIR(tempK), 1.0); return; }
@@ -4987,9 +5039,11 @@
                 vec3 sandStone  = mix(vec3(0.54, 0.43, 0.29), vec3(0.66, 0.53, 0.36), bDet);
                 vec3 granite    = mix(vec3(0.32, 0.30, 0.28), vec3(0.54, 0.52, 0.49), bRidge);
                 surfAlb = mix(searedSoil, sandStone, desertB * 0.78);
-                surfAlb = mix(surfAlb, granite, clamp(smoothstep(0.28, 0.74, elB) + bRidge * bRidge * 0.45, 0.0, 0.92));
-                float iceB = smoothstep(0.76, 0.90, max(bLat, elB)) * clamp(uOceanHealth * 1.4, 0.0, 1.0);
-                surfAlb = mix(surfAlb, vec3(0.80, 0.85, 0.90), iceB * 0.75);
+                surfAlb = mix(surfAlb, granite, clamp(smoothstep(0.32, 0.78, elB) + bRidge * bRidge * 0.38, 0.0, 0.75));
+                float iceB = smoothstep(0.82, 0.94, max(bLat, elB)) * clamp(uOceanHealth * 1.2, 0.0, 1.0);
+                surfAlb = mix(surfAlb, vec3(0.64, 0.68, 0.72), iceB * 0.32);
+                // Match impact-dusted crater rim tone so landed slabs blend seamlessly instead of glowing chalky white!
+                surfAlb = mix(surfAlb, vec3(0.34, 0.29, 0.24), 0.36);
               }
             } else if (uBodyId == 4 || uBodyId == 1) {
               vec3 lG;
@@ -5005,38 +5059,39 @@
               surfAlb = mix(vec3(0.38, 0.22, 0.10), vec3(0.74, 0.52, 0.25), smoothstep(0.32, 0.72, bH));
             } else {
               float bH = evalCoastHeight(bd, 0.505, 0.0);
-              surfAlb = mix(uColor * 0.72, uColor * 1.24, smoothstep(0.34, 0.68, bH));
+              surfAlb = mix(uColor * 0.72, uColor * 1.12, smoothstep(0.34, 0.68, bH));
             }
-            surfAlb *= mix(0.78 + grain * 0.36, 0.58 + pbrRockH * 0.62, closeDetailW * 0.90);
-            surfAlb *= mix(vec3(1.0), pbrRockCol / 0.44, 0.45 + 0.42 * closeDetailW);
+            surfAlb *= mix(0.76 + grain * 0.28, 0.58 + pbrRockH * 0.52, closeDetailW * 0.85);
+            surfAlb *= mix(vec3(1.0), pbrRockCol / 0.56, 0.40 + 0.38 * closeDetailW);
           } else {
             float mineral = fbm3(vLocal * 2.8 + vec3(uSeed * 0.9, -uSeed * 0.4, uSeed * 0.6));
-            vec3 darkTone = uColor * (0.58 + 0.34 * grain);
-            vec3 lightTone = uColor * (0.86 + 0.36 * grain);
-            surfAlb = mix(darkTone, lightTone, smoothstep(0.32, 0.72, mineral)) * (0.64 + 0.58 * pbrRockH) * mix(vec3(1.0), pbrRockCol / 0.44, 0.42 + 0.45 * closeDetailW);
+            vec3 darkTone = uColor * (0.58 + 0.30 * grain);
+            vec3 lightTone = uColor * (0.84 + 0.30 * grain);
+            surfAlb = mix(darkTone, lightTone, smoothstep(0.32, 0.72, mineral)) * (0.64 + 0.48 * pbrRockH) * mix(vec3(1.0), pbrRockCol / 0.56, 0.38 + 0.40 * closeDetailW);
           }
-          // Subtle close-up fracture crazing, ejecta ash weathering & dark tectonic seam scorch along rough chipped slab edges!
-          surfAlb *= (1.0 - fineCracks * 0.46);
-          float rimEdgeS = smoothstep(0.68, 1.04, length(vLocal.xz));
-          vec3 litTop = surfAlb * (bodySkyAmb * 1.05 + vec3(1.14 * diff));
+          // Subtle close-up fracture crazing & natural stone weathering along slab edges (ZERO jet-black cartoon outline!)
+          surfAlb *= (1.0 - fineCracks * 0.36);
+          float rimEdgeS = smoothstep(0.72, 1.06, length(vLocal.xz));
+          vec3 litTop = surfAlb * (bodySkyAmb * 1.05 + bodySunTint * (0.94 * diff));
           float hairline = pow(cracks, 2.2) * clamp(uHeat * 1.15, 0.0, 1.0);
-          float rimSinge = rimEdgeS * clamp(0.36 + uHeat * 0.68, 0.0, 0.90);
-          col = mix(litTop, uColor * (pbrRockCol / 0.45) * 0.34 * (bodySkyAmb * 1.4 + vec3(0.95 * diff)), rimSinge * 0.55);
+          float rimSinge = rimEdgeS * clamp(0.26 + uHeat * 0.55, 0.0, 0.72);
+          col = mix(litTop, surfAlb * 0.64 * (bodySkyAmb * 1.25 + bodySunTint * (0.86 * diff)), rimSinge * 0.45);
           col = mix(col, magmaUnder, clamp(max(hairline * 0.85, rimSinge * fineCracks * 0.58), 0.0, 0.92));
         } else if (vFaceKind < -0.5) {
           float slag = 0.25 + 0.75 * pbrRockH;
-          vec3 slagRock = uColor * (pbrRockCol / 0.44) * 0.36 * (bodySkyAmb * 1.3 + vec3(0.98 * diff)) * (1.0 - fineCracks * 0.45);
+          vec3 slagRock = uColor * (pbrRockCol / 0.54) * 0.46 * (bodySkyAmb * 1.35 + bodySunTint * (0.92 * diff)) * (1.0 - fineCracks * 0.35);
           float underVeins = clamp((0.30 + uHeat * 0.55) * (0.35 + 0.65 * fineCracks + 0.25 * cracks), 0.0, 0.94);
           col = mix(slagRock, magmaUnder * (0.75 + 0.45 * slag), underVeins);
         } else {
-          // Sheared vertical geological cliff walls: planet-matched PBR fractured basalt blocks, stratified rock ledges & crisp glowing magma crevices!
-          float rockStrata = 0.66 + 0.34 * sin(vLocal.y * 18.0 + grain * 4.5);
+          // Sheared vertical geological cliff walls: natural sky/ground-bounce fill so edges NEVER collapse to a jet-black cartoon outline!
+          float rockStrata = 0.72 + 0.28 * sin(vLocal.y * 18.0 + grain * 4.5);
           float mStLod = clamp(lodB * 0.5, 0.0, 5.0);
           float mStS0 = 140.0 * exp2(floor(mStLod));
           float mStWave = mix(sin(vObjPos.y * mStS0 + pbrRockH * 6.0), sin(vObjPos.y * (mStS0 * 2.0) + pbrRockH * 6.0), smoothstep(0.0, 1.0, fract(mStLod)));
-          float microStrata = mix(1.0, 0.74 + 0.26 * mStWave, closeDetailW);
-          vec3 cliffBase = mix(uColor * 0.54, uColor * 0.96, pbrRockH) * (pbrRockCol / 0.44) * rockStrata * microStrata;
-          vec3 cliffRock = cliffBase * (1.0 - fineCracks * 0.48) * (bodySkyAmb * 1.08 + vec3(1.14 * diff));
+          float microStrata = mix(1.0, 0.78 + 0.22 * mStWave, closeDetailW);
+          vec3 cliffBase = mix(uColor * 0.68, uColor * 1.02, pbrRockH) * (pbrRockCol / 0.54) * rockStrata * microStrata;
+          vec3 cliffBounce = max(bodySkyAmb * 1.15, vec3(0.18, 0.17, 0.16) * bodyDay * (0.40 + 0.60 * bodyAtmoAmb));
+          vec3 cliffRock = cliffBase * (1.0 - fineCracks * 0.34) * (cliffBounce + bodySunTint * (0.94 * diff));
           // Magma snakes sharply through fractured rock cracks & pools near torn base (ZERO blurry smooth orange wash!)
           float baseMagma = smoothstep(0.08, -0.48, vLocal.y) * clamp(0.28 + uHeat * 0.70, 0.0, 1.0);
           float veinMask = clamp(fineCracks * (0.42 + baseMagma * 0.95) + baseMagma * baseMagma * 0.68, 0.0, 0.96) * clamp(uHeat * 1.15, 0.0, 1.0);
@@ -5073,12 +5128,12 @@
         col += blackbody(mix(1550.0, 2800.0, hasVel) + max(uHeat, vCrushHeat) * 2400.0) * bowRim * clamp(max(uHeat, vCrushHeat) * 1.15, 0.0, 1.65);
       }
 
-      // Unified 2-segment spectral Beer-Lambert atmospheric perspective + cloud mist on bodies viewed in Survey mode!
+      // Unified 2-segment spectral Beer-Lambert atmospheric perspective + crater-zone dust Mie matching SURVEY_FS!
       if (uAtmoParams.x < 2400.0 && (uAtmoHealth > 0.005 || uCloudFog > 0.005)) {
         vec3 toCamB = uIsSurvey > 0.5 ? -vRelPos : (uCamPos - vWorldPos);
         float bDist = length(toCamB);
         float bAltKm = (length(vWorldPos) - 1.0) * uAtmoParams.y;
-        float bodyDust = (uViscous > 0.10 && uViscous < 0.40 && bAltKm < 12.0) ? 0.26 : 0.0;
+        float bodyDust = (uViscous > 0.10 && uViscous < 0.40 && bAltKm < 18.0) ? (0.54 * (1.0 - smoothstep(4.0, 18.0, bAltKm))) : 0.0;
         col = applySurveyAtmo(col, bDist, bAltKm, normalize(vWorldPos), toCamB / max(1e-6, bDist), L, uAtmoParams, uAtmoHealth, uCloudFog, uAtmoDay, bodyDust);
       }
       fragColor = vec4(filmicTonemap(col, uExposure), 1.0);
@@ -5343,8 +5398,8 @@
       if (vKind > 1.5) {
         // Crisp anisotropic incandescent molten sparks / water spray droplets / flash cores (VS-hoisted nearFade & atmosphere!)
         if (vNearFade < 0.01) discard;
-        // Small sparks stretch into sharp embers; fireballs & bright contact flashes (vSize >= 10px or vColor.a >= 0.84) stay spherical!
-        float isFlash = max(smoothstep(10.0, 32.0, vSize), smoothstep(0.80, 0.85, vColor.a));
+        // Small sparks stretch into sharp embers; only bright contact flashes (vColor.a >= 0.78) or massive plasma clouds (vSize >= 52px) stay spherical!
+        float isFlash = max(smoothstep(52.0, 96.0, vSize), smoothstep(0.76, 0.85, vColor.a));
         float angS = vSeed * 2.13;
         float cs = cos(angS), ss = sin(angS);
         vec2 suv = mat2(cs, -ss, ss, cs) * uv;
@@ -5404,12 +5459,13 @@
         float f3 = f3Atten > 0.01 ? mix(0.5, n2(mRot * (p * 4.6) + 7.4), f3Atten) : 0.5;
         float f = f1 * 0.52 + f2 * 0.32 + f3 * 0.16;
 
-        // Continuous unbroken volumetric cloud body + feathery turbulent billowing edge (ZERO cheap circular particle disks!)
-        float rimNoise = (f - 0.48) * 0.42 * smoothstep(0.10, 0.88, rad);
+        // Continuous unbroken volumetric cloud body + feathery turbulent billowing edge + close-up dust-storm edge fuzziness!
+        float closeFuzz = smoothstep(130.0, 420.0, vSize);
+        float rimNoise = (f - 0.48) * mix(0.42, 0.68, closeFuzz) * smoothstep(0.08, 0.88, rad);
         float rEff = clamp(rad + rimNoise, 0.0, 1.0);
-        float softCore = pow(max(0.0, 1.0 - rEff * rEff), 2.10);
-        float billowTex = 0.70 + 0.30 * smoothstep(0.16, 0.86, f);
-        float density = clamp(softCore * billowTex, 0.0, 1.0);
+        float softCore = pow(max(0.0, 1.0 - rEff * rEff), mix(2.10, 0.88, closeFuzz));
+        float billowTex = mix(0.70, 0.84, closeFuzz) + mix(0.30, 0.16, closeFuzz) * smoothstep(0.16, 0.86, f);
+        float density = clamp(softCore * billowTex, 0.0, 1.0) * mix(1.0, 0.78, closeFuzz);
         if (density < 0.008) discard;
 
         // True 3D directional Sun + deep shadow shading on volumetric clouds & space dust plumes (crisp sunlit crescents & dark shadow backs!)
@@ -5539,6 +5595,7 @@
     uniform float uInnerAtmo;  // 0 in space -> 1 inside inner atmosphere (< 11 mi -> 4.7 mi)
     uniform float uCloseRelief; // 0 above 1.5 mi -> 1 close to ground (extra local knolls & dips!)
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform float uBreakage;
     uniform float uCrustDamage;
     uniform vec4 uCrackWave;
@@ -5698,8 +5755,7 @@
           // 64-bit delta chord-squared + shockwave annulus early reject!
           vec3 dCh = dirMinusCenter - uImpDelta[i];
           float ch2 = dot(dCh, dCh);
-          float maxAgeSV = clamp(5.2 + cRad * 16.0, 5.2, 12.0);
-          bool shockActS = (orbHeaveGate > 0.01 && uShowShock > 0.5 && shockR > 0.004 && age < maxAgeSV);
+          bool shockActS = (orbHeaveGate > 0.01 && uShowShock > 0.5 && shockR > 0.001);
           float bandWS = clamp(shockR * 0.10, max(2.5e-6, cRad * 0.14), 0.020);
           float tsMaxAng = oceanW > 0.01 ? min(0.22, max(cRad * 14.0, cRad * 4.0 + 0.004)) : 0.0;
           float needAngS = max(max(tsMaxAng, cRad * stretch * 2.18), (uBreakage > 0.03 || uCrustDamage > 0.03 || uCrackWave.w > 0.001) ? max(0.24, cRad * 4.8) : 0.0);
@@ -5710,7 +5766,7 @@
           if (ang > needAngS && (!shockActS || abs(ang - shockR) > bandWS * 2.7)) continue;
 
           float cosA = dot(dir, impDir);
-          float tExc = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+          float tExc = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
           float absShockRS = abs(shockR);
           if (((uBodyId >= 1 && uBodyId <= 5) || uBodyId >= 10) && cDepth > 1e-7) {
             float seisSpdS = clamp(0.065 + sqrt(cRad) * 0.16, 0.065, 0.22);
@@ -5772,7 +5828,7 @@
                 float rCavMax = curRad * 1.28;
                 float tHold = clamp(0.45 + cRad * 16.0, 0.45, 2.4);
                 float hEffMV = clamp(cRad * 6371000.0 * 0.65, 8.0, 4000.0);
-                float cBore = max(rCavMax / 18.0, (sqrt(9.81 * hEffMV) / 6371000.0) * 2.4) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+                float cBore = (sqrt(9.81 * hEffMV) / 6371000.0) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
                 float refillFrac = clamp(cBore * max(0.0, age - tHold) / max(1e-7, rCavMax), 0.0, 1.0);
                 float dryFloor = smoothstep(0.42, 0.12, uOceanHealth);
                 float activeCavFrac = max(dryFloor, 1.0 - refillFrac);
@@ -5800,22 +5856,21 @@
               craterR = max(craterR, mix(landR, ocR, oceanW));
             }
             // Physically matched shallow-water dispersive tsunami packet (identical wavelength & speed in VS & FS; max ~760 m!)
-            if (oceanW > 0.05 && ang < tsMaxAng && age > 0.15 && age < 18.0) {
+            if (oceanW > 0.05 && ang < tsMaxAng && age > 0.15) {
               float hTsM = clamp(cRad * 6371000.0 * 0.85, 25.0, 4000.0);
-              float cTs = (sqrt(9.81 * hTsM) / 6371000.0) * 2.6 * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+              float cTs = (sqrt(9.81 * hTsM) / 6371000.0) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
               float rFront = curRad * 1.15 + cTs * age;
               float lam = clamp(max(curRad * 0.45, 0.000018), 0.000018, 0.015);
               float dFront = ang - rFront;
-              if (abs(dFront) < lam * 3.5) {
-                float envTs = exp(-pow(dFront / (lam * 1.35), 2.0)) * smoothstep(curRad * 0.75, curRad * 1.15, ang) * exp(-age * 0.14);
+              if (rFront < tsMaxAng + lam * 3.5 && abs(dFront) < lam * 3.5) {
+                float envTs = exp(-pow(dFront / (lam * 1.35), 2.0)) * smoothstep(curRad * 0.75, curRad * 1.15, ang) * exp(-max(0.0, rFront - curRad) / max(curRad * 10.0, 0.06));
                 float hAmp = min(0.00012, curRad * 0.032) * sqrt(curRad / max(curRad, ang)) * smoothstep(cellAng * 0.5, cellAng * 1.6, lam);
                 shockHeave += sin((dFront / lam) * 6.2831853) * envTs * hAmp * oceanW;
               }
             }
           }
           if (shockActS) {
-            float maxAgeSV = clamp(5.2 + cRad * 16.0, 5.2, 12.0);
-            float waveFade = exp(-age * 0.55) * smoothstep(0.0, 0.06, age) * smoothstep(maxAgeSV, maxAgeSV * 0.68, age) / (1.0 + shockR * 1.15);
+            float waveFade = smoothstep(0.0, 0.06, age) * exp(-shockR * 0.52) / (1.0 + shockR * 1.15);
             float antipodeAmp = 1.0 + 0.35 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
             float dAng = ang - shockR;
             float bandW = clamp(shockR * 0.10, max(2.5e-6, cRad * 0.14), 0.020);
@@ -5918,6 +5973,7 @@
     uniform float uInnerAtmo;
     uniform float uPatchBlend;
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform vec4 uOceanPeel;
     uniform vec2 uOceanPeelSpan;
     uniform float uAtmoHealth;
@@ -6116,8 +6172,7 @@
             ? (cRad * (1.0 + min(3.4, age * 0.09)) * 2.15)
             : (isSun ? (cRad * 2.65) : max(tsMaxF, cRad * stretch * 3.95));
           float bandWChk = clamp(shockR * 0.10, max(2.5e-6, cRad * 0.14), 0.020);
-          float maxAgeSF = clamp(5.2 + cRad * 16.0, 5.2, 12.0);
-          float shockMax = (uShowShock > 0.5 && shockR > 1e-6 && age < maxAgeSF)
+          float shockMax = (uShowShock > 0.5 && shockR > 1e-6)
             ? (shockR + bandWChk * 3.25) : 0.0;
           float maxAng = max(maxImpR, shockMax);
           vec3 dvImp = vDirDelta - uImpDelta[i];
@@ -6128,7 +6183,7 @@
           if (ang > maxImpR && (shockMax <= 0.0 || abs(ang - shockR) > bandWChk * 3.25)) continue;
           float cosA = dot(dir, impDir);
           // Unified 6-phase S-curve excavation timeline (exact 1:1 with EARTH_VS/FS, SURVEY_VS, FOREST_VS & CPU!)
-          float tExcS = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+          float tExcS = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
           float uES = clamp((age - tExcS * 0.02) / tExcS, 0.0, 1.0);
           float curRadS = cRad * (0.06 + 0.94 * smoothstep(0.0, 1.0, pow(uES, 0.78)));
           float coolRate = clamp(0.18 / sqrt(max(0.0005, cRad) * 30.0), 0.008, 0.35);
@@ -6314,7 +6369,7 @@
                   float rCavMax = curRadS * 1.28;
                   float tHold = clamp(0.45 + cRad * 16.0, 0.45, 2.4);
                   float hEffM = clamp(cRad * max(1000.0, uAtmoParams.y * 1000.0) * 0.65, 8.0, 4000.0);
-                  float cBore = max(rCavMax / 18.0, (sqrt(9.81 * hEffM) / max(1000.0, uAtmoParams.y * 1000.0)) * 2.4) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+                  float cBore = (sqrt(9.81 * hEffM) / max(1000.0, uAtmoParams.y * 1000.0)) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
                   float refillFrac = clamp(cBore * max(0.0, age - tHold) / max(1e-7, rCavMax), 0.0, 1.0);
                   float dryFloor = smoothstep(0.42, 0.12, uOceanHealth);
                   float activeCavFrac = max(dryFloor, 1.0 - refillFrac);
@@ -6336,12 +6391,12 @@
                   float cald = (1.0 - smoothstep(0.65, 1.38, rRatio)) * smoothstep(0.15, 0.95, refillFrac) * (1.0 - dryFloor) * exp(-closeAge * 0.035);
                   // Physically matched shallow-water dispersive tsunami packet (1:1 wavelength & speed with SURVEY_VS!)
                   float hTsMF = clamp(cRad * max(1000.0, uAtmoParams.y * 1000.0) * 0.85, 25.0, 4000.0);
-                  float cTsF = (sqrt(9.81 * hTsMF) / max(1000.0, uAtmoParams.y * 1000.0)) * 2.6 * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+                  float cTsF = (sqrt(9.81 * hTsMF) / max(1000.0, uAtmoParams.y * 1000.0)) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
                   float rFrontF = curRadS * 1.15 + cTsF * age;
                   float lamF = clamp(max(curRadS * 0.45, 0.000018), 0.000018, 0.015);
                   float dFrontF = ang - rFrontF;
                   float wPhase = (dFrontF / lamF) * 6.2831853;
-                  float wEnv = exp(-pow(dFrontF / (lamF * 1.45), 2.0)) * smoothstep(curRadS * 0.72, curRadS * 1.12, ang) * exp(-age * 0.14) * (1.0 - cavHere) * sqrt(curRadS / max(curRadS, ang));
+                  float wEnv = exp(-pow(dFrontF / (lamF * 1.45), 2.0)) * smoothstep(curRadS * 0.72, curRadS * 1.12, ang) * exp(-max(0.0, rFrontF - curRadS) / max(curRadS * 10.0, 0.06)) * (1.0 - cavHere) * sqrt(curRadS / max(curRadS, ang));
                   float rWave = sin(wPhase) * wEnv;
                   oceanCaldera = max(oceanCaldera, cald);
                   oceanFoam = max(oceanFoam, clamp(boreRim + closeSplash * 0.85 + max(0.0, rWave) * 0.62, 0.0, 1.0));
@@ -6381,13 +6436,13 @@
               }
             }
           }
-          if (uShowShock > 0.5 && shockR > 1e-6 && age < maxAgeSF) {
+          if (uShowShock > 0.5 && shockR > 1e-6) {
             float antipodeAmpS = 1.0 + 0.35 * smoothstep(2.65, 3.10, shockR) * smoothstep(2.75, 3.14, ang);
             float dW = ang - shockR;
             float bandW = bandWChk;
             if (abs(dW) < bandW * 2.8) {
               float q = dW / bandW;
-              float env = exp(-0.5 * q * q) * exp(-age * 0.52) * smoothstep(0.0, 0.04, age) * smoothstep(maxAgeSF, maxAgeSF * 0.68, age) / (1.0 + shockR * 1.35) * min(1.0, 0.32 + heatLvl * 0.32) * antipodeAmpS;
+              float env = exp(-0.5 * q * q) * smoothstep(0.0, 0.04, age) * exp(-shockR * 0.55) / (1.0 + shockR * 1.35) * min(1.0, 0.32 + heatLvl * 0.32) * antipodeAmpS;
               vec3 wTang = dvImp - impDir * dot(dvImp, impDir);
               float wLen = length(wTang);
               float epiFade = smoothstep(0.0, bandW * 0.25, ang);
@@ -7113,7 +7168,7 @@
       if ((orbShW > 0.005 || earthClShW > 0.005) && day > 0.01) {
         // Port EARTH_FS cloud shadow (Earth at all altitudes!) & ring shadow (Saturn/Uranus)
         if (uBodyId == 3 && earthClShW > 0.005) {
-          float rotC = uTime * 0.00035;
+          float rotC = uTime * 2.354e-6;
           float caC = cos(rotC), saC = sin(rotC);
           vec3 shDir = normalize(dir + L * 0.024);
           vec3 rSh = vec3(shDir.x * caC - shDir.z * saC, shDir.y, shDir.x * saC + shDir.z * caC);
@@ -7468,6 +7523,7 @@
     uniform float uAltFade;
     uniform float uBodyRadiusKm;
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform float uInnerAtmo;
     uniform float uCloseRelief;
     uniform float uBreakage;
@@ -7622,7 +7678,7 @@
           vec3 dvI = dirMinusCenter - uImpDelta[i];
           float d2I = dot(dvI, dvI);
           if (maxImpR < 3.05 && d2I > maxImpR * maxImpR * 1.02) continue;
-          float tExc = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+          float tExc = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
           float uE = clamp((age - tExc * 0.02) / tExc, 0.0, 1.0);
           float curRad = cRad * (0.06 + 0.94 * smoothstep(0.0, 1.0, pow(uE, 0.78)));
           float ang = 2.0 * asin(clamp(sqrt(d2I) * 0.5, 0.0, 1.0));
@@ -8713,7 +8769,7 @@
       if (vEdge > 1.04 || uDeckAlpha < 0.01) discard;
 
       vec3 dir = normalize(vDir);
-      float rot = uTime * 0.00035;
+      float rot = uTime * 2.354e-6;
       float ca = cos(rot), sa = sin(rot);
       vec3 rDir = vec3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca);
 
@@ -8777,7 +8833,7 @@
       bool isCirrusLayer = (vLayer > 0.5 && uBodyId != 2 && !isTitanDeck);
       if (uBodyId == 2) {
         float wisps = fastFbm2(rDir * (28.0 + vLayer * 18.0) + vec3(vLayer * 4.2, uTime * 0.0014, -vLayer * 3.1));
-        float lonV = atan(rDir.z, rDir.x) + uTime * 0.00045;
+        float lonV = atan(rDir.z, rDir.x) + uTime * 1.65e-5;
         float chev = sin(lonV * 2.0 - abs(rDir.y) * 5.4 + w1 * 1.6);
         float streak = fastFbm3(vec3(rDir.x * 2.5, rDir.y * 8.5 + chev * 0.42, rDir.z * 2.5) + vec3(w1 * 0.45));
         float bandV = clamp(0.52 + 0.26 * chev + (streak - 0.5) * 0.55, 0.0, 1.0);
@@ -9044,6 +9100,7 @@
     uniform vec3 uCamPos;
     uniform vec3 uNormal;
     uniform float uIsSurvey;
+    uniform float uBaseR;
     uniform float uProg;
     uniform float uKind;    // 0 = Ocean Water, 1 = Land Mud/Earth+Lava root, 2 = Molten Lava/Magma, 5 = Wilson Cloud Dome
     uniform float uHeatLvl;
@@ -9089,22 +9146,24 @@
         nSheet = uProg > 0.65 ? fastFbm2(vec3(cos(th) * 2.6 + uSeed, sin(th) * 2.6, h * 7.5 - uProg * 3.2)) : fastFbm3(vec3(cos(th) * 2.6 + uSeed, sin(th) * 2.6, h * 7.5 - uProg * 3.2));
       }
 
+      float cDistCam = length(uIsSurvey > 0.5 ? vWorldPos : (uCamPos - vWorldPos));
+      float closeFuzzC = 1.0 - smoothstep(uBaseR * 0.55, uBaseR * 3.8, cDistCam);
       float sheetMod = mix(nSheet, clamp(nSheet * 0.64 + nRay * 0.48 + vBillow * 0.22, 0.0, 1.0), isBallisticCurtain * smoothstep(0.10, 0.68, h));
       float rimCut = isBallisticCurtain > 0.5
-        ? (0.72 + vSpike * 0.22 + vBillow * 0.24 - uProg * 0.22 + (nRay - 0.45) * 0.22)
-        : (0.76 + vSpike * 0.24 - uProg * 0.18);
-      float rimFeather = isBallisticCurtain > 0.5 ? 0.30 : 0.16;
-      float rimEdge = 1.0 - smoothstep(rimCut - rimFeather, rimCut + 0.06, h + (sheetMod - 0.5) * 0.30);
+        ? (0.72 + vSpike * 0.22 + vBillow * 0.24 - uProg * 0.26 + (nRay - 0.45) * 0.22)
+        : (0.76 + vSpike * 0.24 - uProg * 0.22);
+      float rimFeather = (isBallisticCurtain > 0.5 ? 0.32 : 0.18) + closeFuzzC * 0.28;
+      float rimEdge = 1.0 - smoothstep(rimCut - rimFeather, rimCut + 0.08 + closeFuzzC * 0.12, h + (sheetMod - 0.5) * (0.30 + closeFuzzC * 0.18));
       float rimShaped = uKind > 3.75 ? pow(max(0.0, rimEdge), 1.8) : rimEdge;
 
-      // Progressive top-down plume tearing as uProg -> 1 (curtain breaks into drifting turbulent plumes instead of fading as a solid cone!)
+      // Progressive top-down plume tearing as uProg -> 1 (curtain breaks into drifting wispy dust tendrils as it exits!)
       float holeTear = isWilson > 0.5
         ? 1.0
         : (isBallisticCurtain > 0.5
-            ? smoothstep(0.16 + uProg * (0.28 + h * 0.34), 0.54 + uProg * (0.22 + h * 0.22), sheetMod + (1.0 - h) * 0.58)
-            : smoothstep(0.18 + uProg * 0.38, 0.58 + uProg * 0.24, sheetMod + (1.0 - h) * 0.55));
+            ? smoothstep(0.14 + uProg * (0.34 + h * 0.38), 0.54 + uProg * (0.24 + h * 0.24), sheetMod + (1.0 - h) * 0.56)
+            : smoothstep(0.16 + uProg * 0.42, 0.58 + uProg * 0.26, sheetMod + (1.0 - h) * 0.54));
       float jetGate = abs(uKind - 0.5) < 0.25 ? smoothstep(0.22, 0.30, uProg) : smoothstep(0.0, 0.07, uProg);
-      float lifeAlpha = jetGate * (1.0 - smoothstep(isWilson > 0.5 ? 0.34 : 0.62, 1.0, uProg));
+      float lifeAlpha = jetGate * (1.0 - smoothstep(isWilson > 0.5 ? 0.18 : 0.48, isWilson > 0.5 ? 0.94 : 1.0, uProg));
       // Noise-feathered ground contact band (erases straight terrain-clip line at h=0!) + rolling base-collar cloud density
       float rootNoisy = clamp(0.11 + (1.0 - nSheet) * 0.075, 0.06, 0.20);
       float rootSoft = isWilson > 0.5
@@ -9145,8 +9204,13 @@
       vec3 L = normalize(uSunDir);
       vec3 V = normalize(uIsSurvey > 0.5 ? -vWorldPos : (uCamPos - vWorldPos));
       float ndvAbs = abs(dot(N, V));
-      if (isWilson < 0.5 && isBallisticCurtain < 0.5) {
-        alpha *= smoothstep(0.0, 0.08, ndvAbs);
+      if (isWilson < 0.5) {
+        if (isBallisticCurtain < 0.5) {
+          alpha *= smoothstep(0.0, 0.08 + closeFuzzC * 0.22, ndvAbs);
+        } else if (closeFuzzC > 0.01) {
+          // Dissolve crisp dust-curtain silhouette edges when flying close inside a dust storm!
+          alpha *= mix(1.0, 0.28 + 0.72 * smoothstep(0.04, 0.52, ndvAbs), closeFuzzC);
+        }
         if (alpha < 0.015) discard;
       }
       vec3 H = normalize(L + V);
@@ -9160,19 +9224,19 @@
 
       vec3 col;
       if (isWilson > 0.5) {
-        // 5.0: Ragged Cloud-Textured Wilson Condensation Cloud + Wispy Mach-Stem Skirt (ZERO unbroken glass-dome ring!)
-        float evapCut = smoothstep(0.22 + uProg * 0.46, 0.64 + uProg * 0.24, nSheet);
-        float humidBand = smoothstep(0.05, 0.26, h) * (1.0 - smoothstep(0.66, 0.98, h) * 0.55);
-        float vaporBody = evapCut * humidBand * 0.30;
-        float vaporRim  = pow(1.0 - ndvAbs, 1.65) * (0.10 + 0.90 * evapCut) * smoothstep(0.04, 0.30, h);
-        float skirtWisp = (1.0 - smoothstep(0.0, 0.26, h)) * smoothstep(0.24, 0.78, wWisp * 0.65 + wCoarse * 0.35);
-        float cloudShade = 0.52 + 0.48 * wrapNdl;
-        vec3 vaporCol = mix(vec3(0.08, 0.11, 0.16), vec3(0.96, 0.98, 1.00), day * cloudShade)
-                      + vec3(0.92, 0.96, 1.00) * fwdScat * 0.28
-                      + vec3(1.05, 0.52, 0.18) * exp(-uProg * 4.5) * min(0.95, uHeatLvl * 0.50) * (1.0 - h * 0.75);
-        vec3 dustSkirt = mix(vec3(0.46, 0.42, 0.37), vec3(0.78, 0.80, 0.84), clamp(wCoarse * 0.6 + uHeatLvl * 0.12, 0.0, 1.0)) * (0.18 + 0.84 * day * cloudShade);
+        // 5.0: Ragged Cloud-Textured Wilson Condensation Veil + Wispy Mach-Stem Skirt (ZERO unbroken opaque white dome!)
+        float evapCut = smoothstep(0.38 + uProg * 0.38, 0.78 + uProg * 0.16, nSheet);
+        float humidBand = smoothstep(0.06, 0.28, h) * (1.0 - smoothstep(0.60, 0.96, h) * 0.65);
+        float vaporBody = evapCut * humidBand * 0.20;
+        float vaporRim  = pow(1.0 - ndvAbs, 1.85) * evapCut * smoothstep(0.05, 0.32, h);
+        float skirtWisp = (1.0 - smoothstep(0.0, 0.24, h)) * smoothstep(0.30, 0.82, wWisp * 0.65 + wCoarse * 0.35);
+        float cloudShade = 0.28 + 0.72 * wrapNdl;
+        vec3 vaporCol = mix(vec3(0.08, 0.11, 0.16), vec3(0.94, 0.96, 0.99), day * cloudShade)
+                      + vec3(0.90, 0.95, 1.00) * fwdScat * 0.20
+                      + vec3(1.02, 0.52, 0.18) * exp(-uProg * 5.2) * min(0.55, uHeatLvl * 0.32) * (1.0 - h * 0.75);
+        vec3 dustSkirt = mix(vec3(0.46, 0.42, 0.37), vec3(0.76, 0.78, 0.82), clamp(wCoarse * 0.6 + uHeatLvl * 0.12, 0.0, 1.0)) * (0.18 + 0.82 * day * cloudShade);
         col = mix(vaporCol, dustSkirt, clamp(skirtWisp * 0.72, 0.0, 0.72));
-        alpha *= clamp(vaporRim * 0.52 + vaporBody + skirtWisp * 0.42, 0.0, 0.64);
+        alpha *= clamp(vaporRim * 0.36 + vaporBody + skirtWisp * 0.28, 0.0, 0.34);
         if (alpha < 0.01) discard;
       } else if (uKind < 0.75) {
         // OCEAN WATER CORONA (0.0) & WORTHINGTON HYDRAULIC REBOUND JET (0.5): sunlit translucent aqua + backlit glow + frothy white foam!
@@ -9288,6 +9352,7 @@
     uniform float uIsSurvey;
     uniform int   uBodyId;
     uniform float uOceanHealth;
+    uniform float uExcK;
     uniform float uInnerAtmo;
     uniform float uCloseRelief;
     uniform float uBaseCellAng;
@@ -9330,7 +9395,7 @@
           float age = uImpData[i].y;
           if (cRad <= 1e-7 || cDepth <= 1e-7) continue;
           float stretch = max(1.0, uImpAxis[i].w);
-          float tExc = clamp(0.45 + pow(max(1e-6, cRad), 0.38) * 3.6, 0.45, 3.8);
+          float tExc = max(0.35, uExcK * sqrt(max(1e-8, cRad)));
           float uE = clamp((age - tExc * 0.02) / tExc, 0.0, 1.0);
           float curRad = cRad * (0.06 + 0.94 * smoothstep(0.0, 1.0, pow(uE, 0.78)));
           float ch = length(d - impDir);
@@ -9373,7 +9438,7 @@
             float rCavMax = curRad * 1.28;
             float tHold = clamp(0.45 + cRad * 16.0, 0.45, 2.4);
             float hEffMV = clamp(cRad * 6371000.0 * 0.65, 8.0, 4000.0);
-            float cBore = max(rCavMax / 18.0, (sqrt(9.81 * hEffMV) / 6371000.0) * 2.4) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
+            float cBore = (sqrt(9.81 * hEffMV) / 6371000.0) * sqrt(clamp(uOceanHealth, 0.04, 1.0));
             float refillFrac = clamp(cBore * max(0.0, age - tHold) / max(1e-7, rCavMax), 0.0, 1.0);
             float dryFloor = smoothstep(0.42, 0.12, uOceanHealth);
             float activeCavFrac = max(dryFloor, 1.0 - refillFrac);
@@ -10548,6 +10613,10 @@
       this.shipWarpLockKey = '';
       this.shipWarpLockTimer = 0;
       this.shipSafetyAlert = '';
+      this.shipCrushStress = 0;
+      this.windshieldCracks = [];
+      this._hullStrainTimer = 1.6;
+      this._crackSpawnTimer = 2.4;
       // Pre-allocated Zero-GC 5-Phase Continuous Interplanetary Supercruise / Warp Transit State!
       this.warpState = {
         active: false,
@@ -10583,7 +10652,9 @@
       this.inspectedSiteId = null;
       this.hoverSurveySiteId = null;
       this.paused = false;
-      this.timeScale = 1.0;
+      this.physScale = 60;       // Single authoritative physical clock multiplier: 1 = True Real-Time 1:1 SI seconds, 60 = Game default
+      this.timeScale = 60;       // Alias kept in sync with physScale
+      this.realTimeMode = false; // True when physScale <= 1.05 (1:1 SI time + true lunar distances)
       this.showShockwaves = true;
       this.showThermal = false;
       this.showTrails = true;
@@ -10662,9 +10733,26 @@
       this.shipQPa = 0;        // dynamic pressure (Pa)
       this.shipGLoad = 1.0;
       this.shipMach = 0;
+      this.flightHistoryByBody = Object.create(null); // { [bodyKey]: Array<[x,y,z]> }
+      this.interplanetaryLegs = []; // Array<{ from, to }>
+      this._flightHistTimer = 0;
+      let drillBest = 0;
+      try { drillBest = parseInt(localStorage.getItem('globastrike_asteroids_best') || '0', 10) || 0; } catch (_) {}
+      this.drill = {
+        active: false, score: 0, best: drillBest, wave: 1, kills: 0,
+        hits: 0, maxHits: 3, hitInvuln: 0, gameOver: false,
+        combo: 0, mult: 1, comboTimer: 0,
+        lockTarget: null, lockTime: 0, lockStage: 0,
+        muzzleFlash: 0, muzzleSide: 1, hitMarkerT: 0,
+        waveBannerT: 0, waveBannerText: '', midWaveDone: false,
+        targets: [], bolts: [], popups: [], debris: [], blasts: [],
+        fireCd: 0, cannonSide: 1, waveTimer: 0, holdFire: false
+      };
       this.shipAtmoZone = 'TROPOSPHERE';
       this.shipTrueAltKm = 0;
       this.shipCloudFog = 0;   // 0..1 volumetric cloud-penetration mist!
+      this.shipPlumeFog = 0;   // 0..1 shape-colored dust corona / smoke plume immersion fog!
+      this.shipPlumeFogCol = [0.62, 0.52, 0.42];
       this.shipBufPitch = 0;   // angular micro-buffet (replaces world-pos shake -> zero 1-ft clip!)
       this.shipBufRoll = 0;
       this.shipSwayPitch = 0;  // subtle weighted cockpit/viewfinder G-inertia sway!
@@ -10820,6 +10908,8 @@
 
       // Telemetry state
       this.simTime = 0;
+      this.physTime = 0;
+      this.uiTime = 0;
       this.crustIntact = 100;
       this.crustDamageVis = 0;
       this.pendingDisintegrate = null;
@@ -10900,16 +10990,22 @@
     }
 
     getBodyG() {
-      const ratio = (this.getBodyGravity() / G_SURFACE) * (this.getBodyRadiusKm() / R_EARTH_KM);
-      return Math.max(0.12, Math.min(8.5, G_EARTH * Math.sqrt(Math.max(0.01, ratio))));
+      // Exact physical surface gravity in R_body / s^2 (Earth = 9.81 / 6.371e6 = 1.5398e-6 R_earth/s^2)
+      return this.getBodyGravity() / (this.getBodyRadiusKm() * 1000.0);
     }
 
-    // Time-dilated hyperbolic gravity for incoming interplanetary impactors (strictly v > v_esc so projectiles
-    // curve naturally around high-gravity worlds without ever stalling below escape speed & hitting the wrong side!)
-    getProjectileG(visSpd, speedKms = 20) {
-      const vEscKms = Math.sqrt(2 * this.getBodyGravity() * this.getBodyRadiusKm() * 1000) / 1000;
-      const muRatio = Math.min(0.28, 0.5 * Math.pow(vEscKms / Math.max(vEscKms * 1.35, speedKms || 20), 2));
-      return muRatio * visSpd * visSpd;
+    getCraterExcTime(cRad) {
+      // Exact Melosh/Holsapple gravity-regime excavation duration: t_exc = 0.8 * sqrt(D_transient / g)
+      const rBodyM = this.getBodyRadiusKm() * 1000.0;
+      return Math.max(0.35, 0.8 * Math.sqrt((2.0 * Math.max(1e-8, cRad) * rBodyM) / Math.max(0.05, this.getBodyGravity())));
+    }
+
+    getCraterExcK() {
+      return 0.8 * Math.sqrt((2.0 * this.getBodyRadiusKm() * 1000.0) / Math.max(0.05, this.getBodyGravity()));
+    }
+
+    getProjectileG() {
+      return this.getBodyG();
     }
 
     getMinSurveyAgl() {
@@ -10950,19 +11046,19 @@
       }
 
       const u = (p, names) => { const o = {}; for (const n of names) o[n] = gl.getUniformLocation(p, n); return o; };
-      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uCrackWave', 'uCrackSpan', 'uDisintWave', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uBodyFlags', 'uBodySpec', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uBolideLight', 'uExposure']);
+      this.uEarth  = u(this.progEarth, ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uBreakage', 'uCrustDamage', 'uCrackWave', 'uCrackSpan', 'uDisintWave', 'uDSCRad', 'uDisintegrate', 'uOceanHealth', 'uExcK', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uIsHorizon', 'uBodyId', 'uCoreR', 'uOuterCoreR', 'uCoreColor', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uBodyFlags', 'uBodySpec', 'uTargetMarker', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uBolideLight', 'uExposure']);
       this.uCloud  = u(this.progCloud, ['uVP', 'uLogC', 'uLogF', 'uSunDir', 'uTime', 'uThermal', 'uShowShock', 'uCloudAlpha', 'uCloudTint', 'uBodyId', 'uBodySpec', 'uExposure', 'uImpPos', 'uImpData', 'uImpCount']);
       this.uAtmo   = u(this.progAtmo,  ['uVP', 'uLogC', 'uLogF', 'uCamPos', 'uSunDir', 'uThermal', 'uAtmoHealth', 'uAtmoDay', 'uAtmoNight', 'uIsSun', 'uBodyId', 'uBodySpec', 'uExposure']);
       this.uRing   = u(this.progRing,  ['uVP', 'uLogC', 'uLogF', 'uInnerR', 'uOuterR', 'uTilt', 'uRingCenter', 'uRingScale', 'uSunDir', 'uCamPos', 'uIsUranus', 'uThermal', 'uExposure']);
       this.uRockField = u(this.progRockField, ['uVP', 'uLogC', 'uLogF', 'uFieldMode', 'uInnerR', 'uOuterR', 'uTilt', 'uTime', 'uIsUranus', 'uCamPos', 'uSnapOrigin', 'uSnapFrac', 'uCellStep', 'uSunDir', 'uThermal', 'uExposure']);
       this.uBody   = u(this.progBody,  ['uVP', 'uLogC', 'uLogF', 'uOffset', 'uCamShift', 'uIsSurvey', 'uScaleVec', 'uRot', 'uBirthPos', 'uBirthRot', 'uOceanHealth', 'uLumpy', 'uSeed', 'uSunDir', 'uColor', 'uHeat', 'uRelativistic', 'uThermal', 'uEarthExists', 'uShadowBody', 'uCamPos', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uBodyId', 'uBodyMode', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uViscous', 'uVelDir', 'uDeform', 'uCrushDir', 'uTime', 'uExposure', 'uStarVis', 'uTexRock', 'uTexDirt']);
       this.uPart   = u(this.progParticle, ['uVP', 'uLogC', 'uLogF', 'uPointScale', 'uMaxPtScale', 'uTime', 'uSunDir', 'uSunView', 'uEarthExists', 'uShadowBody', 'uStarVis', 'uCamNad', 'uCamPos', 'uTrueAltKm', 'uIsSurvey', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uAtmoDay', 'uExposure', 'uBodyId', 'uThermal']);
-      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorElev', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uBodyFlags', 'uBodySpec', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uCrackWave', 'uCrackSpan', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetAxis', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
-      this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorElev', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uCrackWave', 'uCrackSpan', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow2']);
+      this.uSurvey = u(this.progSurvey, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorElev', 'uAnchorCraterNet', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uCenterHi', 'uCenterLo', 'uBaseSpan', 'uUseCubeSnap', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceL0', 'uCamOffUV', 'uTime', 'uOceanHealth', 'uExcK', 'uOceanPeel', 'uOceanPeelSpan', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uBodyId', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uMoonColC', 'uMoonFeat', 'uBodyFlags', 'uBodySpec', 'uSunDir', 'uShipAlt', 'uTrueAltKm', 'uInnerAtmo', 'uCloseRelief', 'uPatchBlend', 'uBreakage', 'uCrustDamage', 'uCrackWave', 'uCrackSpan', 'uDSCRad', 'uThermal', 'uShowShock', 'uTargetMarker', 'uTargetDelta', 'uTargetAxis', 'uTargetActive', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uImpCount', 'uProjShadow', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow1', 'uPlumeShadow2', 'uTexRock', 'uTexGrass', 'uTexDirt', 'uTexWater', 'uExposure', 'uVelBlur']);
+      this.uForest = u(this.progForest, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uAnchorElev', 'uAnchorCraterNet', 'uPatchCenter', 'uFaceOriginP0', 'uFaceAxisU', 'uFaceAxisV', 'uFaceCenterUV', 'uFaceL0', 'uSnapIdx', 'uSnapFrac', 'uGridStep', 'uGridN', 'uFaceId', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalfFov', 'uAspect', 'uMaxDist', 'uAltFade', 'uBodyRadiusKm', 'uOceanHealth', 'uExcK', 'uInnerAtmo', 'uCloseRelief', 'uBreakage', 'uCrackWave', 'uCrackSpan', 'uBodyId', 'uMoonColA', 'uMoonColB', 'uMoonFeat', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpDelta', 'uBaseCellAng', 'uImpCount', 'uSunDir', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uAtmoDay', 'uVelBlur', 'uExposure', 'uTime', 'uBolideLight', 'uPlumeShadow0', 'uPlumeShadow2']);
       this.uSky    = u(this.progSky,    ['uCamFwd', 'uCamRight', 'uCamUp', 'uCamNad', 'uSkyCamR', 'uSkyAltKm', 'uBodyRadiusKm', 'uScaleH', 'uTanHalfFov', 'uAspect', 'uSunDir', 'uAtmoHealth', 'uCloudFog', 'uThermal', 'uAtmoDay', 'uExposure', 'uIsSun', 'uTime', 'uClimateVar', 'uBodyId', 'uBodySpec']);
       this.uDeck   = u(this.progCloudDeck, ['uVPRel', 'uLogC', 'uLogF', 'uAnchorRel', 'uPatchCenter', 'uPatchRight', 'uPatchFwd', 'uDeckSpan', 'uDeckBaseR', 'uLayerGap', 'uSunDir', 'uTime', 'uDeckAlpha', 'uThermal', 'uShowShock', 'uCamAbove', 'uBodyId', 'uBodySpec', 'uCloudTint', 'uAtmoDay', 'uExposure', 'uUpperFade', 'uImpPos', 'uImpData', 'uImpDelta', 'uImpCount']);
       this.uCrown  = u(this.progCrown,     ['uVP', 'uLogC', 'uLogF', 'uOrigin', 'uNormal', 'uDown', 'uObliq', 'uBaseR', 'uMaxH', 'uProg', 'uSeed', 'uSunDir', 'uCamPos', 'uIsSurvey', 'uKind', 'uCraterDepth', 'uHeatLvl', 'uTrueAltKm', 'uAtmoHealth', 'uCloudFog', 'uAtmoParams', 'uThermal', 'uExposure', 'uAtmoDay', 'uMoonColA', 'uMoonColB', 'uBodyId']);
-      this.uWall   = u(this.progWall,      ['uVP', 'uLogC', 'uLogF', 'uTargetDir', 'uOriginRel', 'uTargetAxis', 'uStretch', 'uRad', 'uWallH', 'uBaseR', 'uIsHorizon', 'uIsSurvey', 'uBodyId', 'uOceanHealth', 'uInnerAtmo', 'uCloseRelief', 'uBaseCellAng', 'uCamNad', 'uDSCRad', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uTime', 'uArmed', 'uCamPos', 'uExposure']);
+      this.uWall   = u(this.progWall,      ['uVP', 'uLogC', 'uLogF', 'uTargetDir', 'uOriginRel', 'uTargetAxis', 'uStretch', 'uRad', 'uWallH', 'uBaseR', 'uIsHorizon', 'uIsSurvey', 'uBodyId', 'uOceanHealth', 'uExcK', 'uInnerAtmo', 'uCloseRelief', 'uBaseCellAng', 'uCamNad', 'uDSCRad', 'uImpPos', 'uImpData', 'uImpAxis', 'uImpCount', 'uTime', 'uArmed', 'uCamPos', 'uExposure']);
 
       // 3D Planetary Ring VAO (Saturn & Uranus)
       const rGeo = buildRingMesh(96);
@@ -11396,7 +11492,7 @@
       if (band <= 0.002) return 0;
 
       // Synced rotation rate (0.00035) and warp freq (2.8) with CLOUD_DECK_FS so mist matches visible clouds 1:1!
-      const rot = this.simTime * 0.00035;
+      const rot = (this.physTime || 0) * 2.354e-6;
       const ca = Math.cos(rot), sa = Math.sin(rot);
       const rx = nad[0] * ca - nad[2] * sa;
       const ry = nad[1];
@@ -11637,6 +11733,10 @@
       this.shipFlareActive = false;
       this.shipCaptureActive = false;
       this.shipSafetyAlert = '';
+      this.shipCrushStress = 0;
+      this.windshieldCracks = [];
+      this._hullStrainTimer = 1.6;
+      this._crackSpawnTimer = 2.4;
       const surf = this.getTerrainAndCraterAt(bestDir[0], bestDir[1], bestDir[2]);
       const isSurfaceSpawn = isSolid && miles <= 0.01;
       const isLandHere = isSolid && (b.id !== 3 || surf.baseH > surf.seaLevel);
@@ -11853,6 +11953,7 @@
       gl.uniform1f(this.uForest.uAltFade, altFade);
       gl.uniform1f(this.uForest.uBodyRadiusKm, rBodyKm);
       gl.uniform1f(this.uForest.uOceanHealth, this.oceanLiquid / 100.0);
+      gl.uniform1f(this.uForest.uExcK, this.getCraterExcK());
       gl.uniform1f(this.uForest.uInnerAtmo, this.shipInnerAtmo || 0.0);
       gl.uniform1f(this.uForest.uCloseRelief, this.shipCloseRelief || 0.0);
       gl.uniform1f(this.uForest.uBreakage, this.breakage);
@@ -12329,6 +12430,7 @@
       const prev = this.mode;
       this.companionHover = false;
       if (m !== 'survey') {
+        if (this.drill && this.drill.active) this.stopAsteroidDrill();
         this.prevNonSurveyMode = m;
         if (this.warpState && this.warpState.active) {
           this.warpState.active = false;
@@ -12700,7 +12802,7 @@
       const cur = this.body || SOLAR_BODIES.earth;
       const list = this._sysComps;
       let n = 0;
-      const t = this.simTime;
+      const t = this.physTime || 0;
 
       const addOrbital = (def, dist, ang, incl, visR, offX = 0, offY = 0, offZ = 0) => {
         if (n >= list.length) return;
@@ -12715,21 +12817,36 @@
         c.pos[2] = offZ + lz * ci;
       };
 
-      // Canonical Planet-Moon relative vector in parent-radius units (single source of truth -> 100% antisymmetric handoffs, ZERO Earth popping behind Moon!)
+      // Canonical Planet-Moon relative vector in parent-radius units (switches to exact true physical distances & orbital rates in Real-Time 1:1 mode!)
+      const REAL_MOON_DIST_R = {
+        moon: 60.33, phobos: 2.76, deimos: 6.92,
+        io: 5.90, europa: 9.40, ganymede: 14.97, callisto: 26.33,
+        mimas: 3.08, enceladus: 3.95, tethys: 4.89, dione: 6.26, rhea: 8.74, titan: 20.27, iapetus: 59.09,
+        miranda: 5.08, ariel: 7.47, umbriel: 10.41, titania: 17.05, oberon: 22.83,
+        proteus: 4.75, triton: 14.33, charon: 16.50
+      };
+      const REAL_MOON_OMEGA = {
+        moon: 2.6617e-6, phobos: 2.280e-4, deimos: 5.758e-5,
+        io: 4.111e-5, europa: 2.048e-5, ganymede: 1.016e-5, callisto: 4.357e-6,
+        mimas: 7.717e-5, enceladus: 5.307e-5, tethys: 3.852e-5, dione: 2.657e-5, rhea: 1.610e-5, titan: 4.561e-6, iapetus: 9.166e-7,
+        miranda: 5.145e-5, ariel: 2.885e-5, umbriel: 1.755e-5, titania: 8.353e-6, oberon: 5.401e-6,
+        proteus: 6.484e-5, triton: -1.237e-5, charon: 1.139e-5
+      };
       const getMoonVecInParent = (ch, par) => {
-        const ang = (ch.orbitPhase || 0.85) + t * (ch.orbitSpeed || 0.015);
-        const dist = ch.orbitDistR || 4.0;
+        const orbRate = REAL_MOON_OMEGA[ch.key] !== undefined ? REAL_MOON_OMEGA[ch.key] : 2.6617e-6;
+        const ang = (ch.orbitPhase || 0.85) + t * orbRate;
+        const dist = (this.realTimeMode && REAL_MOON_DIST_R[ch.key]) ? REAL_MOON_DIST_R[ch.key] : (ch.orbitDistR || 4.0);
         const incl = par.hasRings ? (par.ringTilt || 0.44) : (ch.orbitIncl || 0.08);
         const lx = Math.cos(ang) * dist;
         const lz = Math.sin(ang) * dist;
         const ci = Math.cos(incl), si = Math.sin(incl);
-        const ly = (par.key === 'earth' && ch.key === 'moon') ? 1.65 : (-lz * si);
+        const ly = (par.key === 'earth' && ch.key === 'moon') ? (this.realTimeMode ? 5.2 : 1.65) : (-lz * si);
         return [lx, ly, lz * ci];
       };
-      // Fixed canonical Asteroid Belt positions (rotates gently as a rigid frame -> zero teleport when flying Ceres <-> Vesta <-> Pallas!)
+      // Fixed canonical Asteroid Belt positions (rotates at true 2.77 AU Kepler rate -> zero teleport when flying Ceres <-> Vesta <-> Pallas!)
       const getBeltPos = (k) => {
         const base = k === 'ceres' ? [0, 0, 0] : (k === 'vesta' ? [14.0, 1.4, 8.2] : [-11.5, -1.8, 16.5]);
-        const cB = Math.cos(t * 0.006), sB = Math.sin(t * 0.006);
+        const cB = Math.cos(t * 4.32e-8), sB = Math.sin(t * 4.32e-8);
         return [base[0] * cB - base[2] * sB, base[1], base[0] * sB + base[2] * cB];
       };
 
@@ -12848,10 +12965,9 @@
     getSolarNavBeacons() {
       if (!this._navBeaconsCache || this._navBeaconsKey !== this.bodyKey) {
         const cur = this.body || SOLAR_BODIES.earth;
-        const cx = cur.orbitAU * Math.cos(cur.orbitAng);
-        const cz = cur.orbitAU * Math.sin(cur.orbitAng);
+        const [cx, cy, cz] = heliocentricPos3D(cur.orbitAU, cur.orbitAng, cur.key);
         const out = [];
-        // Keep space nav clean: show primary planets, Sun, Ceres (Asteroid Belt), Pluto, PLUS all local moons/parent/siblings!
+        // Keep space nav clean: show primary planets, Sun, Ceres (Asteroid Belt), Pluto, Eris, PLUS all local moons/parent/siblings!
         const localSet = new Set();
         const { list: sysL, count: sysN } = this.getSystemCompanions();
         for (let j = 0; j < sysN; j++) localSet.add(sysL[j].key);
@@ -12861,11 +12977,10 @@
           const b = SOLAR_BODIES[k];
           const isMajor = !b.parent || localSet.has(k);
           if (!isMajor) continue;
-          const bx = b.orbitAU * Math.cos(b.orbitAng) - cx;
-          const bz = b.orbitAU * Math.sin(b.orbitAng) - cz;
-          const by = Math.sin((i + 1) * 1.37) * 0.08 * Math.max(0.25, Math.hypot(bx, bz));
-          const auDist = Math.hypot(bx, bz);
-          const l = Math.hypot(bx, by, bz) || 1;
+          const [px, py, pz] = heliocentricPos3D(b.orbitAU, b.orbitAng, k);
+          const bx = px - cx, by = py - cy, bz = pz - cz;
+          const auDist = Math.hypot(bx, by, bz);
+          const l = auDist || 1;
           out.push({
             key: k, name: b.inAsteroidBelt && k === 'ceres' ? 'Ceres (Belt)' : b.name, color: b.navColor,
             dir: [bx / l, by / l, bz / l],
@@ -12905,18 +13020,92 @@
       return out;
     }
 
+    // ---- Physical Warp Clearance Check: must be above atmosphere AND have an unoccluded line of sight! ----
+    checkWarpClearance(dx, dy, dz, destKey = '') {
+      const b = this.body || SOLAR_BODIES.earth;
+      const rBodyKm = b.radiusKm || 6371;
+      const px = this.shipPos[0], py = this.shipPos[1], pz = this.shipPos[2];
+      const rNow = Math.hypot(px, py, pz) || 1;
+      const altKm = Math.max(0, (rNow - 1.0) * rBodyKm);
+      // 1. Atmosphere gate (matches left-arc Kármán / upper-atmosphere edge tick)
+      if (!this.disintegrated && b.hasAtmo && (b.scaleH || 0) > 0 && (this.atmoHealth || 0) > 1.0) {
+        const atmoEdgeKm = Math.max(35, b.scaleH * 12.0);
+        if (altKm < atmoEdgeKm) {
+          return { ok: false, reason: 'atmo', msg: `WARP BLOCKED · CLIMB ABOVE ${b.name.toUpperCase()} ATMOSPHERE` };
+        }
+      }
+      // 2. Ray-sphere line-of-sight occlusion check against current body
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      const ux = dx / dl, uy = dy / dl, uz = dz / dl;
+      if (!this.disintegrated) {
+        const bDot = px * ux + py * uy + pz * uz;
+        if (bDot < 0) {
+          const d2 = rNow * rNow - bDot * bDot;
+          const rOcc = 1.018;
+          if (d2 < rOcc * rOcc) {
+            return { ok: false, reason: 'occluded', blocker: b.name, msg: `WARP BLOCKED · PATH OCCLUDED BY ${b.name.toUpperCase()}` };
+          }
+        }
+      }
+      // 3. Ray-sphere line-of-sight occlusion check against local companion moons / parent planet
+      if (typeof this.getSystemCompanions === 'function') {
+        const comps = this.getSystemCompanions();
+        if (comps && comps.list) {
+          for (let ci = 0; ci < comps.count; ci++) {
+            const cb = comps.list[ci];
+            if (!cb || cb.key === destKey) continue;
+            const ocx = px - cb.pos[0], ocy = py - cb.pos[1], ocz = pz - cb.pos[2];
+            const bDotC = ocx * ux + ocy * uy + ocz * uz;
+            if (bDotC < 0) {
+              const d2C = (ocx * ocx + ocy * ocy + ocz * ocz) - bDotC * bDotC;
+              const rOccC = (cb.radius || 0.05) * 1.04;
+              if (d2C < rOccC * rOccC) {
+                const cName = (cb.comp && cb.comp.name) ? cb.comp.name : 'BODY';
+                return { ok: false, reason: 'occluded', blocker: cName, msg: `WARP BLOCKED · PATH OCCLUDED BY ${cName.toUpperCase()}` };
+              }
+            }
+          }
+        }
+      }
+      return { ok: true, reason: '', msg: '' };
+    }
+
     // ---- Zero-Teleport 5-Phase Continuous Interplanetary Supercruise / Warp Transit! ----
     startWarpTransit(toKey) {
       const dest = SOLAR_BODIES[toKey];
-      if (!dest || toKey === this.bodyKey) return;
+      if (!dest || toKey === this.bodyKey) return false;
       if (this.mode !== 'survey') {
         this.setBody(toKey, false);
-        return;
+        return true;
       }
+      // Resolve exact destination direction from live sky-aligned beacons BEFORE committing warp
+      let tx = this.shipFwd[0], ty = this.shipFwd[1], tz = this.shipFwd[2];
+      let auDist = 1.0;
+      const beacons = this.getSolarNavBeacons();
+      for (let i = 0; i < beacons.length; i++) {
+        if (beacons[i].key === toKey) {
+          tx = beacons[i].dir[0]; ty = beacons[i].dir[1]; tz = beacons[i].dir[2];
+          auDist = beacons[i].auDist;
+          break;
+        }
+      }
+      const clr = this.checkWarpClearance(tx, ty, tz, toKey);
+      if (!clr.ok) {
+        this.shipWarpLockKey = '';
+        this.shipWarpLockTimer = 0;
+        this.sound.playUiSound('cancel');
+        if (this.onImpactEvent) this.onImpactEvent(clr.msg);
+        return false;
+      }
+
       this.cancelSurveyStrike(true);
       this.shipWarpLockKey = '';
       this.shipWarpLockTimer = 0;
       this.shipSafetyAlert = '';
+      this.shipCrushStress = 0;
+      this.windshieldCracks = [];
+      this._hullStrainTimer = 1.6;
+      this._crackSpawnTimer = 2.4;
       this.shipCaptureActive = false;
       this.shipAutoLevel = false;
       this.shipTakeoffAuto = 0;
@@ -12932,28 +13121,6 @@
       ws.fovBoostDeg = 0;
       ws.flash = 0;
 
-      // Resolve exact destination direction from live sky-aligned beacons
-      let tx = this.shipFwd[0], ty = this.shipFwd[1], tz = this.shipFwd[2];
-      let auDist = 1.0;
-      const beacons = this.getSolarNavBeacons();
-      for (let i = 0; i < beacons.length; i++) {
-        if (beacons[i].key === toKey) {
-          tx = beacons[i].dir[0]; ty = beacons[i].dir[1]; tz = beacons[i].dir[2];
-          auDist = beacons[i].auDist;
-          break;
-        }
-      }
-      // If departing from low altitude and target sits behind the planet, climb cleanly above local horizon!
-      const rNow = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
-      const rx = this.shipPos[0] / rNow, ry = this.shipPos[1] / rNow, rz = this.shipPos[2] / rNow;
-      const dotUp = tx * rx + ty * ry + tz * rz;
-      if (rNow < 1.8 && dotUp < 0.22) {
-        const bx = tx + rx * (0.45 - dotUp);
-        const by = ty + ry * (0.45 - dotUp);
-        const bz = tz + rz * (0.45 - dotUp);
-        const bl = Math.hypot(bx, by, bz) || 1;
-        tx = bx / bl; ty = by / bl; tz = bz / bl;
-      }
       ws.targetDir[0] = tx; ws.targetDir[1] = ty; ws.targetDir[2] = tz;
       ws.startFwd[0] = this.shipFwd[0]; ws.startFwd[1] = this.shipFwd[1]; ws.startFwd[2] = this.shipFwd[2];
       ws.startUp[0]  = this.shipUp[0];  ws.startUp[1]  = this.shipUp[1];  ws.startUp[2]  = this.shipUp[2];
@@ -12963,12 +13130,21 @@
       ws.totalDistKm = isEarthMoon ? 384400 : Math.max(1500000, auDist * 149597870.7);
       ws.remDistKm = ws.totalDistKm;
 
-      if (this.shipState === 'landed' || rNow < 1.05) {
+      const rNowW = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
+      if (this.shipState === 'landed' || rNowW < 1.05) {
         this.sound.playTakeoffIgnition();
+      }
+      if (this.interplanetaryLegs) {
+        const lastLeg = this.interplanetaryLegs[this.interplanetaryLegs.length - 1];
+        if (!lastLeg || lastLeg.from !== this.bodyKey || lastLeg.to !== toKey) {
+          this.interplanetaryLegs.push({ from: this.bodyKey, to: toKey });
+          if (this.interplanetaryLegs.length > 40) this.interplanetaryLegs.shift();
+        }
       }
       this.shipState = 'space';
       this.shipRollRate = this.shipPitchRate = this.shipYawRate = 0;
       this.needsRender = true;
+      return true;
     }
 
     stepWarpTransit(realDt) {
@@ -13428,13 +13604,10 @@
       this.particlesDirty = true;
     }
 
-    // Size-Coupled Monumental Planetary-Scale Visual Speed Curve (giant moons carry colossal inertia!)
-    computeVisualSpeed(speedKms, diamM = 12000) {
-      const s = Math.max(2, speedKms || 20);
-      const logD = Math.log10(Math.max(1, diamM || 12000));
-      const sizeSlow = 1.0 / (1.0 + 0.56 * smoothstepCPU(2.8, 6.5, logD));
-      if (s <= 100) return 0.26 * Math.pow(s / 20, 0.45) * sizeSlow;
-      return Math.min(8.0, 0.56 * Math.pow(s / 100, 0.38) * sizeSlow);
+    // Exact true 1:1 physical impactor speed in R_body / second (speedKms / rBodyKm)
+    computeVisualSpeed(speedKms) {
+      const s = Math.max(0.5, speedKms || 20);
+      return s / Math.max(100, this.getBodyRadiusKm());
     }
 
     // ---- Exact Ballistic Horizon Parabola (Gravity- & Velocity-Scaled; Shared 1:1 by Preview Line & Launch!) ----
@@ -13520,9 +13693,10 @@
       const gProj = this.getProjectileG(visSpd, speedKms);
       const pts = [[tx * rSurf, ty * rSurf, tz * rSurf]];
       if (contactOff > 0.002) pts.push([x, y, z]);
-      const dt = Math.min(0.22, 0.075 / Math.max(0.12, visSpd));
+      const spawnSpan = Math.min(1.15, Math.max(0.06, visSpd * Math.max(10.0, (this.physScale || 60) * 1.4)));
+      const exitR = rStart + spawnSpan;
+      const dt = Math.min(2.0, Math.max(0.002, (spawnSpan / 110) / Math.max(1e-6, visSpd)));
       const maxSteps = Math.max(steps, 160);
-      const exitR = Math.max(2.15, rStart + 1.15);
       for (let k = 0; k < maxSteps; k++) {
         const r = Math.hypot(x, y, z) || 1;
         const g = gProj / (r * r * r);
@@ -13635,18 +13809,10 @@
         const maxEntry = Math.max(0.65, (altKm * 2.6) / rBodyKm, minEntryUnits * 1.35);
         const entryDist = Math.max(minEntryUnits, Math.min(maxEntry, (entryAltKm / Math.max(0.18, sA)) / rBodyKm));
 
-        // Readable, monumental real-time transit (0.55-0.90s relativistic | 1.8-3.8s hypervelocity | 3.6-5.0s giant moon!)
-        const impScaleNow = 0.18 + 0.18 * Math.min(1, Math.max(0, (altKm - 35) / 2200));
-        let desiredRealT;
-        if (phys.beta > 0.05) {
-          desiredRealT = Math.max(0.55, Math.min(0.90, 0.88 - phys.beta * 0.32));
-        } else if (diam >= 200000) {
-          desiredRealT = Math.max(3.4, Math.min(5.0, 3.4 + 1.4 * Math.min(1, diam / 3474000)));
-        } else {
-          desiredRealT = Math.max(1.65, Math.min(4.2, 1.55 + 1.95 * Math.pow(10 / Math.max(5, speed), 0.50) + 0.22 * Math.log10(Math.max(10, diam) / 10)));
-        }
-        const desiredSimT = Math.max(0.04, desiredRealT * impScaleNow);
-        const locSpd = entryDist / desiredSimT;
+        // Exact true 1:1 physical atmospheric entry speed in R_body / second!
+        const speedPhysKmS = phys.beta > 0.05 ? (phys.beta * 299792.458) : Math.max(0.5, speed || 20);
+        const locSpd = speedPhysKmS / Math.max(100, rBodyKm);
+        const desiredSimT = Math.max(0.02, entryDist / Math.max(1e-6, locSpd));
 
         const airburstR = phys.isAirburst ? (rT + (phys.airburstKm / rBodyKm)) : 0;
         const rAim = phys.isAirburst ? airburstR : rT;
@@ -14238,7 +14404,7 @@
               sx, sy, sz, vol: volS, req: reqS, mass: volS * rhoCrust, coreMass: 0, accCount: 1,
               lumpy: 0.0, viscous: isIcyMoon ? 0.50 : 0.25,
               chunkMesh: 'crust', meshVar: Math.random() < 0.72 ? 2 : 1,
-              rotM, hingeAxis: [rotM[0], rotM[1], rotM[2]], hingeRate: (0.45 + Math.random() * 0.95) * (Math.random() < 0.5 ? 1 : -1),
+              rotM, hingeAxis: [rotM[0], rotM[1], rotM[2]], hingeRate: (0.008 + Math.random() * 0.018) * (Math.random() < 0.5 ? 1 : -1),
               rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
               color: crustColPick(dx, dy, dz), heat: isIcyMoon ? 0.18 : (0.72 + Math.max(0, hitAlign) * 0.35 + Math.random() * 0.25),
               seed: Math.random() * 25.0, gen: 1, age: 0, launchDelay: Math.max(0.03, (thetaS / waveSpd) * 0.84 + Math.random() * 0.08), splitAt: 0
@@ -14469,21 +14635,19 @@
       );
       const hasLocalBlast  = !hasGlobalShock && E >= 10.5 && hasDenseAtmo && !isSkip;
       const hasShockWave   = hasGlobalShock || hasLocalBlast;
-      // Smooth continuous shockwave speed scaled to actual planetary radius; guarantees U_s > v_exc + relativistic boost!
-      const tExcImpact = Math.max(0.45, Math.min(3.8, 0.45 + Math.pow(Math.max(1e-6, craterRad), 0.38) * 3.6));
+      // Exact Melosh/Holsapple crater excavation duration & true physical atmospheric/seismic wave speeds (1:1 SI units!)
+      const tExcImpact = this.getCraterExcTime(craterRad);
       const rBodyKmS = this.getBodyRadiusKm();
-      const bodyRadScale = Math.max(0.36, Math.min(1.55, Math.pow(R_EARTH_KM / rBodyKmS, 0.48)));
-      const localSoundRadS = Math.max(0.00022, (0.38 / Math.max(100, rBodyKmS)) * (1.15 + Math.max(0, E - 10.5) * 0.48));
-      const globShockSpd = (E >= 19.0
-        ? (0.28 + Math.min(0.48, Math.max(0, E - 19.0) * 0.055))
-        : (0.048 + Math.min(0.18, Math.max(0, E - 14.0) * 0.028))) * bodyRadScale * (isSolidBody ? 1.0 : 0.76);
-      const locShockSpd  = Math.min(0.038, Math.max(localSoundRadS, craterRad * 1.85));
-      const globBlend = smoothstepCPU(15.2, 16.8, E);
-      const relBoost = proj.phys.beta > 0.05 ? (1.45 + Math.min(0.95, proj.phys.beta * 1.1)) : 1.0;
-      const minRimLeadSpd = (craterRad * 1.65) / Math.max(0.35, tExcImpact);
-      const shockSpeed = hasGlobalShock
-        ? Math.max(minRimLeadSpd, (locShockSpd + (globShockSpd - locShockSpd) * Math.max(isSolidBody ? globBlend : 0.85, 0.0))) * relBoost
-        : (hasLocalBlast ? Math.max(minRimLeadSpd * 0.85, locShockSpd) * relBoost : 0.0);
+      const gBodyS = this.getBodyGravity();
+      const energyJS = Math.max(1e8, proj.phys.energyJ || Math.pow(10, E));
+      const yieldKt = Math.max(1e-4, energyJS / 4.184e12);
+      const cSoundKmS = ((b.soundCoeff || 20.05) * Math.sqrt(b.baseTempK || 288)) / 1000.0;
+      const cSoundRad = cSoundKmS / Math.max(100, rBodyKmS);
+      const p0Blast = Math.max(100, (b.rho0 || 1.225) * (cSoundKmS * 1000) * (cSoundKmS * 1000) / 1.4);
+      const blastR0 = Math.cbrt(energyJS / p0Blast) / (Math.max(100, rBodyKmS) * 1000.0);
+      const vSeisKmS = isSolidBody ? (isCryoWorld ? 3.8 : 8.0) : (arch === 'star' ? 120.0 : 2.2);
+      const vSeismicRad = vSeisKmS / Math.max(100, rBodyKmS);
+      const shockSpeed = hasGlobalShock ? vSeismicRad : (hasLocalBlast ? cSoundRad : 0.0);
       const maxShockRad = hasGlobalShock
         ? Math.min(Math.PI * 1.08, 0.14 + Math.max(0, E - 16.0) * 0.28)
         : (hasLocalBlast ? Math.min(0.18, Math.max(craterRad * 14.0, 0.0020 + Math.max(0, E - 10.5) * 0.0055)) : 0.0);
@@ -14550,6 +14714,7 @@
         craterRad, craterDepth: isCut ? 0.0 : craterDepth, age: proj.phys.beta > 0.05 ? 0.02 : 0.005, heatLvl,
         shockRad: hasShockWave ? Math.max(1.5e-6, craterRad * 0.22) : 0.0,
         shockSpeed, maxShockRad,
+        hasGlobalShock, cSoundRad, blastR0, vSeismicRad,
         rSurf: impSurfR, rDet: detR,
         tExc: tExcImpact,
         logE: E, energyJ: proj.phys.energyJ || 0,
@@ -14580,9 +14745,10 @@
         const detWz = (isHoriz || isCut) ? pz : nz * detR;
         const hasAtmoF = !!(b.hasAtmo && this.atmoHealth > 8);
         const isCyanF = !!(proj.phys.beta > 0.05 || arch === 'ice' || (isOcean && E < 17.5));
+        // Glasstone-Dolan thermal pulse tau in true real seconds (atmo: 0.09 * Y_kt^0.44; vacuum: rapid flash)
         const tauF = hasAtmoF
-          ? Math.max(0.16, Math.min(0.46, 0.16 + Math.max(0, E - 12.0) * 0.024))
-          : Math.max(0.08, Math.min(0.22, 0.08 + Math.max(0, E - 12.0) * 0.014));
+          ? Math.max(0.06, Math.min(18.0, 0.09 * Math.pow(yieldKt, 0.44)))
+          : Math.max(0.03, Math.min(2.5, 0.03 * Math.pow(10, Math.max(0, (E - 10.0) * 0.18))));
         const fIntBase = Math.min(1.0, Math.max(0.14, 0.18 + Math.max(0, E - 10.5) * 0.068));
         if (!this.impactFlashes) this.impactFlashes = [];
         if (this.impactFlashes.length >= 6) this.impactFlashes.shift();
@@ -14590,7 +14756,7 @@
           wx: detWx, wy: detWy, wz: detWz,
           nx, ny, nz, detR,
           intensity: fIntBase,
-          tau: tauF * 0.32, age: 0,
+          tau: tauF, age: 0,
           isCyan: isCyanF, hasAtmo: hasAtmoF,
           eNorm: Math.max(0, Math.min(1, (E - 10.0) / 14.0)),
           isHorizon: isHoriz, isCut
@@ -14711,9 +14877,10 @@
             this.crackWaveFromC = prevCWave;
             this.crackWaveToC = nextCWave;
             this.crackWaveFront = Math.max(0.06, craterRad * 0.90);
-            this.crackWaveSpeed = isLethalHit
-              ? (2.55 + Math.min(0.75, Math.max(0, E - 26) * 0.12))
-              : (0.95 + Math.min(0.95, Math.max(0, E - 19) * 0.14));
+            const vRupKms = isLethalHit
+              ? (6.0 + Math.min(2.0, Math.max(0, E - 26) * 0.35))
+              : (2.2 + Math.min(1.3, Math.max(0, E - 19) * 0.18));
+            this.crackWaveSpeed = vRupKms / Math.max(100, rBodyKmS);
           }
         }
 
@@ -14808,7 +14975,7 @@
             vy: rDirY * rSpd + uRy * (rSpd * elevAng),
             vz: rDirZ * rSpd + uRz * (rSpd * elevAng),
             rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
-            vrx: (Math.random() - 0.5) * 3.2, vry: (Math.random() - 0.5) * 3.2, vrz: (Math.random() - 0.5) * 3.2,
+            vrx: (Math.random() - 0.5) * 0.045, vry: (Math.random() - 0.5) * 0.045, vrz: (Math.random() - 0.5) * 0.045,
             sx: fragR * (1.25 + Math.random() * 0.45), sy: fragR * (0.58 + Math.random() * 0.32), sz: fragR * (0.88 + Math.random() * 0.42),
             lumpy: 0.36, viscous: ricVisc,
             chunkMesh: 'core', color: [...proj.matDef.color],
@@ -14843,8 +15010,12 @@
           : (proj.diam >= 150000 ? Math.min(0.20, 0.095 + (proj.diam / 3500000) * 0.10) : 0.095);
         const hMult = arch === 'star' ? 1.38 : (!isSolidBody ? 1.48 : (isOcean ? 1.35 : (cutLayer !== 'crust' ? 1.15 : 0.92)));
         const cMaxH = Math.min(atmoCap, Math.max(craterRad * hMult, pPhysR * (isOcean ? 1.8 : 1.05)));
-        const bodyTempoM = Math.max(0.85, Math.min(1.45, Math.pow(rBodyKmS / R_EARTH_KM, 0.25)));
-        const cDur = Math.max(2.2, Math.min(7.4, (isSolidBody ? (isOcean ? tExcImpact * 2.65 : tExcImpact * 2.45) : (3.0 + craterRad * 3.0)) * bodyTempoM));
+        // Exact gravity-collapse timescale for ocean splash crowns & Worthington jets: t_grav = sqrt(D_cav / g)
+        const dCavM = Math.max(2.0, 2.0 * craterRad * rBodyKmS * 1000.0);
+        const tGrav = Math.sqrt(dCavM / Math.max(0.05, gBodyS));
+        const cDur = isOcean
+          ? Math.max(1.2, Math.min(600.0, 1.8 * tGrav))
+          : (isSolidBody ? Math.max(1.5, Math.min(600.0, tExcImpact * 2.2)) : Math.max(4.0, Math.min(600.0, tExcImpact * 2.5)));
         // Lifts off cleanly right after the crisp compression beat as excavation opens!
         const crownDelay = proj.phys.beta > 0.05 ? 0.0 : Math.min(0.08, tExcImpact * 0.045);
         const crownCap = IS_MOBILE ? 5 : 8;
@@ -14946,9 +15117,9 @@
       const isHumidAtmo = b.id === 3 && this.atmoHealth > 12 && this.oceanLiquid > 8 && (!isAirburst || (proj.phys.airburstKm || 0) <= 14.0);
       if (isHumidAtmo && !isCut && !isHoriz && !isSkip && E >= 12.5 && isSolidBody) {
         const wBaseR = Math.max(4e-7, craterRad * (isAirburst ? 0.42 : 0.55));
-        const wMaxCap = this.mode === 'survey' ? 0.024 : 0.045;
-        const wMaxH  = Math.min(wMaxCap, Math.max(1.5e-6, craterRad * (isAirburst ? 3.2 : 2.6)));
-        const wDur   = Math.max(0.35, Math.min(2.4, shockSpeed > 1e-7 ? (wMaxH / (shockSpeed * 0.90)) : (0.65 + Math.sqrt(wMaxH) * 2.5)));
+        const wMaxCap = 12.0 / Math.max(100, rBodyKmS); // Capped at humid tropopause (~12 km on Earth)
+        const wMaxH  = Math.min(wMaxCap, Math.max(1.5e-6, (0.18 * Math.cbrt(yieldKt)) / Math.max(100, rBodyKmS)));
+        const wDur   = Math.max(0.35, Math.min(35.0, wMaxH / Math.max(1e-6, cSoundRad * 1.15)));
         const crownCap = IS_MOBILE ? 6 : 9;
         if (this.crowns.length >= crownCap) {
           let evIdx = 0, bestProg = -1;
@@ -14991,11 +15162,8 @@
       const baseZ    = isAirburst ? pz : (isCut ? (pz + nz * 0.014) : (isHoriz ? pz : nz * spawnR));
 
       const gBodyCur = this.getBodyG();
-      // Crater-coupled Froude gravity keeps small Survey arcs & medium Globe arcs weighty (3.5-8s real hang time, zero 55 km small rockets!)
-      const froudeG = (this.mode === 'survey' && craterRad < 0.008)
-        ? gBodyCur * Math.max(0.015, Math.min(1.0, craterRad * 180.0))
-        : gBodyCur;
-      const craterVel = Math.min(velScale * 0.45, Math.sqrt(2.0 * froudeG * Math.max(0.000012, craterRad * 1.65)));
+      const froudeG = gBodyCur; // Pure 1:1 physical gravity g_phys (ZERO Froude distortion!)
+      const craterVel = Math.min(Math.sqrt(2.0 * gBodyCur), Math.sqrt(2.0 * gBodyCur * Math.max(0.000012, craterRad * 1.65)));
 
       // 1. Impact Fireball Core Flash (Hydro/Cryo steam flash on oceans & icy worlds; incandescent plasma on rocky/mega!)
       const isCoolSplash = (isOcean || isGlacierPre || isCryoWorld) && proj.diam < 800 && E < 16.5 && !isAirburst;
@@ -15117,10 +15285,14 @@
           ? Math.max(5, Math.floor(50 * survFx))
           : Math.max(12, Math.min(200, Math.floor((14 + Math.max(0, E - 11) * 12.5) * survFx)));
         const nPlumes = atmoPlumeScale <= 0 ? 0 : Math.max(6, Math.floor(nPlumesRaw * atmoPlumeScale));
-        // Planetary-scale slow, heavy billowing plume ascent (massive smoke columns rise majestically, never firework-fast!)
-        const plumeVel = hasPyroAtmo ? Math.min(velScale * 0.38, Math.max(0.00035, craterRad * 4.8)) : velScale * 0.42;
-        const buoyScale = hasPyroAtmo ? Math.min(Math.max(0.032, szScale * 0.36), Math.max(0.00045, craterRad * 2.2)) : Math.max(0.032, szScale * 0.36);
-        const survLifeM = this.mode === 'survey' ? 0.62 : 1.0;
+        // Morton-Taylor-Turner buoyant convective rise speed (18-250 m/s in true 1:1 SI seconds!)
+        const vRiseKmS = Math.max(0.012, Math.min(0.25, 0.018 * Math.pow(yieldKt, 0.18))) * Math.sqrt(Math.max(0.05, gBodyS) / 9.81);
+        const vRiseRad = vRiseKmS / Math.max(100, rBodyKmS);
+        const tropoRad = Math.min(0.02, 16.0 / Math.max(100, rBodyKmS));
+        const tClimbS = Math.max(18.0, Math.min(600.0, tropoRad / Math.max(1e-7, vRiseRad)));
+        const plumeVel = hasPyroAtmo ? (vRiseRad * 1.65) : (vRiseRad * 1.8);
+        const buoyScale = vRiseRad * 0.24;
+        const survLifeM = 1.0;
 
         // Helper to emit one biome-accurate PyroCb / Base-Surge puff (used both for initial base burst & staggered convective ascent!)
         const emitPlumePuff = (layerFrac) => {
@@ -15220,20 +15392,20 @@
 
           let lifeDur, buoyVal;
           if (!b.hasAtmo) {
-            lifeDur = (1.8 + Math.random() * 4.2) * (0.40 + 0.60 * fxScale) * 0.55;
+            lifeDur = Math.max(8.0, Math.min(120.0, tExcImpact * (1.2 + Math.random() * 1.4)));
             buoyVal = 0.0;
           } else if (isBaseSurge) {
-            lifeDur = (26.0 + Math.random() * 18.0) * (0.72 + 0.28 * fxScale) * survLifeM;
-            buoyVal = -0.025;
+            lifeDur = Math.max(35.0, Math.min(480.0, tClimbS * (0.9 + Math.random() * 0.7)));
+            buoyVal = -vRiseRad * 0.06;
           } else if (isStemLayer) {
-            lifeDur = (32.0 + Math.random() * 20.0) * (0.72 + 0.28 * fxScale) * survLifeM;
-            buoyVal = (0.12 + sizeRoll * 0.09) * buoyScale;
+            lifeDur = Math.max(45.0, Math.min(720.0, tClimbS * (1.4 + Math.random() * 0.9)));
+            buoyVal = (0.75 + sizeRoll * 0.45) * buoyScale;
           } else if (isAnvilLayer) {
-            lifeDur = (38.0 + Math.random() * 20.0) * (0.75 + 0.25 * fxScale) * survLifeM;
-            buoyVal = (0.20 + sizeRoll * 0.12) * buoyScale;
+            lifeDur = Math.max(60.0, Math.min(900.0, tClimbS * (1.8 + Math.random() * 1.1)));
+            buoyVal = (1.10 + sizeRoll * 0.55) * buoyScale;
           } else {
-            lifeDur = (10.0 + Math.random() * 14.0) * (0.55 + 0.45 * fxScale);
-            buoyVal = (0.09 + sizeRoll * 0.08) * buoyScale;
+            lifeDur = Math.max(30.0, Math.min(420.0, tClimbS * (0.8 + Math.random() * 0.8)));
+            buoyVal = (0.65 + sizeRoll * 0.40) * buoyScale;
           }
           this.spawnParticle(ox, oy, oz, vx, vy, vz, cr, cg, cb, alphaAdj, size, 1.0, lifeDur, pTempInit, buoyVal, craterRad);
         };
@@ -15251,7 +15423,7 @@
             total: remPlumes,
             elapsed: 0,
             delay: tExcImpact * 0.08,
-            dur: Math.max(1.25, Math.min(6.5, tExcImpact * 3.2)),
+            dur: Math.max(6.0, Math.min(180.0, tClimbS * 0.45)),
             accum: 0
           };
         }
@@ -15346,7 +15518,7 @@
       if (isSolidBody && !isHoriz && !isCut && !isAirburst && !isSkip && allowLandSpall && E >= 20.5 && airborneCnt < maxAirborne) {
         const isIcySpall = !!(b.isIcy || b.kind === 'icy-moon' || isGlacierI);
         const nSlabs = Math.min(IS_MOBILE ? 7 : 12, Math.max(4, Math.floor((E - 19.2) * 1.45)));
-        const gEffChunk = this.getBodyG() * ((this.mode === 'survey' && craterRad < 0.008) ? Math.max(0.015, Math.min(1.0, craterRad * 180.0)) : 1.0);
+        const gEffChunk = this.getBodyG();
         // Extract the ACTUAL cracked Voronoi shard centroids from evalCraterVoronoi so overturned plates match the fractured crust!
         const vorShards = extractCraterVoronoiShardsCPU(nx, ny, nz, craterRad, nSlabs);
         const useCount = Math.min(nSlabs, vorShards.length || nSlabs);
@@ -15384,9 +15556,7 @@
           const targetTravel = craterRad * (sizeRoll > 0.55 ? (0.22 + (1.0 - sizeRoll) * 0.65 + Math.random() * 0.25) : (0.58 + (1.0 - sizeRoll) * 1.15 + Math.random() * 0.45));
           const elevAng = sizeRoll > 0.55 ? (0.82 + Math.random() * 0.22) : (0.64 + Math.random() * 0.28); // steep overturned heave for big rim blocks!
           const sin2Th = Math.max(0.35, Math.sin(2.0 * elevAng));
-          // Heavy monumental planetary-scale inertia (0.24x gravity + 0.49x speed = IDENTICAL ballistic range & apex height, 2.04x slower/heavier majestic arc!)
-          const slabGravScale = 0.24;
-          const spSpd = Math.min(0.14, Math.sqrt(Math.max(1e-7, targetTravel * (gEffChunk * slabGravScale) / sin2Th))) * Math.min(1.25, Math.max(0.65, escSpdRatio));
+          const spSpd = Math.min(Math.sqrt(2.0 * gEffChunk), Math.sqrt(Math.max(1e-12, targetTravel * gEffChunk / sin2Th))) * Math.min(1.25, Math.max(0.65, escSpdRatio));
           const outW = Math.cos(elevAng), upW = Math.sin(elevAng);
           // Strictly wait until shock-coupled crack front reaches rSp, then launch cleanly with ONE single impact impulse + gravity!
           const spDelay = shockSpeed > 1e-6
@@ -15403,7 +15573,7 @@
             vx: dirX * spSpd * outW + uxSp * spSpd * upW,
             vy: dirY * spSpd * outW + uySp * spSpd * upW,
             vz: dirZ * spSpd * outW + uzSp * spSpd * upW,
-            rotM, hingeAxis: [hx / hl, hy / hl, hz / hl], hingeRate: (0.14 + (1.0 - sizeRoll) * 0.42) * (0.75 + Math.random() * 0.5),
+            rotM, hingeAxis: [hx / hl, hy / hl, hz / hl], hingeRate: (0.006 + (1.0 - sizeRoll) * 0.018) * (0.75 + Math.random() * 0.5),
             rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
             sx: slabW, sy: slabH, sz: slabZ,
             seed: vs ? (vs.id1 * 20.0) : (Math.random() * 20), lumpy: 0.0,
@@ -15427,7 +15597,7 @@
       } else if (this.mode === 'survey' && isSolidBody && !isHoriz && !isCut && !isAirburst && !isSkip && allowLandSpall && E >= 13.0 && E < 20.5 && craterRad > 1.5e-5 && airborneCnt < maxAirborne) {
         // Close-range Survey craters: overturned crust rim slabs & broken bedrock blocks strictly matched to crater scale & ejecta range!
         const nBld = IS_MOBILE ? 5 : 9;
-        const gEffSrv = this.getBodyG() * (craterRad < 0.008 ? Math.max(0.015, Math.min(1.0, craterRad * 180.0)) : 1.0);
+        const gEffSrv = this.getBodyG();
         const vorSrv = extractCraterVoronoiShardsCPU(nx, ny, nz, craterRad, nBld);
         for (let bi = 0; bi < nBld && airborneCnt < maxAirborne; bi++) {
           const vs = vorSrv[bi];
@@ -15452,7 +15622,7 @@
           const targetTravel = craterRad * (sizeRoll > 0.55 ? (0.20 + (1.0 - sizeRoll) * 0.60 + Math.random() * 0.22) : (0.55 + (1.0 - sizeRoll) * 1.15 + Math.random() * 0.40));
           const elevAng = sizeRoll > 0.55 ? (0.84 + Math.random() * 0.20) : (0.64 + Math.random() * 0.28);
           const sin2Th = Math.max(0.35, Math.sin(2.0 * elevAng));
-          const spSpd = Math.sqrt(Math.max(1e-10, targetTravel * (gEffSrv * 0.24) / sin2Th));
+          const spSpd = Math.sqrt(Math.max(1e-12, targetTravel * gEffSrv / sin2Th));
           const rawCol = this.samplePlanetRockTone(b, uxSp, uySp, uzSp, isOcean, isDesertI, isGlacierI, isCityI);
           const searShade = isGlacierI ? 0.94 : (0.70 + Math.random() * 0.16);
           const bCol = [rawCol[0] * searShade, rawCol[1] * searShade * 0.97, rawCol[2] * searShade * 0.94];
@@ -15469,7 +15639,7 @@
             vz: dirZ * spSpd * Math.cos(elevAng) + uzSp * spSpd * Math.sin(elevAng),
             rotM,
             hingeAxis: [hxS / hlS, hyS / hlS, hzS / hlS],
-            hingeRate: (0.24 + (1.0 - sizeRoll) * 0.65) * (0.75 + Math.random() * 0.5),
+            hingeRate: (0.010 + (1.0 - sizeRoll) * 0.024) * (0.75 + Math.random() * 0.5),
             rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
             sx: sxB, sy: syB, sz: szB,
             seed: vs ? (vs.id1 * 20.0) : (Math.random() * 20), lumpy: 0.0,
@@ -15517,7 +15687,7 @@
         const isSpray = (isOcean || isGlacierPre || isCryoWorld) && Math.random() < oceanSprayProb;
         // Ocean sea-spray is ALWAYS soft alpha mist (kind 1.0, never additive glowing neon sparks!)
         const sprayKind = isSpray ? 1.0 : 2.0;
-        const spraySz = Math.max(0.000005, Math.min(isSpray ? 0.05 : 0.032, craterRad * (isSpray ? (0.14 + Math.pow(Math.random(), 1.8) * 0.30) : (0.03 + Math.pow(Math.random(), 2.2) * 0.09))));
+        const spraySz = Math.max(0.000005, Math.min(isSpray ? 0.05 : 0.018, craterRad * (isSpray ? (0.14 + Math.pow(Math.random(), 1.8) * 0.30) : (0.012 + Math.pow(Math.random(), 2.2) * 0.034))));
         this.spawnParticle(
           ox, oy, oz, vx, vy, vz,
           isSpray ? (0.84 + Math.random() * 0.14) : 1.0,
@@ -15614,7 +15784,7 @@
       if (this.warpState && this.warpState.active) return true;
       if (this.isCameraMoving()) return true;
       if (this.paused) return false;
-      if (this.projectiles.length > 0 || this.crowns.length > 0 || this.pCount > 0 || this.planetChunks.length > 0) return true;
+      if (this.projectiles.length > 0 || this.crowns.length > 0 || this.pCount > 0 || this.planetChunks.length > 0 || (this.drill && this.drill.active)) return true;
       for (let i = 0; i < this.embeddedRemnants.length; i++) {
         const rm = this.embeddedRemnants[i];
         if (rm.heat > 0.08 || (rm.sublimateTimer || 0) > 0) return true;
@@ -15864,6 +16034,20 @@
       const hasAir = !!(b.hasAtmo && atmo.rho > 0.005);
       const prevMach = this.shipMach;
       this.shipTrueAltKm = atmo.trueAltKm;
+      // Sample USC Gideus flight path history every ~0.35s for Telemetry System Map (capped at 180 pts/body)
+      this._flightHistTimer = (this._flightHistTimer || 0) + dt;
+      if (this._flightHistTimer >= 0.35 && !this.warpState.active) {
+        this._flightHistTimer = 0;
+        const bk = this.bodyKey || 'earth';
+        let arr = this.flightHistoryByBody[bk];
+        if (!arr) { arr = []; this.flightHistoryByBody[bk] = arr; }
+        const lastP = arr[arr.length - 1];
+        const sxH = this.shipPos[0], syH = this.shipPos[1], szH = this.shipPos[2];
+        if (!lastP || Math.hypot(sxH - lastP[0], syH - lastP[1], szH - lastP[2]) > 0.012) {
+          arr.push([sxH, syH, szH]);
+          if (arr.length > 180) arr.shift();
+        }
+      }
       // Inner-Atmosphere Sculpted Terrain Trigger (wide 160->40 km ramp so mountains are 100% formed well above flight altitudes!)
       this.shipInnerAtmo = (!this.disintegrated && isSolidWorld) ? smoothstepCPU(160.0, 40.0, atmo.trueAltKm) : 0;
       this.shipCloseRelief = (!this.disintegrated && isSolidWorld) ? smoothstepCPU(36.0, 12.0, atmo.trueAltKm) : 0;
@@ -15944,7 +16128,7 @@
       const wHeld = !!k['KeyW'] || this._uiThrottleDir === 1;
       const sHeld = !!k['KeyS'] || this._uiThrottleDir === -1;
       const xHeld = !!k['KeyX'];
-      const spaceHeld = !!k['Space'];
+      const spaceHeld = !!k['Space'] && !(this.drill && this.drill.active);
 
       const sinPitchPre = this.shipFwd[0] * radUp[0] + this.shipFwd[1] * radUp[1] + this.shipFwd[2] * radUp[2];
       const climbPitch = smoothstepCPU(0.42, 0.77, sinPitchPre); // 0 below ~25°, full breach >= ~50° nose-up
@@ -16019,11 +16203,183 @@
         } else {
           // Gas & Ice Giants: deep supercritical pressure-buoyancy cushion (pilot keeps full attitude control!)
           const gasFloorR = 1.0012;
-          if (r0 < gasFloorR + 0.0018) {
-            const pen = Math.max(0, Math.min(1, (gasFloorR + 0.0018 - r0) / 0.0018));
+          if (r0 < gasFloorR + 0.0022) {
+            const pen = Math.max(0, Math.min(1, (gasFloorR + 0.0022 - r0) / 0.0022));
             this.shipSafetyAlert = 'CRUSH PRESSURE  ·  BUOYANCY LIMIT';
+            this.shipCrushStress = Math.max(this.shipCrushStress || 0, pen);
             floorTurbulence = 0.0025 + pen * 0.0055;
             if (r0 < gasFloorR) floorBuoyVel = Math.max(0.00018, (gasFloorR - r0) * 4.2);
+          }
+        }
+      }
+      // Shape-Colored Volumetric Dust Corona & Smoke Plume Immersion Fog (zero-GC, O(crowns + <=180 particles)!)
+      {
+        let pFog = 0, pR = 0, pG = 0, pB = 0, pW = 0;
+        const spx = this.shipPos[0], spy = this.shipPos[1], spz = this.shipPos[2];
+        if (this.crowns && this.crowns.length > 0) {
+          for (let ci = 0; ci < this.crowns.length; ci++) {
+            const cr = this.crowns[ci];
+            if (cr.delay > 0) continue;
+            const prog = cr.age / Math.max(0.05, cr.dur);
+            if (prog <= 0.01 || prog >= 0.99) continue;
+            const dx = spx - cr.ox, dy = spy - cr.oy, dz = spz - cr.oz;
+            const hAlong = dx * cr.nx + dy * cr.ny + dz * cr.nz;
+            const curH = cr.maxH * Math.sin(Math.min(1, prog) * Math.PI * 0.65);
+            const curR = cr.baseR * (1.0 + prog * (cr.kind > 4.5 ? 2.4 : 1.45));
+            if (hAlong < -curR * 0.35 || hAlong > curH * 1.35) continue;
+            const radD = Math.hypot(dx - cr.nx * hAlong, dy - cr.ny * hAlong, dz - cr.nz * hAlong);
+            const maxRad = curR * 1.35;
+            if (radD < maxRad) {
+              const rW = 1.0 - smoothstepCPU(curR * 0.45, maxRad, radD);
+              const hW = 1.0 - smoothstepCPU(curH * 0.55, curH * 1.35, Math.max(0, hAlong));
+              const lifeW = Math.sin(Math.min(1, prog) * Math.PI);
+              const dens = rW * hW * lifeW * (cr.kind > 4.5 ? 0.55 : 0.92);
+              if (dens > 0.01) {
+                let cR = 0.62, cG = 0.54, cB = 0.44;
+                if (cr.kind < 0.75) { cR = 0.80; cG = 0.92; cB = 0.98; } // Ocean spray / Worthington jet
+                else if (cr.kind > 4.5) { cR = 0.90; cG = 0.94; cB = 0.98; } // Wilson condensation mist
+                else if (cr.kind > 3.75) { cR = 1.00; cG = 0.68; cB = 0.32; } // Solar/plasma flare
+                else if (cr.kind > 3.25) { cR = 0.74; cG = 0.92; cB = 1.00; } // Cryo geyser
+                else if (cr.kind >= 1.75) { cR = 0.44; cG = 0.32; cB = 0.24; } // Pyroclastic ash/lava curtain
+                else if (b.id === 5) { cR = 0.76; cG = 0.42; cB = 0.24; } // Mars dust corona
+                else if (b.id === 4) { cR = 0.54; cG = 0.55; cB = 0.58; } // Lunar regolith curtain
+                else if (b.id === 2) { cR = 0.64; cG = 0.50; cB = 0.28; } // Venusian haze
+                pFog = Math.max(pFog, dens);
+                pR += cR * dens; pG += cG * dens; pB += cB * dens; pW += dens;
+              }
+            }
+          }
+        }
+        if (this.pCount > 0) {
+          const stride = Math.max(1, Math.floor(this.pCount / 180));
+          for (let pi = 0; pi < this.pCount; pi += stride) {
+            if (this.pKind[pi] !== 1.0) continue;
+            const sz = this.pSize[pi] * 1.35;
+            if (sz < 1e-6) continue;
+            const dx = spx - this.pX[pi], dy = spy - this.pY[pi], dz = spz - this.pZ[pi];
+            if (Math.abs(dx) > sz || Math.abs(dy) > sz || Math.abs(dz) > sz) continue;
+            const dP = Math.hypot(dx, dy, dz);
+            if (dP < sz) {
+              const fracL = Math.max(0, Math.min(1, this.pLife[pi] / Math.max(0.25, this.pMaxLife[pi])));
+              const wP = (1.0 - dP / sz) * this.pA[pi] * Math.pow(fracL, 0.7) * 1.45;
+              if (wP > 0.01) {
+                pFog = Math.min(0.94, pFog + wP * 0.55);
+                pR += this.pR[pi] * wP; pG += this.pG[pi] * wP; pB += this.pB[pi] * wP; pW += wP;
+              }
+            }
+          }
+        }
+        const fogLerp = 1.0 - Math.exp(-dt * (pFog > this.shipPlumeFog ? 5.5 : 2.6));
+        this.shipPlumeFog = (this.shipPlumeFog || 0) + (Math.min(0.92, pFog) - (this.shipPlumeFog || 0)) * fogLerp;
+        if (this.shipPlumeFog < 0.002) this.shipPlumeFog = 0;
+        if (pW > 0.005) {
+          const cLerp = 1.0 - Math.exp(-dt * 4.5);
+          this.shipPlumeFogCol[0] += (pR / pW - this.shipPlumeFogCol[0]) * cLerp;
+          this.shipPlumeFogCol[1] += (pG / pW - this.shipPlumeFogCol[1]) * cLerp;
+          this.shipPlumeFogCol[2] += (pB / pW - this.shipPlumeFogCol[2]) * cLerp;
+        }
+      }
+
+      // Also sense Venus's 92-bar crushing lower atmosphere (equivalent to 900m underwater!)
+      const venusCrush = (!this.disintegrated && b.id === 2 && atmo.rho > 35.0)
+        ? Math.max(0, Math.min(0.75, (atmo.rho - 35.0) / 30.0))
+        : 0;
+      const targetCrush = Math.max(
+        (!this.disintegrated && !isSolidWorld && !isStarWorld && r0 < 1.0034) ? Math.max(0, Math.min(1, (1.0034 - r0) / 0.0022)) : 0,
+        venusCrush
+      );
+      this.shipCrushStress = (this.shipCrushStress || 0) + (targetCrush - (this.shipCrushStress || 0)) * (1 - Math.exp(-dt * 3.5));
+
+      // Intense Crush Pressure Feedback: occasional submarine metal hull strain groans + progressive perimeter hairline cracks (start as 1 line -> branch 1-2 times -> fade out when clear!)
+      if (!this.windshieldCracks) this.windshieldCracks = [];
+      if (this.shipCrushStress > 0.08 && !this.paused) {
+        const stP = this.shipCrushStress;
+        this._hullStrainTimer = (this._hullStrainTimer ?? 1.6) - dt;
+        if (this._hullStrainTimer <= 0) {
+          this.sound.playHullStrain(stP);
+          this._hullStrainTimer = (2.6 + Math.random() * 3.6) * (1.28 - stP * 0.45);
+        }
+        const totalCracks = this.windshieldCracks.length;
+        const canAddBranch = this.windshieldCracks.some(c => c.branches.length < 2 && c.pts.length >= 3);
+        if (totalCracks < 6 || canAddBranch) {
+          this._crackSpawnTimer = (this._crackSpawnTimer ?? 2.4) - dt;
+          if (this._crackSpawnTimer <= 0) {
+            // 55% chance to grow a new branch off an existing perimeter crack; otherwise start a fresh single perimeter line!
+            const branchCandidates = this.windshieldCracks.filter(c => c.branches.length < 2 && c.pts.length >= 3);
+            if (branchCandidates.length > 0 && (totalCracks >= 5 || Math.random() < 0.55)) {
+              const parent = branchCandidates[Math.floor(Math.random() * branchCandidates.length)];
+              const pivotIdx = 1 + Math.floor(Math.random() * (parent.pts.length - 2));
+              const [px0, py0] = parent.pts[pivotIdx];
+              const [pxPrev, pyPrev] = parent.pts[pivotIdx - 1];
+              const parentAng = Math.atan2(py0 - pyPrev, px0 - pxPrev);
+              const sideSign = parent.branches.length === 0 ? (Math.random() < 0.5 ? -1 : 1) : -parent.branches[0].sideSign;
+              let bAng = parentAng + sideSign * (0.42 + Math.random() * 0.52);
+              const bPts = [[px0, py0]];
+              let bx = px0, by = py0;
+              const bSegs = 2 + Math.floor(Math.random() * 3);
+              for (let bi = 0; bi < bSegs; bi++) {
+                bAng += (Math.random() - 0.5) * 0.36;
+                const bLen = 0.014 + Math.random() * 0.020;
+                const nxB = bx + Math.cos(bAng) * bLen;
+                const nyB = by + Math.sin(bAng) * bLen;
+                // Keep cracks strictly near the windshield perimeter (never intruding into central HUD area!)
+                if (Math.hypot(nxB - 0.5, nyB - 0.5) < 0.30) break;
+                bx = nxB; by = nyB;
+                bPts.push([bx, by]);
+              }
+              if (bPts.length >= 2) {
+                parent.branches.push({ atSeg: pivotIdx, sideSign, pts: bPts, growT: 0 });
+                this.sound.playGlassCrack(stP * 0.85);
+              }
+            } else if (totalCracks < 6) {
+              // Start with a single delicate perimeter hairline (stays in outer ~12-18% border!)
+              const edge = Math.floor(Math.random() * 4);
+              let sx = 0, sy = 0, baseAng = 0;
+              if (edge === 0) { sx = 0.10 + Math.random() * 0.80; sy = 0.0; baseAng = Math.PI * 0.5 + (Math.random() - 0.5) * 0.75; }
+              else if (edge === 1) { sx = 0.10 + Math.random() * 0.80; sy = 1.0; baseAng = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.75; }
+              else if (edge === 2) { sx = 0.0; sy = 0.12 + Math.random() * 0.76; baseAng = (Math.random() - 0.5) * 0.75; }
+              else { sx = 1.0; sy = 0.12 + Math.random() * 0.76; baseAng = Math.PI + (Math.random() - 0.5) * 0.75; }
+              const pts = [[sx, sy]];
+              let cxP = sx, cyP = sy, angP = baseAng;
+              const nSeg = 4 + Math.floor(Math.random() * 3);
+              for (let si = 0; si < nSeg; si++) {
+                angP += (Math.random() - 0.5) * 0.42;
+                const segLen = 0.018 + Math.random() * 0.024;
+                const nxP = cxP + Math.cos(angP) * segLen;
+                const nyP = cyP + Math.sin(angP) * segLen;
+                if (Math.hypot(nxP - 0.5, nyP - 0.5) < 0.32) break;
+                cxP = nxP; cyP = nyP;
+                pts.push([cxP, cyP]);
+              }
+              this.windshieldCracks.push({
+                pts, branches: [],
+                growT: 0,
+                alpha: 0.48 + stP * 0.32,
+                maxAlpha: 0.48 + stP * 0.32
+              });
+              this.sound.playGlassCrack(stP);
+            }
+            this._crackSpawnTimer = (2.8 + Math.random() * 3.8) * (1.30 - stP * 0.48);
+          }
+        }
+      } else {
+        this._hullStrainTimer = Math.min(this._hullStrainTimer ?? 1.6, 1.4 + Math.random() * 1.2);
+        this._crackSpawnTimer = Math.min(this._crackSpawnTimer ?? 2.4, 2.0 + Math.random() * 1.5);
+      }
+      // Propagate newly snapped cracks & branches rapidly, and smoothly fade all cracks away once clear of crush space (keep drill battle cracks until drill ends!)
+      if (this.windshieldCracks.length > 0) {
+        const fading = this.shipCrushStress <= 0.04 && !(this.drill && this.drill.active && this.drill.hits > 0);
+        for (let ci = this.windshieldCracks.length - 1; ci >= 0; ci--) {
+          const cr = this.windshieldCracks[ci];
+          if (cr.growT < 1.0) cr.growT = Math.min(1.0, cr.growT + dt / 0.14);
+          for (let bi = 0; bi < cr.branches.length; bi++) {
+            if (cr.branches[bi].growT < 1.0) cr.branches[bi].growT = Math.min(1.0, cr.branches[bi].growT + dt / 0.14);
+          }
+          if (fading) {
+            cr.alpha -= dt * 0.14;
+            if (cr.alpha <= 0.005) this.windshieldCracks.splice(ci, 1);
+          } else if (cr.alpha < cr.maxAlpha) {
+            cr.alpha = Math.min(cr.maxAlpha, cr.alpha + dt * 0.25);
           }
         }
       }
@@ -16428,21 +16784,26 @@
         : (51.5 + orbFovBias + speedFov + (spaceHeld ? 4.2 : 0) + br * 2.4 + this.shipHeat * Math.min(1, Math.max(0, ((this.shipSpeedMph || 0) - 85) / 900)) * 2.2);
       this.shipFov += (Math.min(62.0, targetFov) - this.shipFov) * (1 - Math.exp(-dt * 4.2));
 
-      // Taut, faster subtle airframe vibration during normal flight — ramps up cleanly ONLY when breaking through an atmosphere (breach/reentry)!
+      // Taut, subtle airframe vibration during flight — smooth heavy sway near buoyancy/ground floors (ZERO jittery 12 Hz shaking!)
       const transonicBuf = atmo.rho > 0.02 ? Math.exp(-Math.pow((atmo.mach - 1.0) / 0.14, 2)) * Math.min(1, atmo.qPa / 28000) : 0;
-      const maxQBuf = (hasAir && br > 0.05) ? br * Math.min(1, atmo.qPa / 520000) * 0.0028 : 0;
+      const maxQBuf = (hasAir && br > 0.05) ? br * Math.min(1, atmo.qPa / 520000) * 0.0024 : 0;
       const atmoBreakAmt = hasAir ? Math.max(br * Math.min(1, atmo.qPa / 280000), this.shipHeat * atmoBlend) : 0;
-      const breakBuf = atmoBreakAmt * 0.0032 + maxQBuf;
-      const subtleBuf = transonicBuf * 0.00095 + this.shipBounceShake * 0.0019 + this.shipTakeoffSpool * 0.00075 + this.shipCloudFog * 0.00042 + floorTurbulence * 0.55;
-      const totalBuf = breakBuf + subtleBuf;
+      const breakBuf = atmoBreakAmt * 0.0028 + maxQBuf;
+      const subtleBuf = transonicBuf * 0.00085 + Math.min(0.0008, this.shipBounceShake * 0.00065) + this.shipTakeoffSpool * 0.00065 + this.shipCloudFog * 0.00036 + floorTurbulence * 0.10;
+      const floorSway = floorTurbulence * 0.28;
+      const totalBuf = breakBuf + subtleBuf + floorSway;
       const tBuf = this.simTime || 0;
-      // Faster (~8-12 Hz) taut vibration instead of slow camera wobble; heavier low-frequency kick blends in during atmospheric breach!
-      const vibP = Math.sin(tBuf * 74.3) * 0.58 + Math.sin(tBuf * 51.7 + 1.3) * 0.42;
-      const vibR = Math.cos(tBuf * 68.1 + 0.6) * 0.56 + Math.sin(tBuf * 46.9 + 2.4) * 0.44;
-      const brkP = Math.sin(tBuf * 37.2 + 0.4) * 0.55 + Math.sin(tBuf * 23.8 + 1.9) * 0.45;
-      const brkR = Math.cos(tBuf * 33.4 + 1.1) * 0.55 + Math.sin(tBuf * 21.6 + 2.7) * 0.45;
-      this.shipBufPitch = totalBuf > 0.00005 ? (vibP * subtleBuf + (vibP * 0.55 + brkP * 0.45) * breakBuf) : 0;
-      this.shipBufRoll  = totalBuf > 0.00005 ? (vibR * subtleBuf * 0.90 + (vibR * 0.55 + brkR * 0.45) * breakBuf * 1.18) : 0;
+      const vibP = Math.sin(tBuf * 64.3) * 0.58 + Math.sin(tBuf * 44.7 + 1.3) * 0.42;
+      const vibR = Math.cos(tBuf * 58.1 + 0.6) * 0.56 + Math.sin(tBuf * 40.9 + 2.4) * 0.44;
+      const brkP = Math.sin(tBuf * 33.2 + 0.4) * 0.55 + Math.sin(tBuf * 21.8 + 1.9) * 0.45;
+      const brkR = Math.cos(tBuf * 29.4 + 1.1) * 0.55 + Math.sin(tBuf * 19.6 + 2.7) * 0.45;
+      const swayP = Math.sin(tBuf * 3.1 + 0.5) * 0.65 + Math.sin(tBuf * 1.9 + 2.1) * 0.35;
+      const swayR = Math.cos(tBuf * 2.6 + 1.2) * 0.65 + Math.sin(tBuf * 1.5 + 0.4) * 0.35;
+      const tgtBufP = totalBuf > 0.00004 ? (vibP * subtleBuf + (vibP * 0.55 + brkP * 0.45) * breakBuf + swayP * floorSway) : 0;
+      const tgtBufR = totalBuf > 0.00004 ? (vibR * subtleBuf * 0.85 + (vibR * 0.55 + brkR * 0.45) * breakBuf * 1.12 + swayR * floorSway * 1.15) : 0;
+      const bufSmooth = 1 - Math.exp(-dt * 18.0);
+      this.shipBufPitch = (this.shipBufPitch || 0) + (tgtBufP - (this.shipBufPitch || 0)) * bufSmooth;
+      this.shipBufRoll  = (this.shipBufRoll  || 0) + (tgtBufR - (this.shipBufRoll  || 0)) * bufSmooth;
 
       // Advance 64-bit position along true velocity direction + VTOL vertical thrust + clip-proof treeline floor!
       const minAglBody = this.getMinSurveyAgl();
@@ -16915,13 +17276,16 @@
 
       if (this.paused) return;
 
-      const dt = Math.min(0.035, realDt) * this.timeScale;
-      // Monumental Planetary-Scale Impact Tempo — ONE authoritative causal clock (dtImp) for flashes, craters, cracks, plumes & slabs!
-      const impTimeScale = this.mode === 'survey'
-        ? (0.18 + 0.18 * Math.min(1, Math.max(0, (this.shipTrueAltKm - 35) / 2200)))
-        : 0.36;
-      const dtImp = (Number.isFinite(dt) && dt > 0) ? (dt * impTimeScale) : 0;
-      this._curDtImp = dtImp;
+      const rawDt = Math.min(0.035, Math.max(0, realDt || 0));
+      // SINGLE AUTHORITATIVE TRUE-PHYSICS CLOCK:
+      // physScale = 1 -> True 1:1 SI real-time seconds across ALL effects (impacts, shockwaves, gravity, plumes, clouds, spin, orbits)
+      // physScale = 10, 60 (Game), 250, 1000 -> cleanly scales every physical & astronomical system by the exact same multiplier!
+      const dtPhys = rawDt * (this.physScale || 60);
+      const dt = rawDt;          // Real-time UI/flight/audio/countdown clock
+      const dtImp = dtPhys;      // Unified physical clock for ALL impact, shockwave, slab, plume & particle physics
+      this._curDtImp = dtPhys;
+      this.uiTime = (this.uiTime || 0) + rawDt;
+      this.physTime = (this.physTime || 0) + dtPhys;
 
       if (this.mode === 'survey') {
         if (this.warpState && this.warpState.active) {
@@ -16938,9 +17302,9 @@
           for (let fi = this.impactFlashes.length - 1; fi >= 0; fi--) {
             const fl = this.impactFlashes[fi];
             fl.age += dtImp;
-            const rise = Math.min(1.0, fl.age / 0.035);
+            const rise = Math.min(1.0, fl.age / Math.max(0.008, fl.tau * 0.12));
             const liveI = fl.intensity * (rise * rise * (3 - 2 * rise)) * Math.exp(-fl.age / Math.max(0.025, fl.tau));
-            if ((fl.age > 0.03 && liveI < 0.008) || fl.age > 1.2) {
+            if ((fl.age > fl.tau * 0.15 && liveI < 0.008) || fl.age > Math.max(1.2, fl.tau * 6.5)) {
               this.impactFlashes.splice(fi, 1);
             } else if (this.mode !== 'survey') {
               flashStim = Math.max(flashStim, liveI * 0.55);
@@ -17078,11 +17442,11 @@
             break;
           }
         }
-        // Direct high-speed free flight toward the Sun from ANY planet or moon (ONLY when Space Nav / Warp Lock is switched ON!)
+        // Direct high-speed free flight toward the Sun from ANY planet or moon (ONLY when Space Nav / Warp Lock is switched ON and path is clear!)
         if (!handedOff && this.warpLockEnabled && this.bodyKey !== 'sun') {
           const rCurSun = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
           const sunAlign = this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2];
-          if (rCurSun > 7.5 && this.shipSpeedMph > 120000 && sunAlign > 0.955) {
+          if (rCurSun > 7.5 && this.shipSpeedMph > 120000 && sunAlign > 0.955 && this.checkWarpClearance(this.sunDir[0], this.sunDir[1], this.sunDir[2], 'sun').ok) {
             this._sunApproachTimer = (this._sunApproachTimer || 0) + Math.min(0.05, realDt);
             if (this._sunApproachTimer >= 0.75) {
               this._sunApproachTimer = 0;
@@ -17094,7 +17458,7 @@
         }
       }
 
-      // ---- 2. Sustained 1.15s Nav-Beacon Warp Lock -> 5-Phase Continuous Supercruise (Guarded behind warpLockEnabled!) ----
+      // ---- 2. Sustained 1.15s Nav-Beacon Warp Lock -> 5-Phase Continuous Supercruise (Requires above atmosphere + unoccluded path!) ----
       if (this.warpLockEnabled && this.mode === 'survey' && !this.warpState.active && this._warpCooldown <= 0) {
         const srW = Math.hypot(this.shipPos[0], this.shipPos[1], this.shipPos[2]) || 1;
         let bestKey = '';
@@ -17104,7 +17468,7 @@
           for (let bi = 0; bi < beacons.length; bi++) {
             const bc = beacons[bi];
             const align = this.shipFwd[0] * bc.dir[0] + this.shipFwd[1] * bc.dir[1] + this.shipFwd[2] * bc.dir[2];
-            if (align > bestAlign) {
+            if (align > bestAlign && this.checkWarpClearance(bc.dir[0], bc.dir[1], bc.dir[2], bc.key).ok) {
               bestAlign = align;
               bestKey = bc.key;
             }
@@ -17133,6 +17497,10 @@
         this.shipWarpLockTimer = 0;
         this.shipWarpLockKey = '';
         if (!this.warpState.active) this.sound.updateWarpAudio('idle', 0, 0);
+      }
+
+      if (this.drill && this.drill.active && this.mode === 'survey') {
+        this.stepAsteroidDrill(rawDt);
       }
 
       if (this.oceanPeelActive) {
@@ -17412,7 +17780,9 @@
               const vFade = Math.max(0, 1.0 - im.ventTimer / im.ventDur);
               const initBoost = im.ventTimer < 1.2 ? 2.4 : 1.0;
               im.ventAccum = (im.ventAccum || 0) + dtImp * (4.8 + 4.0 * vFade) * initBoost;
-              while (im.ventAccum >= 1.0) {
+              let vBurst = 0;
+              while (im.ventAccum >= 1.0 && vBurst < 6) {
+                vBurst++;
                 im.ventAccum -= 1.0;
                 const va = Math.random() * Math.PI * 2;
                 const t1 = im.ventT1 || [1, 0, 0], t2 = im.ventT2 || [0, 0, 1];
@@ -17440,10 +17810,14 @@
           }
           if (im.shockSpeed > 0) {
             const capRad = im.maxShockRad > 0 ? Math.min(Math.PI * 1.18, im.maxShockRad) : (Math.PI * 1.18);
-            im.shockRad = Math.min(capRad, im.shockRad + im.shockSpeed * dtImp);
-            const transitAge = capRad > 2.5 ? ((Math.PI * 1.08) / Math.max(0.08, im.shockSpeed) + 0.65) : 0;
-            const maxWaveAge = Math.max(transitAge, Math.max(5.2, Math.min(14.5, 5.2 + im.craterRad * 18.0)));
-            if (im.age > maxWaveAge || im.shockRad >= capRad - 1e-6) {
+            // Live Sedov-Taylor near-field Mach -> Mach 1 far-field for atmospheric blasts; exact P-wave velocity for global seismic waves!
+            let liveShockSpd = im.shockSpeed;
+            if (!im.hasGlobalShock && im.cSoundRad > 0 && im.blastR0 > 0) {
+              const mach = 1.0 + Math.min(5.5, 1.8 * Math.pow(im.blastR0 / Math.max(Math.abs(im.shockRad), 0.12 * im.blastR0), 1.5));
+              liveShockSpd = im.cSoundRad * mach;
+            }
+            im.shockRad = Math.min(capRad, im.shockRad + liveShockSpd * dtImp);
+            if (im.shockRad >= capRad - 1e-6) {
               im.shockSpeed = 0;
               // Zero-uniform sign-bit trick: negative shockRad disables the visible wave ring while preserving abs(shockR) for blown-down trees & crack reach!
               im.shockRad = -Math.max(1e-5, Math.abs(im.shockRad));
@@ -18024,38 +18398,36 @@
 
         const r = Math.hypot(ch.x, ch.y, ch.z) || 0.01;
         const isFluidLobe = ch.viscous > 0.85;
-        // Match Froude gravity for small/medium Survey boulders & apply monumental 0.24x inertia scale to flying crust slabs (identical range, 2x heavier/slower arc!)
-        const baseFroude = (!this.disintegrated && this.mode === 'survey' && (ch.craterRef || 0) > 0 && ch.craterRef < 0.008 && r < 1.03)
-          ? Math.max(0.015, Math.min(1.0, ch.craterRef * 180.0))
-          : 1.0;
-        const chFroude = (!this.disintegrated && ch.chunkMesh === 'crust') ? (baseFroude * 0.24) : baseFroude;
-        if (!this.disintegrated) {
-          const gSelf = (gBodyChunk * chFroude) / Math.max(0.25, r * r * r);
-          ch.vx -= ch.x * gSelf * dtImp; ch.vy -= ch.y * gSelf * dtImp; ch.vz -= ch.z * gSelf * dtImp;
-          if (isFluidLobe) {
-            const viscDrag = Math.exp(-dtImp * 0.14);
-            ch.vx *= viscDrag; ch.vy *= viscDrag; ch.vz *= viscDrag;
-          } else if (hasAtmoChunk && r < 1.06) {
-            const aDrag = Math.exp(-dtImp * 0.09);
-            ch.vx *= aDrag; ch.vy *= aDrag; ch.vz *= aDrag;
-          }
-        } else {
-          // Slow wobble calm-down on coalesced proto-cores (hydrostatic spherical rounding handled solely in Block 0B!)
-          if (ch.viscous > 0.90 && (ch.age || 0) > 2.0) {
+        // Exact true 1:1 surface gravity g_phys with safe sub-stepping at 60x-1000x (ZERO Froude/0.24x hacks, ZERO slingshot!)
+        const nC = dtImp > 0.06 ? Math.min(16, Math.ceil(dtImp / 0.06)) : 1;
+        const dtC = Math.min(dtImp, nC * 0.25) / nC;
+        for (let sc = 0; sc < nC; sc++) {
+          const rC = Math.hypot(ch.x, ch.y, ch.z) || 0.01;
+          if (!this.disintegrated) {
+            const gSelf = gBodyChunk / Math.max(0.25, rC * rC * rC);
+            ch.vx -= ch.x * gSelf * dtC; ch.vy -= ch.y * gSelf * dtC; ch.vz -= ch.z * gSelf * dtC;
+            if (isFluidLobe) {
+              const viscDrag = Math.exp(-dtC * 0.04);
+              ch.vx *= viscDrag; ch.vy *= viscDrag; ch.vz *= viscDrag;
+            } else if (hasAtmoChunk && rC < 1.06) {
+              const aDrag = Math.exp(-dtC * 0.006);
+              ch.vx *= aDrag; ch.vy *= aDrag; ch.vz *= aDrag;
+            }
+          } else if (sc === 0 && ch.viscous > 0.90 && (ch.age || 0) > 2.0) {
             ch.viscous = Math.max(0.90, ch.viscous - dtImp * 0.018);
           }
+          ch.x += ch.vx * dtC; ch.y += ch.vy * dtC; ch.z += ch.vz * dtC;
         }
-        ch.x += ch.vx * dtImp; ch.y += ch.vy * dtImp; ch.z += ch.vz * dtImp;
         if (ch.rotM && ch.hingeAxis) {
-          rotateMat3Axis(ch.rotM, ch.hingeAxis[0], ch.hingeAxis[1], ch.hingeAxis[2], ch.hingeRate * dtImp);
+          rotateMat3Axis(ch.rotM, ch.hingeAxis[0], ch.hingeAxis[1], ch.hingeAxis[2], ch.hingeRate * Math.min(dtImp, 4.0));
         } else {
-          ch.rx += ch.vrx * dtImp; ch.ry += ch.vry * dtImp; ch.rz += ch.vrz * dtImp;
+          ch.rx += ch.vrx * Math.min(dtImp, 4.0); ch.ry += ch.vry * Math.min(dtImp, 4.0); ch.rz += ch.vrz * Math.min(dtImp, 4.0);
         }
         ch.age = (ch.age || 0) + dtImp;
         // Surface-to-volume scaled thermal cooling (large re-accreted magma proto-planets retain internal glow with dark basalt veins!)
         const coolScale = Math.min(1.0, 0.14 / Math.max(0.14, ch.req || 0.14));
         const heatFloor = (this.disintegrated && !isIcyDisChunk && (ch.accCount || 1) >= 4) ? 0.42 : 0.06;
-        ch.heat = Math.max(heatFloor, ch.heat - dtImp * 0.028 * coolScale);
+        ch.heat = Math.max(heatFloor, ch.heat - dtImp * 0.004 * coolScale);
 
         // Orbital / Escape Classification + Atmospheric Re-Entry Heating on Returning Sub-Orbital Debris!
         const rNew = Math.hypot(ch.x, ch.y, ch.z) || 0.01;
@@ -18132,7 +18504,7 @@
               meshVar: sp === 0 ? 1 : 2,
               rotM: subRot,
               hingeAxis: ch.hingeAxis ? [...ch.hingeAxis] : [tAx[0], tAx[1], tAx[2]],
-              hingeRate: (ch.hingeRate || 0.25) * (1.2 + Math.random() * 0.7) * (sp % 2 === 0 ? 1 : -1),
+              hingeRate: Math.min(0.035, (ch.hingeRate || 0.012) * (1.1 + Math.random() * 0.4)) * (sp % 2 === 0 ? 1 : -1),
               rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
               color: [...ch.color], heat: Math.min(1.2, ch.heat + 0.15),
               seed: ch.seed + sp * 3.7, gen: 1, age: 0, splitAt: 0
@@ -18213,7 +18585,7 @@
                   sx: subSx, sy: subSy, sz: subSz,
                   lumpy: 0.0, viscous: Math.min(0.90, ch.viscous), chunkMesh: 'crust', meshVar: 2,
                   rotM: subRot, hingeAxis: ch.hingeAxis ? [...ch.hingeAxis] : [s1x, s1y, s1z],
-                  hingeRate: (0.45 + Math.random() * 0.65) * (s === 0 ? 1 : -1),
+                  hingeRate: (0.012 + Math.random() * 0.020) * (s === 0 ? 1 : -1),
                   rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, vrz: 0,
                   color: [...ch.color], heat: Math.min(1.1, ch.heat + 0.16), seed: ch.seed + s * 4.1,
                   spallAge: 0, state: 'flying', bounces: 1, craterRef: ch.craterRef || 0,
@@ -18262,7 +18634,7 @@
             // Kill amoeba wobble on landing & apply inelastic bounce OR settle flat onto the slope!
             if (ch.viscous > 0.90) ch.viscous = 0.90;
             ch.bounces = (ch.bounces || 0) + 1;
-            const vSettle = Math.max(0.004, Math.sqrt(gBodyChunk * chFroude * Math.max(1e-5, maxDimC)) * 0.45);
+            const vSettle = Math.max(1e-5, Math.sqrt(gBodyChunk * Math.max(1e-5, maxDimC)) * 0.45);
             if (ch.bounces >= 2 || impSpd < vSettle || isFluidLobe) {
               // Lowest-energy flat orientation preserving EXACT landing heading (project current +X onto surface tangent plane -> ZERO spurious yaw spin!)
               const mKeyR = ch.chunkMesh || (ch.viscous > 0.85 ? 'mantle' : (ch.viscous > 0.65 ? 'core' : 'crust'));
@@ -18451,7 +18823,7 @@
           }
           const surfYPre = 0.24 - 0.055 * pr.x * pr.x;
           const rawHDt = (pr.y > surfYPre + 0.55)
-            ? (Math.min(0.035, realDt) * this.timeScale * 0.90)
+            ? (dt * 0.90)
             : dtImp;
           const hDt = (Number.isFinite(pr.tRem) && pr.tRem > 0) ? Math.min(rawHDt, pr.tRem) : rawHDt;
           pr.age += hDt;
@@ -18531,7 +18903,7 @@
             }
             continue;
           }
-          const cDt = pr.remDist > 0.38 ? (Math.min(0.035, realDt) * this.timeScale * 0.90) : dtImp;
+          const cDt = pr.remDist > 0.38 ? (dt * 0.90) : dtImp;
           pr.age += cDt;
           const spd = Math.hypot(pr.vx, pr.vy, pr.vz) || 0.1;
           const stepDist = spd * cDt;
@@ -18646,42 +19018,21 @@
           continue;
         }
 
-        // Smooth 3-Zone Overview Pacing easing cleanly down to impTimeScale (0.36) near contact (ZERO 3.8x touchdown jump!)
+        // Unified true 1:1 physical projectile clock (dtPhys, ZERO 3-zone rateOv time-warp!)
         const bCur = this.body || SOLAR_BODIES.earth;
         const rBodyKmP = this.getBodyRadiusKm();
         const hasAtmoEntry = !!(bCur.hasAtmo && (bCur.rho0 || 0) > 0.001 && this.atmoHealth > 4);
         const hasAirP = hasAtmoEntry && bCur.kind !== 'star';
         const prSurfR0 = pr.rSurf || 1.0;
         const contactOff0 = (pr.physR || pr.visR) * 0.88;
-        const rPre = Math.hypot(pr.x, pr.y, pr.z);
-        const hSurfPre = Math.max(0, rPre - (prSurfR0 + contactOff0));
-        let prDt = dtImp;
-        if (!pr.isSurveyEntry) {
-          const baseReal = Math.min(0.035, realDt) * this.timeScale;
-          const atmoSlowBand = hasAtmoEntry ? 0.095 : 0.035;
-          let rateOv;
-          if (hSurfPre > 0.38) {
-            rateOv = 0.85;
-          } else if (hSurfPre > atmoSlowBand) {
-            const tN = (hSurfPre - atmoSlowBand) / Math.max(0.01, 0.38 - atmoSlowBand);
-            rateOv = 0.30 + tN * (0.85 - 0.30);
-          } else {
-            const tA = hSurfPre / Math.max(0.005, atmoSlowBand);
-            const burnRate = pr.phys.beta > 0.05 ? 0.34 : (hasAtmoEntry ? 0.18 : 0.28);
-            const baseRate = burnRate + tA * (0.30 - burnRate);
-            // Smoothly hand off into impTimeScale (0.36) over the final 0.025 rad so contact velocity is continuous!
-            const touchBlend = 1.0 - smoothstepCPU(0.0, 0.025, hSurfPre);
-            rateOv = baseRate + (impTimeScale - baseRate) * touchBlend;
-          }
-          prDt = baseReal * rateOv;
-        }
+        const prDt = dtImp;
         pr.age += prDt;
 
-        // Adaptive sub-stepping so fast/relativistic (continuous 0.9c beam!) OR meter-scale Survey impactors never tunnel!
+        // Adaptive sub-stepping (up to 64 substeps) so fast/relativistic OR 1000x time-warped impactors never tunnel!
         const stepSpd = Math.hypot(pr.vx, pr.vy, pr.vz);
         const isRelPr = pr.phys.beta > 0.05;
         const maxSubStep = pr.isSurveyEntry ? Math.max(0.0004, Math.min(0.025, (pr.entryDist || 0.02) * 0.08)) : 0.016;
-        const nSub = Math.min(40, Math.max(isRelPr ? 8 : 1, Math.ceil((stepSpd * prDt) / maxSubStep)));
+        const nSub = Math.min(64, Math.max(isRelPr ? 8 : 1, Math.ceil((stepSpd * prDt) / maxSubStep)));
         const subDt = prDt / nSub;
         let removedProj = false;
 
@@ -18756,13 +19107,13 @@
                 const dCamPr = Math.hypot(pr.x - this.camPos[0], pr.y - this.camPos[1], pr.z - this.camPos[2]);
                 const subpixelHead = (pr.diam < 400 || pr.visR / Math.max(1e-6, dCamPr) < 0.004);
                 const bolideHalo = subpixelHead ? Math.min(0.0024, Math.max(0.000028, dCamPr * 0.016)) : 0.0;
-                trailSz = Math.min(0.019, Math.max(bolideHalo, pr.visR * (1.85 + altDepth * 1.45)));
+                trailSz = Math.min(0.013, Math.max(bolideHalo, pr.visR * (1.18 + altDepth * 0.85)));
               } else {
                 trailSz = Math.max(0.006 + 0.009 * smokeDens, Math.min(0.14, pr.visR * (0.95 + altDepth * 0.75)));
               }
               const segLen = Math.hypot(pr.x - prevX, pr.y - prevY, pr.z - prevZ);
               const nSeg = Math.max(2, Math.min(isRelProj ? 6 : 5, Math.ceil(segLen / Math.max(1e-6, trailSz * 0.44))));
-              // 1) Interpolated incandescent plasma wake ribbon (buoy = -2.0 -> zero gravity, locks straight along trajectory!)
+              // 1) Interpolated incandescent plasma wake ribbon (buoy = -2.0 -> zero gravity, locks straight along trajectory, dissipates rapidly!)
               for (let sg = 0; sg < nSeg; sg++) {
                 const fSeg = (sg + 0.5) / nSeg;
                 const sxP = prevX + (pr.x - prevX) * fSeg;
@@ -18775,9 +19126,9 @@
                     isHotBlue ? 0.76 : 1.0,
                     isHotBlue ? 0.93 : (0.66 + altDepth * 0.28),
                     isHotBlue ? 1.0  : (0.26 + altDepth * 0.44),
-                    0.82 * plasmaDens,
-                    trailSz * (0.58 + 0.42 * plasmaDens) * (0.90 + 0.22 * Math.random()), 2.0,
-                    pr.isSurveyEntry ? (0.42 + Math.random() * 0.34) : (0.26 + Math.random() * 0.22), 6200, -2.0
+                    0.46 * plasmaDens,
+                    trailSz * (0.55 + 0.38 * plasmaDens) * (0.90 + 0.20 * Math.random()), 2.0,
+                    pr.isSurveyEntry ? (0.20 + Math.random() * 0.14) : (0.16 + Math.random() * 0.12), 6200, -2.0
                   );
                 }
                 // 2) Seamless continuous suspended stratospheric smoke/steam contrail ribbon (buoy = -1.0 -> ZERO gravity sag!)
@@ -18790,9 +19141,9 @@
                     sxP + (Math.random() - 0.5) * jR, syP + (Math.random() - 0.5) * jR, szP + (Math.random() - 0.5) * jR,
                     -pr.vx * 0.015, -pr.vy * 0.015, -pr.vz * 0.015,
                     srCol, sgCol, sbCol,
-                    (pr.isSurveyEntry ? 0.36 : 0.30) * smokeDens,
-                    trailSz * (0.72 + 0.74 * smokeDens) * (0.90 + 0.20 * Math.random()), 1.0,
-                    (pr.isSurveyEntry ? (7.0 + 7.5 * smokeDens) : (5.5 + 5.5 * smokeDens)) + Math.random() * 4.5,
+                    (pr.isSurveyEntry ? 0.22 : 0.20) * smokeDens,
+                    trailSz * (0.68 + 0.62 * smokeDens) * (0.90 + 0.20 * Math.random()), 1.0,
+                    (pr.isSurveyEntry ? (4.5 + 4.5 * smokeDens) : (4.0 + 4.0 * smokeDens)) + Math.random() * 2.5,
                     isIceComet ? 310 : (305 + 235 * smokeDens), -1.0
                   );
                 }
@@ -19032,7 +19383,7 @@
                         x: enx * (1.01 + sl * 0.015), y: eny * (1.01 + sl * 0.015), z: enz * (1.01 + sl * 0.015),
                         vx: (pr.vx / vExMag + jx) * spS, vy: (pr.vy / vExMag + jy) * spS, vz: (pr.vz / vExMag + jz) * spS,
                         rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
-                        vrx: (Math.random() - 0.5) * 3.5, vry: (Math.random() - 0.5) * 3.5, vrz: (Math.random() - 0.5) * 3.5,
+                        vrx: (Math.random() - 0.5) * 0.05, vry: (Math.random() - 0.5) * 0.05, vrz: (Math.random() - 0.5) * 0.05,
                         sx: slR * 1.15, sy: slR * 0.85, sz: slR * 1.0,
                         lumpy: 0.32, viscous: sl < 2 ? 0.90 : 0.72, chunkMesh: sl < 2 ? 'mantle' : 'core',
                         color: isIcyEx ? [0.18, 0.54, 0.86] : (sl < 2 ? [0.95, 0.34, 0.08] : [0.45, 0.42, 0.40]),
@@ -19068,7 +19419,7 @@
           }
         }
 
-        if (!removedProj && ((!pr.piercedEntry && pr.age > 32) || (pr.piercedEntry && pr.pierceDist > 4.0) || Math.hypot(pr.x, pr.y, pr.z) > 9.0)) this.projectiles.splice(i, 1);
+        if (!removedProj && ((!pr.piercedEntry && pr.age > 7200) || (pr.piercedEntry && pr.pierceDist > 4.0) || Math.hypot(pr.x, pr.y, pr.z) > 9.0)) this.projectiles.splice(i, 1);
       }
 
       // 3D Ballistic Particles + 3-Stage Pyrocumulonimbus (PyroCb) Convective Cloud Physics + Specific Orbital Energy!
@@ -19079,27 +19430,26 @@
       const cTintP = bBodyP.cloudTint || DEFAULT_CLOUD_TINT;
       const impLenP = this.impacts.length;
       const impStartP = Math.max(0, impLenP - 6);
-      // Scale-honest kinematic time-dilation for smoke clouds & small ejecta particles (keeps full crust plates untouched while preserving exact ballistic arc heights & orbital periapses!)
-      const dtSmoke = dtImp * 0.36;
-      const dtShard = dtImp * 0.36;
-      // Hoist per-frame exponential drag factors once outside the particle loop (saves up to 5,500 Math.exp/frame!)
-      const dragP    = Math.exp(-dtSmoke * 0.85);
-      const dragB    = Math.exp(-dtSmoke * 0.48);
-      const dragBRad = Math.exp(-dtSmoke * 2.2);
-      const dragCap  = Math.exp(-dtSmoke * 4.5);
-      const dragH    = Math.exp(-dtSmoke * 0.85);
-      const dragBH   = Math.exp(-dtSmoke * 0.45);
-      const dragBVH  = Math.exp(-dtSmoke * 1.4);
-      const dragWakeS = Math.exp(-dtSmoke * 3.2);
+      // Unified true 1:1 particle clock (dtPhys with stability cap at 250x-1000x; ZERO kinScale/0.36x/0.46x mystery multipliers!)
+      const dtSmoke = Math.min(dtImp, 2.5);
+      const dtShard = Math.min(dtImp, 2.5);
+      // Hoist per-frame exponential drag factors once outside the particle loop (true SI entrainment & wake arrest!)
+      const dragP    = Math.exp(-dtSmoke * 0.15);
+      const dragB    = Math.exp(-dtSmoke * 0.08);
+      const dragBRad = Math.exp(-dtSmoke * 0.35);
+      const dragCap  = Math.exp(-dtSmoke * 0.45);
+      const dragH    = Math.exp(-dtSmoke * 0.15);
+      const dragBH   = Math.exp(-dtSmoke * 0.08);
+      const dragBVH  = Math.exp(-dtSmoke * 0.25);
+      const dragWakeS = Math.exp(-dtSmoke * 1.2);
       const atmoDragStr = hasAtmoP ? Math.max(0.08, Math.min(3.5, Math.pow(Math.max(0.005, bBodyP.rho0 || 1.225) / 1.225, 0.45))) : 0.0;
       const scaleHUnitsP = hasAtmoP ? Math.max(0.0004, (bBodyP.scaleH_km || 7.6) / Math.max(100, this.getBodyRadiusKm())) : 0.001;
-      const dragWakeP = Math.exp(-dtImp * 4.6);
+      const dragWakeP = Math.exp(-dtImp * 4.0);
       let orbCnt = 0, escCnt = 0;
       for (let i = this.pCount - 1; i >= 0; i--) {
         const kind = this.pKind[i];
-        const isShortFlash = kind > 1.5 && this.pMaxLife[i] <= 0.65;
-        const dtKin = (kind === 1.0) ? dtSmoke : (isShortFlash ? dtImp * 0.65 : dtShard);
-        const dtLifeP = (kind === 1.0) ? (dtImp * 0.48) : (isShortFlash ? dtImp : (dtImp * 0.46));
+        const dtKin = (kind === 1.0) ? dtSmoke : dtShard;
+        const dtLifeP = dtImp;
         this.pLife[i] -= dtLifeP;
         if (this.pLife[i] <= 0) { this.removeParticleSwap(i); continue; }
 
@@ -19124,7 +19474,7 @@
             this.pSize[i] += dtKin * Math.min(0.004, this.pSize[i] * 0.10);
           }
           x += vx * dtKin; y += vy * dtKin; z += vz * dtKin;
-          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtLifeP * 0.38;
+          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * (1.0 - Math.exp(-dtLifeP * 0.38));
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -19187,7 +19537,7 @@
           } else if (y < surfY && kind < 1.5) {
             y = surfY + 0.005; vy *= -0.25; vx *= 0.5; this.pLife[i] -= dtLifeP * 2.5;
           }
-          if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtLifeP * 0.26;
+          if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * (1.0 - Math.exp(-dtLifeP * 0.26));
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -19208,7 +19558,7 @@
             this.pSize[i] += dtKin * Math.min(0.004, this.pSize[i] * 0.10);
           }
           x += vx * dtKin; y += vy * dtKin; z += vz * dtKin;
-          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * dtLifeP * 0.38;
+          if (this.pTemp[i] > 320) this.pTemp[i] -= (this.pTemp[i] - 300) * (1.0 - Math.exp(-dtLifeP * 0.38));
           this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
           this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
           continue;
@@ -19233,9 +19583,8 @@
             let vtx = vx - ux * vRad, vty = vy - uy * vRad, vtz = vz - uz * vRad;
             const hRelB = r - baseSurfR;
             const targetH = Math.min(0.018, this.pSize[i] * 0.28);
-            // Gently settle toward ground skirt without burrowing below terrain!
-            vRad -= (hRelB - targetH) * 1.45 * dtKin;
-            vRad *= dragBRad;
+            // Smooth exponential ground-hugging settle (unconditionally stable at 1x through 1000x!)
+            vRad = vRad * dragBRad + (targetH - hRelB) * (1.0 - Math.exp(-dtKin * 0.45));
             vx = ux * vRad + vtx * dragB;
             vy = uy * vRad + vty * dragB;
             vz = uz * vRad + vtz * dragB;
@@ -19397,18 +19746,11 @@
         } else {
           // Resting kind 0 rock shards stay frozen on surface & cool smoothly (0 physics cost!)
           if (kind === 0.0 && this.pBounces[i] === 2) {
-            if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtLifeP * 0.48;
+            if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * (1.0 - Math.exp(-dtLifeP * 0.48));
             continue;
           }
           const inOpenCutP = (this.mode === 'hemi' && z >= -0.02) || (this.mode === 'cutaway' && x >= -0.02 && z >= -0.02);
-          // Crater-coupled Froude gravity (fixes 55 km small-crater rockets while preserving realistic arcs!)
-          const cRefP = this.pCraterRef[i] || 0;
-          const localFroude = (!this.disintegrated && this.mode === 'survey' && r < 1.03 && cRefP > 0 && cRefP < 0.008)
-            ? Math.max(0.015, Math.min(1.0, cRefP * 180.0))
-            : ((!this.disintegrated && this.mode === 'survey' && r < 1.025 && cRefP === 0)
-              ? Math.max(0.018, Math.min(1.0, (r - 1.0) * 24.0 + this.pSize[i] * 14.0))
-              : 1.0);
-          const gEff = this.disintegrated ? gBodyP * 0.08 : (gBodyP * localFroude);
+          const gEff = this.disintegrated ? gBodyP * 0.08 : gBodyP;
           if (this.disintegrated) {
             const pxD = x - (this._protoCoreX || 0), pyD = y - (this._protoCoreY || 0), pzD = z - (this._protoCoreZ || 0);
             const rD = Math.hypot(pxD, pyD, pzD) || 0.1;
@@ -19428,10 +19770,11 @@
                 kDrag = 5.4 * atmoDragStr * rhoRelP;
               } else {
                 // Inverse-size aerodynamic drag on rock shards (gravel brakes quickly; heavy boulders & mega-ejecta fly full arcs!)
+                const cRefP = this.pCraterRef[i] || 0;
                 const cRefD = Math.max(0.00001, cRefP || 0.005);
                 const szRel = Math.min(1.0, this.pSize[i] / Math.max(0.000005, cRefD * 0.14));
                 const smallness = 1.0 - szRel;
-                kDrag = (0.42 + smallness * smallness * 2.35) * atmoDragStr * rhoRelP;
+                kDrag = (0.008 + smallness * smallness * 0.22) * atmoDragStr * rhoRelP;
               }
               const drag = Math.exp(-dtKin * kDrag);
               vx *= drag; vy *= drag; vz *= drag;
@@ -19440,8 +19783,8 @@
           // Atmospheric re-entry glow on falling sub-orbital rock shards returning from space!
           if (kind === 0.0 && !this.disintegrated && hasAtmoP && r < 1.038 && r > 1.001) {
             const vRadRe = (x * vx + y * vy + z * vz) / Math.max(0.01, r);
-            if (vRadRe < -0.05) {
-              this.pTemp[i] = Math.min(3200, this.pTemp[i] + Math.min(2200, Math.abs(vRadRe) * 6500) * dtKin);
+            if (vRadRe < -3.0 / Math.max(100, this.getBodyRadiusKm())) {
+              this.pTemp[i] = Math.min(3200, this.pTemp[i] + Math.min(2200, Math.abs(vRadRe) * this.getBodyRadiusKm() * 240) * dtKin);
             }
           }
           // Classify rock shards (kind 0) by true orbital mechanics: specific energy & periapsis!
@@ -19556,7 +19899,7 @@
             }
           }
         }
-        if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * dtLifeP * 0.24;
+        if (this.pTemp[i] > 350) this.pTemp[i] -= (this.pTemp[i] - 320) * (1.0 - Math.exp(-dtLifeP * 0.24));
 
         this.pX[i] = x; this.pY[i] = y; this.pZ[i] = z;
         this.vX[i] = vx; this.vY[i] = vy; this.vZ[i] = vz;
@@ -19722,9 +20065,9 @@
           vz: dirZ * tanKick + uzG * upKick,
           rotM: rotG,
           hingeAxis: isCrustG ? [uyG * dirZ - uzG * dirY, uzG * dirX - uxG * dirZ, uxG * dirY - uyG * dirX] : null,
-          hingeRate: isCrustG ? (0.35 + Math.random() * 0.55) : 0,
+          hingeRate: isCrustG ? (0.006 + Math.random() * 0.012) : 0,
           rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
-          vrx: (Math.random() - 0.5) * 1.1, vry: (Math.random() - 0.5) * 1.1, vrz: (Math.random() - 0.5) * 1.1,
+          vrx: (Math.random() - 0.5) * 0.022, vry: (Math.random() - 0.5) * 0.022, vrz: (Math.random() - 0.5) * 0.022,
           sx: chR * (0.85 + Math.random() * 0.42), sy: chR * (isLavaLobe ? 0.85 : (isCrustG ? 0.28 : 0.65)), sz: chR * (0.85 + Math.random() * 0.42),
           lumpy: isLavaLobe ? 0.14 : (isCrustG ? 0.0 : 0.35),
           viscous: isLavaLobe ? 0.90 : (isCoreNug ? 0.72 : 0.25),
@@ -20562,7 +20905,7 @@
         gl.uniform1f(this.uEarth.uLogF, logF);
         gl.uniform3fv(this.uEarth.uCamPos, this.camPos);
         gl.uniform3fv(this.uEarth.uSunDir, this.sunDir);
-        gl.uniform1f(this.uEarth.uTime, this.simTime);
+        gl.uniform1f(this.uEarth.uTime, this.physTime || 0);
         gl.uniform1f(this.uEarth.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uEarth.uShowShock, this.showShockwaves ? 1.0 : 0.0);
         gl.uniform1f(this.uEarth.uBreakage, this.breakage);
@@ -20574,6 +20917,7 @@
         gl.uniform1f(this.uEarth.uDSCRad, dscRadNow);
         gl.uniform1f(this.uEarth.uDisintegrate, this.disintegrateProg);
         gl.uniform1f(this.uEarth.uOceanHealth, this.oceanLiquid / 100.0);
+        gl.uniform1f(this.uEarth.uExcK, this.getCraterExcK());
         gl.uniform4f(this.uEarth.uOceanPeel, this.oceanPeelDir[0], this.oceanPeelDir[1], this.oceanPeelDir[2], this.oceanPeelActive ? this.oceanPeelFront : 0.0);
         gl.uniform2f(this.uEarth.uOceanPeelSpan, this.oceanPeelFrom, this.oceanPeelTo);
         gl.uniform1f(this.uEarth.uAtmoHealth, atmoHealth01);
@@ -20791,6 +21135,7 @@
           gl.uniform2fv(this.uSurvey.uCamOffUV, this._sCamOffUV);
           gl.uniform1f(this.uSurvey.uTime, this.simTime);
           gl.uniform1f(this.uSurvey.uOceanHealth, this.oceanLiquid / 100.0);
+          gl.uniform1f(this.uSurvey.uExcK, this.getCraterExcK());
           gl.uniform4f(this.uSurvey.uOceanPeel, this.oceanPeelDir[0], this.oceanPeelDir[1], this.oceanPeelDir[2], this.oceanPeelActive ? this.oceanPeelFront : 0.0);
           gl.uniform2f(this.uSurvey.uOceanPeelSpan, this.oceanPeelFrom, this.oceanPeelTo);
           gl.uniform1f(this.uSurvey.uAtmoHealth, atmoHealth01);
@@ -20967,7 +21312,8 @@
       // Strict Crust-Magma Containment: ONLY render inner mantle sphere in Globe (or high orbital Survey > 0.28) AFTER crust chasms actually open (breakage > 0.70), NEVER in Cutaway/Slice/Close Survey!
       const drawInnerMantle = !isHorizon && !this.disintegrated && (this.breakage > 0.70 || (this.crackWaveActive && this.crackWaveToB > 0.70 && this.crackWaveFront > 0.22)) && b.hasSolidSurface !== false && (this.mode === 'globe' || (isSurvey && shipAlt > 0.28));
       const drawRemnants = !this.disintegrated && this.embeddedRemnants.length > 0;
-      if (this.projectiles.length > 0 || drawRemnants || this.planetChunks.length > 0 || drawCompInPass2 || drawInnerMantle) {
+      const drawDrill = !!(this.drill && this.drill.active && (this.drill.targets.length > 0 || (this.drill.debris && this.drill.debris.length > 0)));
+      if (this.projectiles.length > 0 || drawRemnants || this.planetChunks.length > 0 || drawCompInPass2 || drawInnerMantle || drawDrill) {
         const cxS = isSurvey ? this.camPos[0] : 0;
         const cyS = isSurvey ? this.camPos[1] : 0;
         const czS = isSurvey ? this.camPos[2] : 0;
@@ -21015,7 +21361,7 @@
           gl.bindVertexArray(this.bodyVao.vao);
           gl.uniform3f(this.uBody.uOffset, -cxS, -cyS, -czS);
           gl.uniform3f(this.uBody.uScaleVec, mantleR, mantleR, mantleR);
-          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.06, 0));
+          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, (this.physTime || 0) * 7.2921e-5, 0));
           gl.uniform1f(this.uBody.uLumpy, 0.015);
           gl.uniform1f(this.uBody.uSeed, 7.7);
           const isIcyMantle = !!(b.isIcy || b.kind === 'icy-moon');
@@ -21038,7 +21384,7 @@
             const cb = sysCompData.list[ci];
             gl.uniform3f(this.uBody.uOffset, cb.pos[0], cb.pos[1], cb.pos[2]);
             gl.uniform3f(this.uBody.uScaleVec, cb.radius, cb.radius, cb.radius);
-            gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.04 + ci * 0.7, 0));
+            gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, (this.physTime || 0) * 7.2921e-5 + ci * 0.7, 0));
             gl.uniform1f(this.uBody.uLumpy, 0.0);
             gl.uniform1f(this.uBody.uSeed, cb.seed || 4.1);
             gl.uniform3fv(this.uBody.uColor, cb.color);
@@ -21252,6 +21598,134 @@
           }
           gl.uniform4f(this.uBody.uDeform, 0, 0, 0, 0);
         }
+
+        // 2C. In-Engine 3D Orbital Asteroid & Satellite Drill Targets + Spacecraft Breakup Debris!
+        if (drawDrill) {
+          gl.uniform4f(this.uBody.uDeform, 0, 0, 0, 0);
+          gl.uniform3f(this.uBody.uVelDir, 0, 0, 0);
+          gl.uniform3f(this.uBody.uBirthPos, 0, 0, 0);
+          gl.uniform1f(this.uBody.uRelativistic, 0.0);
+          gl.uniform1i(this.uBody.uBodyMode, 0);
+          const mCube = this.shapeMeshes && this.shapeMeshes.cube;
+          const mRod  = this.shapeMeshes && this.shapeMeshes.rod;
+          const mDisc = this.shapeMeshes && this.shapeMeshes.disc;
+          for (let ti = 0; ti < this.drill.targets.length; ti++) {
+            const t = this.drill.targets[ti];
+            const rotT = this.buildRotMat3(t.rx, t.ry, t.rz);
+            if (t.kind === 'sat') {
+              // Crisp Mechanical Multi-Part 3D Spacecraft (cube bus, rod thruster & truss, 4 solar-cell panels, disc comms dish, antenna mast!)
+              gl.uniform4f(this.uBody.uDeform, 0, 0, 0, 0);
+              gl.uniformMatrix3fv(this.uBody.uRot, false, rotT);
+              gl.uniform1f(this.uBody.uLumpy, 0.0);
+              gl.uniform1f(this.uBody.uSeed, t.seed);
+              gl.uniform1f(this.uBody.uHeat, t.heat || 0.0);
+
+              const wx = rotT[0], wy = rotT[1], wz = rotT[2];
+              const ux = rotT[3], uy = rotT[4], uz = rotT[5];
+              const fxS = rotT[6], fyS = rotT[7], fzS = rotT[8];
+
+              // 1. Gold MLI Spacecraft Bus (cube or cylindrical rod variant)
+              const busMesh = (t.satType === 1 && mRod) ? mRod : (mCube || { vao: this.bodyVao, idxCount: this.bodyIdxCount });
+              gl.bindVertexArray(busMesh.vao.vao);
+              gl.uniform3f(this.uBody.uOffset, t.x - cxS, t.y - cyS, t.z - czS);
+              gl.uniform3f(this.uBody.uScaleVec, t.r * 0.48, t.r * 0.44, t.r * 0.64);
+              gl.uniform3f(this.uBody.uColor, 0.94, 0.76, 0.30);
+              gl.uniform1f(this.uBody.uViscous, 0.62);
+              gl.drawElements(gl.TRIANGLES, busMesh.idxCount, busMesh.vao.idxType, 0);
+
+              // 2. Dark Titanium Solar Truss Yoke + 4 Segmented Photovoltaic Solar Panels (procedural cell grid!)
+              if (mCube) {
+                gl.bindVertexArray(mCube.vao.vao);
+                gl.uniform3f(this.uBody.uColor, 0.24, 0.28, 0.34);
+                gl.uniform3f(this.uBody.uScaleVec, t.r * 2.72, t.r * 0.036, t.r * 0.048);
+                gl.uniform3f(this.uBody.uOffset, t.x - cxS, t.y - cyS, t.z - czS);
+                gl.drawElements(gl.TRIANGLES, mCube.idxCount, mCube.vao.idxType, 0);
+
+                gl.uniform3f(this.uBody.uColor, 0.09, 0.28, 0.76);
+                gl.uniform1f(this.uBody.uViscous, 0.61);
+                gl.uniform3f(this.uBody.uScaleVec, t.r * 0.56, t.r * 0.024, t.r * 0.46);
+                for (const sgn of [-1, 1]) {
+                  const o1 = t.r * 1.15 * sgn;
+                  const o2 = t.r * 2.18 * sgn;
+                  gl.uniform3f(this.uBody.uOffset, t.x + wx * o1 - cxS, t.y + wy * o1 - cyS, t.z + wz * o1 - czS);
+                  gl.drawElements(gl.TRIANGLES, mCube.idxCount, mCube.vao.idxType, 0);
+                  gl.uniform3f(this.uBody.uOffset, t.x + wx * o2 - cxS, t.y + wy * o2 - cyS, t.z + wz * o2 - czS);
+                  gl.drawElements(gl.TRIANGLES, mCube.idxCount, mCube.vao.idxType, 0);
+                }
+              }
+              // 3. Sharp Lenticular White Parabolic High-Gain Comms Dish (shapeMeshes.disc!)
+              if (mDisc) {
+                gl.bindVertexArray(mDisc.vao.vao);
+                gl.uniform3f(this.uBody.uColor, 0.92, 0.95, 0.99);
+                gl.uniform1f(this.uBody.uViscous, 0.62);
+                const dOff = t.r * 0.60;
+                gl.uniform3f(this.uBody.uScaleVec, t.r * 0.46, t.r * 0.11, t.r * 0.46);
+                gl.uniform3f(this.uBody.uOffset, t.x + ux * dOff - cxS, t.y + uy * dOff - cyS, t.z + uz * dOff - czS);
+                gl.drawElements(gl.TRIANGLES, mDisc.idxCount, mDisc.vao.idxType, 0);
+              }
+              // 4. Rear Thruster Collar + Dorsal/Ventral Whip Antenna Masts (shapeMeshes.rod!)
+              if (mRod) {
+                gl.bindVertexArray(mRod.vao.vao);
+                gl.uniform3f(this.uBody.uColor, 0.36, 0.40, 0.46);
+                gl.uniform1f(this.uBody.uViscous, 0.62);
+                const thrOff = -t.r * 0.66;
+                gl.uniform3f(this.uBody.uScaleVec, t.r * 0.28, t.r * 0.28, t.r * 0.18);
+                gl.uniform3f(this.uBody.uOffset, t.x + fxS * thrOff - cxS, t.y + fyS * thrOff - cyS, t.z + fzS * thrOff - czS);
+                gl.drawElements(gl.TRIANGLES, mRod.idxCount, mRod.vao.idxType, 0);
+                // Antenna mast
+                gl.uniform3f(this.uBody.uColor, 0.80, 0.86, 0.92);
+                const antOff = t.r * 0.85;
+                gl.uniform3f(this.uBody.uScaleVec, t.r * 0.028, t.r * 0.44, t.r * 0.028);
+                gl.uniform3f(this.uBody.uOffset, t.x + ux * antOff - cxS, t.y + uy * antOff - cyS, t.z + uz * antOff - czS);
+                gl.drawElements(gl.TRIANGLES, mRod.idxCount, mRod.vao.idxType, 0);
+              }
+            } else {
+              // Varied Craggy 3D Asteroids (coreShardVao boulders / crustSlabVaos jagged shards) + Glowing Cleavage Split Faces!
+              const useSlab = (t.meshKind === 'slab' && this.crustSlabVaos && this.crustSlabVaos.length > 0);
+              const cv = useSlab ? this.crustSlabVaos[ti % this.crustSlabVaos.length] : null;
+              const vaoA = useSlab ? cv.vao.vao : this.coreShardVao.vao;
+              const idxA = useSlab ? cv.idxCount : this.coreShardIdxCount;
+              const tpA  = useSlab ? cv.vao.idxType : this.coreShardVao.idxType;
+              gl.bindVertexArray(vaoA);
+              gl.uniform3f(this.uBody.uOffset, t.x - cxS, t.y - cyS, t.z - czS);
+              gl.uniform3f(this.uBody.uScaleVec, t.r * (t.sx || 1.08), t.r * (t.sy || 0.92), t.r * (t.sz || 1.02));
+              gl.uniformMatrix3fv(this.uBody.uRot, false, rotT);
+              gl.uniform1f(this.uBody.uLumpy, t.lumpy || 0.28);
+              gl.uniform1f(this.uBody.uSeed, t.seed);
+              gl.uniform3fv(this.uBody.uColor, t.col);
+              gl.uniform1f(this.uBody.uHeat, t.heat);
+              gl.uniform1f(this.uBody.uViscous, t.viscous);
+              if (t.splitDir) {
+                gl.uniform3f(this.uBody.uCrushDir, t.splitDir[0], t.splitDir[1], t.splitDir[2]);
+                gl.uniform4f(this.uBody.uDeform, t.splitFlat || 0.40, 0.0, 0.0, Math.min(1.0, t.heat));
+              } else {
+                gl.uniform4f(this.uBody.uDeform, 0, 0, 0, 0);
+              }
+              gl.drawElements(gl.TRIANGLES, idxA, tpA, 0);
+            }
+          }
+          // 2C-2: Tumbling 3D Satellite Breakup Debris (snapped solar panels, scorched gold bus, spinning dish!)
+          if (this.drill.debris && this.drill.debris.length > 0) {
+            gl.uniform4f(this.uBody.uDeform, 0, 0, 0, 0);
+            for (let di = 0; di < this.drill.debris.length; di++) {
+              const db = this.drill.debris[di];
+              const scFade = Math.min(1.0, db.life / 0.45);
+              const dm = db.mesh === 'disc' ? mDisc : (db.mesh === 'rod' ? mRod : mCube);
+              if (!dm) continue;
+              gl.bindVertexArray(dm.vao.vao);
+              gl.uniform3f(this.uBody.uOffset, db.x - cxS, db.y - cyS, db.z - czS);
+              gl.uniform3f(this.uBody.uScaleVec, db.sx * scFade, db.sy * scFade, db.sz * scFade);
+              gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(db.rx, db.ry, db.rz));
+              gl.uniform1f(this.uBody.uLumpy, 0.0);
+              gl.uniform1f(this.uBody.uSeed, db.seed);
+              gl.uniform3fv(this.uBody.uColor, db.col);
+              gl.uniform1f(this.uBody.uHeat, db.heat);
+              gl.uniform1f(this.uBody.uViscous, db.viscous);
+              gl.drawElements(gl.TRIANGLES, dm.idxCount, dm.vao.idxType, 0);
+            }
+          }
+          gl.uniform4f(this.uBody.uDeform, 0, 0, 0, 0);
+        }
       }
 
       // 3. 1-Pass Early-Z Fullscreen Rayleigh + Mie Sky-Dome & Orbital Atmospheric Limb (Survey Mode; eases smoothly during early disintegration!)
@@ -21330,7 +21804,7 @@
           }
           gl.uniform3f(this.uBody.uOffset, cb.pos[0], cb.pos[1], cb.pos[2]);
           gl.uniform3f(this.uBody.uScaleVec, cb.radius, cb.radius, cb.radius);
-          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, this.simTime * 0.04 + ci * 0.7, 0));
+          gl.uniformMatrix3fv(this.uBody.uRot, false, this.buildRotMat3(0, (this.physTime || 0) * 7.2921e-5 + ci * 0.7, 0));
           gl.uniform1f(this.uBody.uLumpy, 0.0);
           gl.uniform1f(this.uBody.uSeed, cb.seed || 4.1);
           gl.uniform3fv(this.uBody.uColor, cb.color);
@@ -21369,6 +21843,7 @@
         gl.uniform1f(this.uWall.uIsSurvey, isSurvey ? 1.0 : 0.0);
         gl.uniform1i(this.uWall.uBodyId, bId);
         gl.uniform1f(this.uWall.uOceanHealth, this.oceanLiquid / 100.0);
+        gl.uniform1f(this.uWall.uExcK, this.getCraterExcK());
         gl.uniform1f(this.uWall.uInnerAtmo, isSurvey ? (this.shipInnerAtmo || 0.0) : 0.0);
         gl.uniform1f(this.uWall.uCloseRelief, isSurvey ? (this.shipCloseRelief || 0.0) : 0.0);
         gl.uniform1f(this.uWall.uBaseCellAng, (isSurvey && this._surveyCubeOn) ? (this._surveyBaseCellAng || 0.0) : (isSurvey ? ((this._surveyTotalSpan || 0.05) / 128.0 / 32.0) : 0.0));
@@ -21445,8 +21920,8 @@
         const drRing = camRadPlane < rIn ? (rIn - camRadPlane) : (camRadPlane > rOut ? (camRadPlane - rOut) : 0.0);
         const distToRing = Math.hypot(drRing, rLocY);
 
-        if (distToRing < 0.72) {
-          // 4B-1: Near-Approach 3D Orbiting Ice-Pebbles (only rendered when swooping close to the ring plane!)
+        if (distToRing < 1.15) {
+          // 4B-1: Near-Approach 3D Orbiting Ice-Pebbles (all ringed planets: Saturn, Uranus, etc.!)
           gl.disable(gl.BLEND);
           gl.depthMask(true);
           gl.enable(gl.CULL_FACE);
@@ -21469,8 +21944,8 @@
           gl.drawElementsInstanced(gl.TRIANGLES, this.rockFieldIdxCount, gl.UNSIGNED_SHORT, 0, IS_MOBILE ? 7500 : 18000);
 
           // 4B-2: Close-Up Survey Ring-Plane Flythrough Ice Stones (Camera-Relative 3D Lattice right inside the rings!)
-          if (isSurvey && Math.abs(rLocY) < 0.20 && camRadPlane > rIn - 0.18 && camRadPlane < rOut + 0.18) {
-            const cellStep = Math.max(0.0022, Math.min(0.015, 0.0028 + Math.abs(rLocY) * 0.048));
+          if (isSurvey && Math.abs(rLocY) < 0.32 && camRadPlane > rIn - 0.24 && camRadPlane < rOut + 0.24) {
+            const cellStep = Math.max(0.0020, Math.min(0.016, 0.0024 + Math.abs(rLocY) * 0.044));
             const sx = Math.round(rLocX / cellStep);
             const sy = Math.round(rLocY / cellStep);
             const sz = Math.round(rLocZ / cellStep);
@@ -21578,7 +22053,7 @@
         gl.uniform1f(this.uCloud.uLogC, logC);
         gl.uniform1f(this.uCloud.uLogF, logF);
         gl.uniform3fv(this.uCloud.uSunDir, this.sunDir);
-        gl.uniform1f(this.uCloud.uTime, this.simTime);
+        gl.uniform1f(this.uCloud.uTime, this.physTime || 0);
         gl.uniform1f(this.uCloud.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uCloud.uShowShock, this.showShockwaves ? 1.0 : 0.0);
         gl.uniform1f(this.uCloud.uCloudAlpha, cloudVis);
@@ -21629,7 +22104,7 @@
         gl.uniform1f(this.uDeck.uDeckBaseR, deckBaseR);
         gl.uniform1f(this.uDeck.uLayerGap, deckGap);
         gl.uniform3fv(this.uDeck.uSunDir, this.sunDir);
-        gl.uniform1f(this.uDeck.uTime, this.simTime);
+        gl.uniform1f(this.uDeck.uTime, this.physTime || 0);
         gl.uniform1f(this.uDeck.uDeckAlpha, deckFade * atmoHealth01 * bodyCloudBase * (1.0 - cloudFog * 0.65));
         gl.uniform1f(this.uDeck.uThermal, this.showThermal ? 1.0 : 0.0);
         gl.uniform1f(this.uDeck.uShowShock, this.showShockwaves ? 1.0 : 0.0);
@@ -21893,19 +22368,34 @@
     packParticle(slot, i, relCam = false) {
       const o = slot * 10;
       let fade;
+      let coolG = 1.0, coolB = 1.0;
+      let sizeMulP = 1.0;
       if (this.pKind[i] === 1.0) {
         const maxL = Math.max(0.25, this.pMaxLife[i]);
         const ageSim = Math.max(0, maxL - this.pLife[i]);
         const ageFrac = Math.max(0, Math.min(1, ageSim / maxL));
         const fi = Math.min(1.0, ageSim / 0.06);
         const sIn = fi * fi * (3.0 - 2.0 * fi);
-        fade = sIn * Math.pow(Math.max(0, 1.0 - ageFrac), 0.72);
+        // Turbulent dispersion exit: dust & smoke expand outward as they thin and dissolve smoothly into air!
+        sizeMulP = 1.0 + ageFrac * 0.58;
+        fade = sIn * Math.pow(Math.max(0, 1.0 - ageFrac), 1.38);
+      } else if (this.pKind[i] > 1.5 && this.pBuoy[i] <= -1.5) {
+        // Entry plasma wake: immediate quadratic fade + white-hot -> amber cooling (ZERO lingering solid white beam!)
+        const fracW = Math.max(0, Math.min(1, this.pLife[i] / Math.max(0.05, this.pMaxLife[i])));
+        fade = fracW * fracW;
+        coolG = 0.55 + 0.45 * fracW;
+        coolB = 0.25 + 0.75 * fracW * fracW;
       } else {
         // Smooth 0.06s fade-in on kind 0 rock shards too -> eliminates frame-0 confetti pop!
         const ageSimR = Math.max(0, this.pMaxLife[i] - this.pLife[i]);
         const fiR = this.pKind[i] === 0.0 ? Math.min(1.0, ageSimR / 0.06) : 1.0;
         const sInR = fiR * fiR * (3.0 - 2.0 * fiR);
+        const fracR = Math.max(0, Math.min(1, this.pLife[i] / Math.max(0.08, this.pMaxLife[i])));
         fade = sInR * Math.min(1.0, this.pLife[i] / Math.max(0.25, this.pMaxLife[i] * 0.42));
+        if (this.pKind[i] > 1.5) {
+          coolG = 0.48 + 0.52 * fracR;
+          coolB = 0.20 + 0.80 * fracR;
+        }
       }
       if (relCam) {
         this.gpuParticles[o]     = this.pX[i] - this.camPos[0];
@@ -21918,10 +22408,10 @@
       }
       // Always preserve TRUE planet-matched rock tone in vColor.rgb; PARTICLE_FS blends blackbody glow strictly from shardHot (pTemp)!
       this.gpuParticles[o + 3] = this.pR[i];
-      this.gpuParticles[o + 4] = this.pG[i];
-      this.gpuParticles[o + 5] = this.pB[i];
+      this.gpuParticles[o + 4] = this.pG[i] * coolG;
+      this.gpuParticles[o + 5] = this.pB[i] * coolB;
       this.gpuParticles[o + 6] = this.pA[i] * fade;
-      this.gpuParticles[o + 7] = this.pSize[i];
+      this.gpuParticles[o + 7] = this.pSize[i] * sizeMulP;
       if (this.pKind[i] === 1.0) {
         const pyroHeat = Math.max(0, Math.min(1, (this.pTemp[i] - 360) / 1250));
         this.gpuParticles[o + 8] = 0.60 + pyroHeat * 0.80;
@@ -22767,6 +23257,30 @@
           ctx.drawImage(this._windshieldDustCanvas, 0, 0, w, h);
           ctx.restore();
 
+          // 1C) Shape-Colored Volumetric Dust Corona / Smoke Plume Immersion Fog (flying into a dust corona fills your view with swirling dust!)
+          const pFogHud = this.shipPlumeFog || 0;
+          if (pFogHud > 0.012 && !this.thermal) {
+            const fc = this.shipPlumeFogCol || [0.62, 0.52, 0.42];
+            const litScale = 0.28 + 0.72 * dayLit;
+            const fr = Math.round(Math.max(0, Math.min(255, fc[0] * 255 * litScale)));
+            const fg = Math.round(Math.max(0, Math.min(255, fc[1] * 255 * litScale)));
+            const fb = Math.round(Math.max(0, Math.min(255, fc[2] * 255 * litScale)));
+            ctx.save();
+            // Edge-thickened volumetric dust-storm immersion veil
+            const pfGrad = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.14, cx, cy, Math.max(w, h) * 0.78);
+            pfGrad.addColorStop(0.0, `rgba(${fr}, ${fg}, ${fb}, ${(pFogHud * 0.58).toFixed(3)})`);
+            pfGrad.addColorStop(0.62, `rgba(${fr}, ${fg}, ${fb}, ${(pFogHud * 0.78).toFixed(3)})`);
+            pfGrad.addColorStop(1.0, `rgba(${fr}, ${fg}, ${fb}, ${(pFogHud * 0.90).toFixed(3)})`);
+            ctx.fillStyle = pfGrad;
+            ctx.fillRect(0, 0, w, h);
+            if (this._windshieldCloudCanvas) {
+              ctx.globalCompositeOperation = 'screen';
+              ctx.globalAlpha = Math.min(0.42, pFogHud * 0.45 * litScale);
+              ctx.drawImage(this._windshieldCloudCanvas, 0, 0, w, h);
+            }
+            ctx.restore();
+          }
+
           // 2) Cached 2-Batch Angle-Selective Canopy Micro-Wear (re-renders offscreen only when Sun/heat/flash changes -> saves 3-8ms/frame!)
           const scratches = this._windshieldScratches;
           if (scratches && (dayLit > 0.04 || sunVis > 0.04 || flashBoost > 0.04 || heat > 0.02)) {
@@ -22918,6 +23432,49 @@
             ctx.drawImage(this._scratchCache, 0, 0, w, h);
           }
         }
+      }
+
+      // 0B. Procedural Crush-Pressure Hairline Windshield Cracks (subtle deep glass grooves that glint with sunlight & fade once clear!)
+      if (this.windshieldCracks && this.windshieldCracks.length > 0) {
+        const sunFwdC = this.shipFwd[0] * this.sunDir[0] + this.shipFwd[1] * this.sunDir[1] + this.shipFwd[2] * this.sunDir[2];
+        const sunGlintC = Math.max(0.22, Math.min(1.0, 0.28 + Math.pow(Math.max(0, sunFwdC), 1.8) * 0.72 + blastFlashHud * 0.65 + heat * 0.35));
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let ci = 0; ci < this.windshieldCracks.length; ci++) {
+          const cr = this.windshieldCracks[ci];
+          const a = Math.max(0, Math.min(1, cr.alpha));
+          if (a < 0.01) continue;
+          const pts = cr.pts;
+          const maxIdx = Math.max(1, Math.min(pts.length - 1, Math.ceil(cr.growT * (pts.length - 1))));
+          const drawCrackPath = (ox, oy, strokeCol, lw) => {
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = lw;
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0] * w + ox, pts[0][1] * h + oy);
+            for (let pi = 1; pi <= maxIdx; pi++) {
+              ctx.lineTo(pts[pi][0] * w + ox, pts[pi][1] * h + oy);
+            }
+            ctx.stroke();
+            for (let bi = 0; bi < cr.branches.length; bi++) {
+              const brC = cr.branches[bi];
+              if (maxIdx < brC.atSeg) continue;
+              const bMax = Math.max(1, Math.min(brC.pts.length - 1, Math.ceil((brC.growT ?? 1) * (brC.pts.length - 1))));
+              ctx.lineWidth = lw * 0.70;
+              ctx.beginPath();
+              ctx.moveTo(brC.pts[0][0] * w + ox, brC.pts[0][1] * h + oy);
+              for (let k = 1; k <= bMax; k++) {
+                ctx.lineTo(brC.pts[k][0] * w + ox, brC.pts[k][1] * h + oy);
+              }
+              ctx.stroke();
+            }
+          };
+          // Delicate internal glass groove shadow + razor-sharp anisotropic sunlight specular glint (realistic etched glass, never cartoony!)
+          drawCrackPath(0.65 * dpr, 0.65 * dpr, `rgba(4, 10, 18, ${(a * 0.44).toFixed(3)})`, 1.25 * dpr);
+          drawCrackPath(-0.3 * dpr, -0.3 * dpr, `rgba(195, 228, 248, ${(a * 0.22).toFixed(3)})`, 0.85 * dpr);
+          drawCrackPath(0, 0, `rgba(240, 250, 255, ${(a * 0.62 * sunGlintC).toFixed(3)})`, 0.62 * dpr);
+        }
+        ctx.restore();
       }
 
       // 0A. Heated Windshield Glass & Sutton-Graves Reentry Plasma Sheath
@@ -23336,7 +23893,7 @@
       ctx.arc(cx, cy, arcR, Math.PI - arcSpan, Math.PI + arcSpan);
       ctx.stroke();
 
-      // Low-Altitude RADALT Ground-Proximity Bar (< 1,500 ft AGL)
+      // Left Arc Gauge: Low-Altitude RADALT (< 1,500 ft) -> Logarithmic Altitude / Gravity-Well Escape Meter (>= 1,500 ft)
       const showRadAlt = !highSpaceFrame && aglFt < 1500 && !this.disintegrated;
       if (showRadAlt) {
         const altFrac = Math.max(0.02, Math.min(1, aglFt / 1500));
@@ -23347,6 +23904,40 @@
         ctx.arc(cx, cy, arcR + 4.5 * dpr, Math.PI - arcSpan, Math.PI - arcSpan + altFrac * (arcSpan * 2), false);
         ctx.stroke();
         ctx.lineCap = 'butt';
+      } else if (!this.disintegrated) {
+        // Matches stepSurveyFlight's exact deep-space escape boundary (r0 > 3.2 => alt > 2.2 * R_body)
+        const escapeAltKm = Math.max(80, rBodyKm * 2.2);
+        const altKmNow = Math.max(0.45, agl * rBodyKm);
+        const logMin = Math.log(0.45);
+        const logMax = Math.log(escapeAltKm);
+        const wellFrac = Math.max(0.03, Math.min(1, (Math.log(altKmNow) - logMin) / Math.max(0.1, logMax - logMin)));
+        const escapedWell = altKmNow >= escapeAltKm * 0.99;
+        const atmoEdgeKm = (bHud.hasAtmo && (bHud.scaleH || 0) > 0)
+          ? Math.min(escapeAltKm * 0.72, Math.max(35, bHud.scaleH * 12.0))
+          : 0;
+        const aboveAtmo = !atmoEdgeKm || altKmNow >= atmoEdgeKm;
+        ctx.strokeStyle = escapedWell
+          ? 'rgba(128, 240, 198, 0.84)'
+          : (aboveAtmo ? 'rgba(132, 224, 255, 0.78)' : col(0.62));
+        ctx.lineWidth = 2.6 * dpr;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx, cy, arcR + 4.5 * dpr, Math.PI - arcSpan, Math.PI - arcSpan + wellFrac * (arcSpan * 2), false);
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+        // Subtle Kármán / atmosphere-edge tick mark on worlds with an atmosphere
+        if (atmoEdgeKm > 0.5) {
+          const atmoFrac = Math.max(0.08, Math.min(0.88, (Math.log(atmoEdgeKm) - logMin) / Math.max(0.1, logMax - logMin)));
+          const tickAng = Math.PI - arcSpan + atmoFrac * (arcSpan * 2);
+          const rIn = arcR - 1.5 * dpr;
+          const rOut = arcR + 7.5 * dpr;
+          ctx.strokeStyle = aboveAtmo ? 'rgba(164, 232, 255, 0.65)' : col(0.42);
+          ctx.lineWidth = 1.25 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(tickAng) * rIn, cy + Math.sin(tickAng) * rIn);
+          ctx.lineTo(cx + Math.cos(tickAng) * rOut, cy + Math.sin(tickAng) * rOut);
+          ctx.stroke();
+        }
       }
 
       const flankGap = (isCompactHud ? 8 : 14) * dpr;
@@ -23560,10 +24151,11 @@
           if (!bp || bp[2] > 1.0) continue;
           if (bp[0] < 36 * dpr || bp[0] > w - 36 * dpr || bp[1] < (safeTop + 68) * dpr || bp[1] > h - 78 * dpr) continue;
           const align = this.shipFwd[0] * bc.dir[0] + this.shipFwd[1] * bc.dir[1] + this.shipFwd[2] * bc.dir[2];
-          const isLocking = this.warpLockEnabled && this.shipWarpLockKey === bc.key && this.shipWarpLockTimer > 0.02;
+          const clrBc = (ws && ws.active) ? { ok: true, reason: '' } : this.checkWarpClearance(bc.dir[0], bc.dir[1], bc.dir[2], bc.key);
+          const isLocking = this.warpLockEnabled && clrBc.ok && this.shipWarpLockKey === bc.key && this.shipWarpLockTimer > 0.02;
           const lockPct = isLocking ? Math.min(100, Math.round((this.shipWarpLockTimer / 1.15) * 100)) : 0;
           const alignedNav = align > 0.96;
-          ctx.globalAlpha = navAlpha * (isLocking || showWarpDestTag ? 0.98 : (alignedNav ? 0.88 : 0.56));
+          ctx.globalAlpha = navAlpha * (!clrBc.ok ? (alignedNav ? 0.48 : 0.26) : (isLocking || showWarpDestTag ? 0.98 : (alignedNav ? 0.88 : 0.56)));
           ctx.strokeStyle = bc.color;
           ctx.lineWidth = (isLocking || showWarpDestTag ? 1.65 : (alignedNav ? 1.35 : 1.0)) * dpr;
           const ds = (isLocking || showWarpDestTag ? 6.2 : (alignedNav ? 5.0 : 3.8)) * dpr;
@@ -23583,10 +24175,267 @@
           const distStr = bc.auDist < 0.01 ? '0.003 AU' : `${bc.auDist.toFixed(bc.auDist < 2 ? 2 : 1)} AU`;
           const labelStr = isLocking
             ? `WARP LOCK · ${bc.name.toUpperCase()} ${lockPct}%`
-            : (this.warpLockEnabled && alignedNav && this.shipSpeedMph <= 65000 && shipAltHud > 0.35
-              ? `${bc.name.toUpperCase()} · ACCEL > ${unitSystem === 'km' ? '105k KM/H' : '65k MPH'}`
-              : `${bc.name.toUpperCase()} · ${distStr}`);
+            : (!clrBc.ok && alignedNav && this.warpLockEnabled
+              ? `${bc.name.toUpperCase()} · ${clrBc.reason === 'atmo' ? 'EXIT ATMOSPHERE' : 'OCCLUDED'}`
+              : (this.warpLockEnabled && clrBc.ok && alignedNav && this.shipSpeedMph <= 65000 && shipAltHud > 0.35
+                ? `${bc.name.toUpperCase()} · ACCEL > ${unitSystem === 'km' ? '105k KM/H' : '65k MPH'}`
+                : `${bc.name.toUpperCase()} · ${distStr}`));
           ctx.fillText(labelStr, flipBc ? bp[0] - (ds + 7 * dpr) : bp[0] + (ds + 7 * dpr), bp[1]);
+        }
+        ctx.restore();
+      }
+
+      // 5C. In-Engine 3D Star Wars Laser Bolts, Cockpit Muzzle Flash, Dual-Contrast Brackets, Lead-Pip, Chevrons & Shockwaves!
+      if (this.drill && this.drill.active) {
+        const d = this.drill;
+        const cpx = this.camPos[0], cpy = this.camPos[1], cpz = this.camPos[2];
+        const mRel = this.vpRelMat;
+        const rBodyKmD = (this.body && this.body.radiusKm) || 6371;
+        const shipSpdU = (this.shipSpeedMph * 0.00044704) / rBodyKmD;
+        const svx = this.shipVelDir[0] * shipSpdU, svy = this.shipVelDir[1] * shipSpdU, svz = this.shipVelDir[2] * shipSpdU;
+        ctx.save();
+
+        // 0. Cockpit Canopy Muzzle Flash (illuminates lower-left / lower-right glass on cannon fire!)
+        if (d.muzzleFlash > 0.02) {
+          const mf = d.muzzleFlash;
+          const mfx = w * (0.5 + d.muzzleSide * 0.30);
+          const mfy = h * 0.92;
+          const mfr = Math.min(w, h) * 0.28 * (0.65 + 0.35 * mf);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const mfg = ctx.createRadialGradient(mfx, mfy, 2, mfx, mfy, mfr);
+          mfg.addColorStop(0.0, `rgba(225, 248, 255, ${(0.34 * mf).toFixed(3)})`);
+          mfg.addColorStop(0.45, `rgba(90, 200, 255, ${(0.14 * mf).toFixed(3)})`);
+          mfg.addColorStop(1.0, 'rgba(60, 160, 255, 0)');
+          ctx.fillStyle = mfg;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
+
+        // 1. Fast, Rigid, Pure-White Glowing Laser Bolts (inline clip-space projection + fixed rod length, ZERO black outline or wobble!)
+        const nearEpsB = 1e-5;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'butt';
+        for (let i = 0; i < d.bolts.length; i++) {
+          const b = d.bolts[i];
+          const hx = b.x - cpx, hy = b.y - cpy, hz = b.z - cpz;
+          const bLen = 0.0036; // Fixed rigid bolt rod length (never stretches or wobbles)
+          const tx = hx - b.dx * bLen, ty = hy - b.dy * bLen, tz = hz - b.dz * bLen;
+          let ax = mRel[0]*tx + mRel[4]*ty + mRel[8]*tz + mRel[12];
+          let ay = mRel[1]*tx + mRel[5]*ty + mRel[9]*tz + mRel[13];
+          let aw = mRel[3]*tx + mRel[7]*ty + mRel[11]*tz + mRel[15];
+          let bx = mRel[0]*hx + mRel[4]*hy + mRel[8]*hz + mRel[12];
+          let by = mRel[1]*hx + mRel[5]*hy + mRel[9]*hz + mRel[13];
+          let bw = mRel[3]*hx + mRel[7]*hy + mRel[11]*hz + mRel[15];
+          if (aw < nearEpsB && bw < nearEpsB) continue;
+          if (aw < nearEpsB) { const tC = (nearEpsB - aw) / Math.max(1e-9, bw - aw); ax += (bx - ax) * tC; ay += (by - ay) * tC; aw = nearEpsB; }
+          else if (bw < nearEpsB) { const tC = (nearEpsB - bw) / Math.max(1e-9, aw - bw); bx += (ax - bx) * tC; by += (ay - by) * tC; bw = nearEpsB; }
+          const x0 = (ax / aw * 0.5 + 0.5) * w, y0 = (0.5 - ay / aw * 0.5) * h;
+          const x1 = (bx / bw * 0.5 + 0.5) * w, y1 = (0.5 - by / bw * 0.5) * h;
+          const distSc = Math.max(0.85, Math.min(1.45, 0.018 / Math.max(0.004, bw)));
+          // Soft pure-white outer glow bloom
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.lineWidth = 4.6 * distSc * dpr;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          // Tight crisp white-ice halo
+          ctx.strokeStyle = 'rgba(242, 250, 255, 0.66)';
+          ctx.lineWidth = 2.2 * distSc * dpr;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          // Rigid solid incandescent white core
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.15 * distSc * dpr;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. Crisp Anamorphic Impact Lens Flare (cleanly masks asteroid cleavage split — zero cartoon rings!)
+        if (d.blasts && d.blasts.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < d.blasts.length; i++) {
+            const bl = d.blasts[i];
+            const bp = project3D(mRel, bl.x - cpx, bl.y - cpy, bl.z - cpz, w, h, _projOut, 1e-4);
+            if (!bp || bp[2] > 1.0) continue;
+            const u = 1 - bl.life / bl.maxLife;
+            const env = Math.pow(Math.max(0, 1 - u), 1.65);
+            const distB = Math.hypot(bl.x - cpx, bl.y - cpy, bl.z - cpz) || 0.01;
+            const coreR = Math.max(14 * dpr, Math.min(w * 0.14, (bl.r / distB) * h * 1.45)) * (0.75 + u * 0.55);
+            // Soft incandescent starburst core (covers cleavage seam cleanly!)
+            const cg = ctx.createRadialGradient(bp[0], bp[1], 0, bp[0], bp[1], coreR);
+            cg.addColorStop(0.0, `rgba(255, 255, 255, ${(env * 0.96).toFixed(3)})`);
+            cg.addColorStop(0.28, bl.isSat ? `rgba(195, 240, 255, ${(env * 0.62).toFixed(3)})` : `rgba(255, 238, 205, ${(env * 0.62).toFixed(3)})`);
+            cg.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath(); ctx.arc(bp[0], bp[1], coreR, 0, Math.PI * 2); ctx.fill();
+            // Crisp horizontal anamorphic lens flare streak
+            const flen = Math.min(w * 0.30, coreR * 4.4);
+            const fg = ctx.createLinearGradient(bp[0] - flen, bp[1], bp[0] + flen, bp[1]);
+            fg.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+            fg.addColorStop(0.35, bl.isSat ? `rgba(180, 236, 255, ${(env * 0.42).toFixed(3)})` : `rgba(255, 244, 224, ${(env * 0.40).toFixed(3)})`);
+            fg.addColorStop(0.5, `rgba(255, 255, 255, ${(env * 0.92).toFixed(3)})`);
+            fg.addColorStop(0.65, bl.isSat ? `rgba(180, 236, 255, ${(env * 0.42).toFixed(3)})` : `rgba(255, 244, 224, ${(env * 0.40).toFixed(3)})`);
+            fg.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+            ctx.strokeStyle = fg;
+            ctx.lineWidth = (2.2 * env + 0.6) * dpr;
+            ctx.beginPath(); ctx.moveTo(bp[0] - flen, bp[1]); ctx.lineTo(bp[0] + flen, bp[1]); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. Physical Satellite Nav Strobes + 3-Stage Progressive Center-Viewfinder Lock-On (ZERO passive enemy markers!)
+        let vfTgt = null, vfScreenDist = 78 * dpr, vfBpX = 0, vfBpY = 0, vfAngPx = 18 * dpr;
+        ctx.font = mono(8.0);
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+
+        for (let i = 0; i < d.targets.length; i++) {
+          const t = d.targets[i];
+          const rxT = t.x - cpx, ryT = t.y - cpy, rzT = t.z - cpz;
+          const distT = Math.hypot(rxT, ryT, rzT) || 1e-5;
+          const bp = project3D(mRel, rxT, ryT, rzT, w, h, _projOut, 1e-4);
+          if (!bp || bp[2] > 1.0) continue;
+
+          // Physical blinking red/green/white wingtip nav strobes on satellites (real spacecraft lighting, not HUD markers)
+          if (t.kind === 'sat') {
+            const strobePhase = ((this.simTime * 1.8 + t.seed) % 1.0);
+            if (strobePhase < 0.16) {
+              const rotS = this.buildRotMat3(t.rx, t.ry, t.rz);
+              const wxS = rotS[0], wyS = rotS[1], wzS = rotS[2];
+              const uxS = rotS[3], uyS = rotS[4], uzS = rotS[5];
+              const tips = [
+                [rxT - wxS * t.r * 2.74, ryT - wyS * t.r * 2.74, rzT - wzS * t.r * 2.74, '#ff453a'],
+                [rxT + wxS * t.r * 2.74, ryT + wyS * t.r * 2.74, rzT + wzS * t.r * 2.74, '#32ff7e'],
+                [rxT + uxS * t.r * 1.05, ryT + uyS * t.r * 1.05, rzT + uzS * t.r * 1.05, '#ffffff']
+              ];
+              for (let k = 0; k < 3; k++) {
+                const tp = project3D(mRel, tips[k][0], tips[k][1], tips[k][2], w, h, _projOut2, 1e-4);
+                if (tp && tp[2] <= 1.0) {
+                  ctx.fillStyle = tips[k][3];
+                  ctx.beginPath(); ctx.arc(tp[0], tp[1], 2.0 * dpr, 0, Math.PI * 2); ctx.fill();
+                }
+              }
+            }
+          }
+
+          // Track target inside the center viewfinder for 3-stage progressive lock-on
+          const sDist = Math.hypot(bp[0] - cx, bp[1] - cy);
+          if (sDist < vfScreenDist) {
+            vfScreenDist = sDist;
+            vfTgt = t;
+            vfBpX = bp[0];
+            vfBpY = bp[1];
+            vfAngPx = Math.max(11 * dpr, Math.min(34 * dpr, (t.r / distT) * h * 0.96));
+          }
+        }
+
+        // Advance 3-stage center-viewfinder lock timer
+        const dtVf = Math.min(0.05, this._lastHudDt || 0.016);
+        if (vfTgt && vfTgt === d.lockTarget) {
+          d.lockTime = Math.min(1.6, (d.lockTime || 0) + dtVf);
+        } else if (vfTgt) {
+          d.lockTarget = vfTgt;
+          d.lockTime = dtVf;
+        } else {
+          d.lockTime = Math.max(0, (d.lockTime || 0) - dtVf * 2.8);
+          if (d.lockTime <= 0.001) d.lockTarget = null;
+        }
+
+        // 4. 3-Stage Progressive Viewfinder Lock-On Brackets (slight -> medium -> full opacity, tightening inward each stage!)
+        if (vfTgt && d.lockTime >= 0.08) {
+          const stage = d.lockTime >= 1.10 ? 3 : (d.lockTime >= 0.55 ? 2 : 1);
+          d.lockStage = stage;
+          const lockAlpha = stage === 3 ? 1.0 : (stage === 2 ? 0.72 : 0.36);
+          const padScale = stage === 3 ? 1.0 : (stage === 2 ? 1.24 : 1.56);
+          const rBox = vfAngPx * padScale;
+          const cLen = Math.max(6 * dpr, rBox * 0.38);
+          const xL = vfBpX - rBox, xR = vfBpX + rBox, yT = vfBpY - rBox, yB = vfBpY + rBox;
+
+          ctx.strokeStyle = `rgba(255, 255, 255, ${lockAlpha.toFixed(2)})`;
+          ctx.lineWidth = (stage === 3 ? 1.85 : (stage === 2 ? 1.45 : 1.15)) * dpr;
+          ctx.beginPath();
+          ctx.moveTo(xL, yT + cLen); ctx.lineTo(xL, yT); ctx.lineTo(xL + cLen, yT);
+          ctx.moveTo(xR - cLen, yT); ctx.lineTo(xR, yT); ctx.lineTo(xR, yT + cLen);
+          ctx.moveTo(xR, yB - cLen); ctx.lineTo(xR, yB); ctx.lineTo(xR - cLen, yB);
+          ctx.moveTo(xL + cLen, yB); ctx.lineTo(xL, yB); ctx.lineTo(xL, yB - cLen);
+          ctx.stroke();
+
+          // Stage 2+: subtle inner reticle ticks
+          if (stage >= 2) {
+            const tk = 3.5 * dpr;
+            ctx.beginPath();
+            ctx.moveTo(vfBpX, yT - tk); ctx.lineTo(vfBpX, yT + tk * 0.5);
+            ctx.moveTo(vfBpX, yB - tk * 0.5); ctx.lineTo(vfBpX, yB + tk);
+            ctx.moveTo(xL - tk, vfBpY); ctx.lineTo(xL + tk * 0.5, vfBpY);
+            ctx.moveTo(xR - tk * 0.5, vfBpY); ctx.lineTo(xR + tk, vfBpY);
+            ctx.stroke();
+          }
+
+          // Stage 3 (Full Lock): crisp 3D velocity lead-pip!
+          if (stage === 3) {
+            const rxL = vfTgt.x - cpx, ryL = vfTgt.y - cpy, rzL = vfTgt.z - cpz;
+            const dL = Math.hypot(rxL, ryL, rzL) || 0.01;
+            const rvxL = vfTgt.vx - svx, rvyL = vfTgt.vy - svy, rvzL = vfTgt.vz - svz;
+            const tLead = Math.min(0.45, dL / 0.42);
+            const lp = project3D(mRel, rxL + rvxL * tLead, ryL + rvyL * tLead, rzL + rvzL * tLead, w, h, _projOut2, 1e-4);
+            if (lp && lp[2] <= 1.0) {
+              const onPip = Math.hypot(lp[0] - cx, lp[1] - cy) < 16 * dpr;
+              ctx.strokeStyle = onPip ? 'rgba(130, 252, 206, 0.96)' : 'rgba(255, 255, 255, 0.85)';
+              ctx.lineWidth = 1.25 * dpr;
+              ctx.setLineDash([2 * dpr, 3 * dpr]);
+              ctx.beginPath(); ctx.moveTo(vfBpX, vfBpY); ctx.lineTo(lp[0], lp[1]); ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.beginPath(); ctx.arc(lp[0], lp[1], 4.8 * dpr, 0, Math.PI * 2); ctx.stroke();
+            }
+          }
+        } else {
+          d.lockStage = 0;
+        }
+
+        // 5. Crisp 140ms Diagonal X Hit-Marker around Center Crosshair
+        if (d.hitMarkerT > 0.005) {
+          const hmA = Math.min(1, d.hitMarkerT / 0.14);
+          ctx.strokeStyle = `rgba(255, 255, 255, ${hmA.toFixed(2)})`;
+          ctx.lineWidth = 1.8 * dpr;
+          const rIn = 5.5 * dpr, rOut = 12.5 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(cx - rOut, cy - rOut); ctx.lineTo(cx - rIn, cy - rIn);
+          ctx.moveTo(cx + rOut, cy - rOut); ctx.lineTo(cx + rIn, cy - rIn);
+          ctx.moveTo(cx + rOut, cy + rOut); ctx.lineTo(cx + rIn, cy + rIn);
+          ctx.moveTo(cx - rOut, cy + rOut); ctx.lineTo(cx - rIn, cy + rIn);
+          ctx.stroke();
+        }
+
+        // 6. Active Combo Multiplier Badge + Decaying Timer Bar
+        if (d.mult > 1 && d.comboTimer > 0) {
+          const cFrac = Math.max(0, Math.min(1, d.comboTimer / 3.8));
+          ctx.font = mono(11.5);
+          ctx.fillStyle = '#9cf6ff';
+          ctx.fillText(`×${d.mult} COMBO`, cx, cy - 68 * dpr);
+          const bwC = 58 * dpr;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.fillRect(cx - bwC * 0.5, cy - 58 * dpr, bwC, 2.4 * dpr);
+          ctx.fillStyle = '#74f6ce';
+          ctx.fillRect(cx - bwC * 0.5, cy - 58 * dpr, bwC * cFrac, 2.4 * dpr);
+        }
+
+        // 7. Wave / Debris Squall Announcement Banner
+        if (d.waveBannerT > 0.02 && d.waveBannerText) {
+          const ba = Math.min(1, d.waveBannerT / 0.35);
+          ctx.font = sans(13);
+          ctx.fillStyle = `rgba(226, 246, 255, ${(ba * 0.92).toFixed(2)})`;
+          ctx.fillText(d.waveBannerText, cx, cy - 96 * dpr);
+        }
+
+        // 8. Floating 3D Hit Score Popups
+        ctx.font = mono(10.5);
+        for (let i = 0; i < d.popups.length; i++) {
+          const pp = d.popups[i];
+          const bp = project3D(mRel, pp.x - cpx, pp.y - cpy, pp.z - cpz, w, h, _projOut, 1e-4);
+          if (!bp || bp[2] > 1.0) continue;
+          const a = Math.max(0, pp.life / pp.maxLife);
+          ctx.fillStyle = `rgba(240, 252, 255, ${a.toFixed(2)})`;
+          ctx.fillText(pp.text, bp[0], bp[1] - (1 - a) * 26 * dpr);
         }
         ctx.restore();
       }
@@ -24442,6 +25291,628 @@
       }
 
       ctx.restore();
+    }
+
+    // =========================================================================
+    // IN-ENGINE 3D ORBITAL ASTEROID & SATELLITE LASER DRILL (EASTER EGG)
+    // =========================================================================
+    startAsteroidDrill() {
+      if (this.disintegrated) this.resetEarth();
+      if (this.mode !== 'survey') {
+        this.setMode('survey');
+      }
+      // Place USC Gideus cleanly in high orbit (~550 mi on Earth) over a guaranteed sunlit continental coastline (never flat open ocean!), pitched -22° so the richly textured continents, swirling clouds & glowing curved atmosphere limb fill the lower viewport!
+      const b = this.body || SOLAR_BODIES.earth;
+      const rBodyKm = b.radiusKm || 6371;
+      const orbAltMiles = Math.max(380, Math.min(760, (rBodyKm * 0.14) / 1.60934));
+      const scenicDir = (typeof this.findScenicCoastalSpawn === 'function') ? this.findScenicCoastalSpawn().dir : null;
+      const drillDir = scenicDir || this.spawnBeaconDir || [0.46, 0.36, 0.81];
+      this.initSurveyShip(true, drillDir, orbAltMiles);
+      // Pitch nose downward (-22°) so continents, mountains, swirling cloud bands & curved blue atmospheric limb frame the endless asteroid belt!
+      {
+        const pAng = -0.38, cp = Math.cos(pAng), sp = Math.sin(pAng);
+        const fx0 = this.shipFwd[0], fy0 = this.shipFwd[1], fz0 = this.shipFwd[2];
+        const ux0 = this.shipUp[0], uy0 = this.shipUp[1], uz0 = this.shipUp[2];
+        this.shipFwd = [fx0 * cp + ux0 * sp, fy0 * cp + uy0 * sp, fz0 * cp + uz0 * sp];
+        this.shipUp  = [-fx0 * sp + ux0 * cp, -fy0 * sp + uy0 * cp, -fz0 * sp + uz0 * cp];
+        this.shipVelDir = [...this.shipFwd];
+      }
+      this.shipSpeedMph = 1150;
+      this.shipTargetMph = 1150;
+      this.syncGearFromSpeed(1150);
+
+      const d = this.drill;
+      d.active = true;
+      d.score = 0;
+      d.wave = 1;
+      d.kills = 0;
+      d.hits = 0;
+      d.maxHits = 3;
+      d.hitInvuln = 2.0;
+      d.gameOver = false;
+      d.combo = 0;
+      d.mult = 1;
+      d.comboTimer = 0;
+      d.lockTarget = null;
+      d.lockTime = 0;
+      d.lockStage = 0;
+      d.muzzleFlash = 0;
+      d.hitMarkerT = 0;
+      d.waveBannerT = 1.6;
+      d.waveBannerText = 'SECTOR 1 · ENDLESS BELT';
+      d.midWaveDone = false;
+      d.targets = [];
+      d.bolts = [];
+      d.popups = [];
+      d.debris = [];
+      d.blasts = [];
+      d.fireCd = 0;
+      d.waveTimer = 0;
+      d.holdFire = false;
+      this.windshieldCracks = [];
+      this.spawnDrillWave(1);
+      document.body.classList.add('drill-mode');
+      document.getElementById('drillHud')?.classList.remove('hidden');
+      document.getElementById('drillGameOver')?.classList.add('hidden');
+      this.syncDrillHud();
+      this.needsRender = true;
+    }
+
+    stopAsteroidDrill() {
+      const d = this.drill;
+      if (!d || !d.active) return;
+      d.active = false;
+      d.gameOver = false;
+      d.hits = 0;
+      d.kills = 0;
+      d.combo = 0; d.mult = 1; d.comboTimer = 0;
+      d.lockTarget = null; d.lockTime = 0; d.lockStage = 0;
+      d.targets.length = 0;
+      d.bolts.length = 0;
+      d.popups.length = 0;
+      if (d.debris) d.debris.length = 0;
+      if (d.blasts) d.blasts.length = 0;
+      d.holdFire = false;
+      this.windshieldCracks = [];
+      document.body.classList.remove('drill-mode');
+      document.getElementById('drillHud')?.classList.add('hidden');
+      document.getElementById('drillGameOver')?.classList.add('hidden');
+      this.needsRender = true;
+    }
+
+    addDrillWindshieldCracks(hitNum) {
+      // Exact same realistic, perimeter-hugging hairline fracture style as crush-pressure cracks!
+      if (!this.windshieldCracks) this.windshieldCracks = [];
+      const minCenterDist = hitNum >= 3 ? 0.25 : (hitNum === 2 ? 0.29 : 0.32);
+      const targetAlpha = hitNum >= 3 ? 0.72 : (hitNum === 2 ? 0.60 : 0.50);
+      const nNew = hitNum >= 3 ? 2 : 1;
+
+      // On Hit 2+, also grow 1 delicate branch off an existing perimeter crack
+      if (hitNum >= 2 && this.windshieldCracks.length > 0) {
+        const parent = this.windshieldCracks[this.windshieldCracks.length - 1];
+        if (parent && parent.pts.length >= 3 && parent.branches.length < 2) {
+          const pivotIdx = 1 + Math.floor(Math.random() * (parent.pts.length - 2));
+          const [px0, py0] = parent.pts[pivotIdx];
+          const [pxPrev, pyPrev] = parent.pts[pivotIdx - 1];
+          const parentAng = Math.atan2(py0 - pyPrev, px0 - pxPrev);
+          const sideSign = parent.branches.length === 0 ? (Math.random() < 0.5 ? -1 : 1) : -parent.branches[0].sideSign;
+          let bAng = parentAng + sideSign * (0.42 + Math.random() * 0.48);
+          const bPts = [[px0, py0]];
+          let bx = px0, by = py0;
+          for (let bi = 0; bi < 3; bi++) {
+            bAng += (Math.random() - 0.5) * 0.32;
+            const bLen = 0.013 + Math.random() * 0.018;
+            const nxB = bx + Math.cos(bAng) * bLen, nyB = by + Math.sin(bAng) * bLen;
+            if (Math.hypot(nxB - 0.5, nyB - 0.5) < minCenterDist) break;
+            bx = nxB; by = nyB;
+            bPts.push([bx, by]);
+          }
+          if (bPts.length >= 2) parent.branches.push({ atSeg: pivotIdx, sideSign, pts: bPts, growT: 0 });
+        }
+      }
+
+      for (let c = 0; c < nNew; c++) {
+        const edge = Math.floor(Math.random() * 4);
+        let sx = 0, sy = 0, baseAng = 0;
+        if (edge === 0) { sx = 0.10 + Math.random() * 0.80; sy = 0.0; baseAng = Math.PI * 0.5 + (Math.random() - 0.5) * 0.72; }
+        else if (edge === 1) { sx = 0.10 + Math.random() * 0.80; sy = 1.0; baseAng = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.72; }
+        else if (edge === 2) { sx = 0.0; sy = 0.12 + Math.random() * 0.76; baseAng = (Math.random() - 0.5) * 0.72; }
+        else { sx = 1.0; sy = 0.12 + Math.random() * 0.76; baseAng = Math.PI + (Math.random() - 0.5) * 0.72; }
+        const pts = [[sx, sy]];
+        let cxP = sx, cyP = sy, angP = baseAng;
+        const nSeg = 4 + Math.floor(Math.random() * 3);
+        for (let si = 0; si < nSeg; si++) {
+          angP += (Math.random() - 0.5) * 0.40;
+          const segLen = 0.016 + Math.random() * 0.022;
+          const nxP = cxP + Math.cos(angP) * segLen;
+          const nyP = cyP + Math.sin(angP) * segLen;
+          if (Math.hypot(nxP - 0.5, nyP - 0.5) < minCenterDist) break;
+          cxP = nxP; cyP = nyP;
+          pts.push([cxP, cyP]);
+        }
+        this.windshieldCracks.push({
+          pts, branches: [], growT: 0,
+          alpha: targetAlpha, maxAlpha: targetAlpha
+        });
+      }
+      this.sound.playGlassCrack(0.55 + hitNum * 0.14);
+    }
+
+    syncDrillHud() {
+      const d = this.drill;
+      const sEl = document.getElementById('drillScore');
+      const bEl = document.getElementById('drillBest');
+      const wEl = document.getElementById('drillWave');
+      const hEl = document.getElementById('drillHull');
+      const lEl = document.getElementById('drillLeft');
+      if (sEl) sEl.textContent = d.score.toLocaleString();
+      if (bEl) bEl.textContent = d.best.toLocaleString();
+      if (wEl) wEl.textContent = `${d.wave}`;
+      if (hEl) hEl.textContent = `${Math.max(0, d.maxHits - d.hits)}/${d.maxHits}`;
+      if (lEl) lEl.textContent = `${d.kills || 0}`;
+    }
+
+    createDrillTarget(kind, tier, farAhead = false) {
+      const d = this.drill;
+      const sector = d.wave || 1;
+      const sx = this.shipPos[0], sy = this.shipPos[1], sz = this.shipPos[2];
+      const fx = this.shipFwd[0], fy = this.shipFwd[1], fz = this.shipFwd[2];
+      const rx = this.shipRight[0], ry = this.shipRight[1], rz = this.shipRight[2];
+      const ux = this.shipUp[0], uy = this.shipUp[1], uz = this.shipUp[2];
+      const rBodyKmW = (this.body && this.body.radiusKm) || 6371;
+      const shipSpdU = (this.shipSpeedMph * 0.00044704) / rBodyKmW;
+
+      // Rich cinematic depth spread: looming foreground/midground + dense distant belt horizon!
+      const dist = farAhead ? (0.048 + Math.random() * 0.034) : (0.016 + Math.random() * 0.064);
+      const az = (Math.random() - 0.5) * (farAhead ? 1.55 : 2.15);
+      const el = (Math.random() - 0.5) * (farAhead ? 0.78 : 1.05);
+      const ca = Math.cos(az) * Math.cos(el), sa = Math.sin(az) * Math.cos(el), se = Math.sin(el);
+      const dx = fx * ca + rx * sa + ux * se;
+      const dy = fy * ca + ry * sa + uy * se;
+      const dz = fz * ca + rz * sa + uz * se;
+      const px = sx + dx * dist, py = sy + dy * dist, pz = sz + dz * dist;
+
+      let archetype = kind === 'sat' ? 'sat' : 'rock';
+      if (kind === 'asteroid') {
+        const rA = Math.random();
+        if (rA < 0.18) archetype = 'iron';
+        else if (rA < 0.34) archetype = 'dart';
+        else if (rA > 0.86) archetype = 'magma';
+        else archetype = 'rock';
+      }
+      const waveMul = 1 + Math.min(1.4, (sector - 1) * 0.12);
+      const baseSpd = archetype === 'dart' ? 0.0110
+        : (archetype === 'sat' ? 0.0038
+          : (archetype === 'iron' ? 0.0028 : (tier === 3 ? 0.0034 : (tier === 2 ? 0.0052 : 0.0072))));
+      const spd = baseSpd * waveMul * (0.80 + Math.random() * 0.42);
+
+      let vx, vy, vz;
+      if (archetype === 'dart' || (kind === 'asteroid' && Math.random() < 0.48)) {
+        const aimX = sx + this.shipVelDir[0] * shipSpdU * 2.4 + (Math.random() - 0.5) * 0.018;
+        const aimY = sy + this.shipVelDir[1] * shipSpdU * 2.4 + (Math.random() - 0.5) * 0.018;
+        const aimZ = sz + this.shipVelDir[2] * shipSpdU * 2.4 + (Math.random() - 0.5) * 0.018;
+        let ix = aimX - px, iy = aimY - py, iz = aimZ - pz;
+        const il = Math.hypot(ix, iy, iz) || 1;
+        vx = (ix / il) * spd; vy = (iy / il) * spd; vz = (iz / il) * spd;
+      } else {
+        let ix = Math.random() - 0.5, iy = Math.random() - 0.5, iz = Math.random() - 0.5;
+        const il = Math.hypot(ix, iy, iz) || 1;
+        vx = (ix / il) * spd; vy = (iy / il) * spd; vz = (iz / il) * spd;
+      }
+
+      const r = archetype === 'sat' ? 0.00145
+        : (archetype === 'dart' ? 0.00095
+          : (archetype === 'iron' ? (0.0028 + Math.random() * 0.0014)
+            : (tier === 3 ? (0.0022 + Math.random() * 0.0018) : (tier === 2 ? 0.00155 : 0.00095))));
+      const hp = archetype === 'iron' ? (tier >= 3 ? 3 : 2) : 1;
+      const shapeRoll = Math.random();
+      const meshKind = (archetype === 'dart' || shapeRoll > 0.76) ? 'slab' : 'shard';
+      const sxA = meshKind === 'slab' ? 1.28 : (shapeRoll < 0.25 ? 1.52 : (0.90 + Math.random() * 0.38));
+      const syA = meshKind === 'slab' ? 0.44 : (shapeRoll < 0.25 ? 0.62 : (0.76 + Math.random() * 0.32));
+      const szA = meshKind === 'slab' ? 1.08 : (0.82 + Math.random() * 0.36);
+
+      const col = archetype === 'sat' ? [0.94, 0.76, 0.30]
+        : (archetype === 'iron' ? [0.68, 0.71, 0.78]
+          : (archetype === 'dart' ? [0.72, 0.92, 1.05]
+            : (archetype === 'magma' ? [0.24, 0.21, 0.22]
+              : (Math.random() < 0.5 ? [0.58, 0.48, 0.40] : [0.38, 0.36, 0.34]))));
+      const baseHeat = archetype === 'magma' ? 0.52 : 0;
+      return {
+        kind, archetype, tier: archetype === 'dart' ? 1 : tier, r,
+        hp, maxHp: hp, meshKind, sx: sxA, sy: syA, sz: szA,
+        lumpy: archetype === 'iron' ? 0.36 : (0.24 + Math.random() * 0.16),
+        satType: Math.random() < 0.5 ? 0 : 1,
+        x: px, y: py, z: pz, vx, vy, vz,
+        rx: Math.random() * 6.28, ry: Math.random() * 6.28, rz: Math.random() * 6.28,
+        vrx: (Math.random() - 0.5) * 1.6, vry: (Math.random() - 0.5) * 1.6, vrz: (Math.random() - 0.5) * 1.6,
+        seed: 1.5 + Math.random() * 40,
+        col,
+        viscous: archetype === 'sat' ? 0.62 : (archetype === 'iron' ? 0.72 : (archetype === 'dart' ? 0.05 : 0.0)),
+        heat: baseHeat, baseHeat,
+        splitDir: null, splitFlat: 0
+      };
+    }
+
+    spawnDrillWave(waveNum) {
+      const d = this.drill;
+      d.wave = waveNum;
+      d.waveBannerT = 1.65;
+      d.waveBannerText = `SECTOR ${waveNum} · ENDLESS BELT`;
+      const nAst = 34;
+      const nSat = 3;
+      for (let i = 0; i < nAst; i++) {
+        const tierRoll = Math.random();
+        const tier = tierRoll < 0.58 ? 3 : (tierRoll < 0.85 ? 2 : 1);
+        d.targets.push(this.createDrillTarget('asteroid', tier, false));
+      }
+      for (let i = 0; i < nSat; i++) d.targets.push(this.createDrillTarget('sat', 1, false));
+      this.syncDrillHud();
+    }
+
+    fireDrillLaser() {
+      const d = this.drill;
+      if (!d || !d.active || d.gameOver || d.fireCd > 0 || this.paused) return;
+      d.fireCd = 0.105;
+      d.cannonSide = -d.cannonSide;
+      d.muzzleFlash = 1.0;
+      d.muzzleSide = d.cannonSide;
+      // Subtle twin-cannon micro-recoil on cockpit frame
+      this.shipBufPitch = (this.shipBufPitch || 0) + 0.0014;
+      this.shipBufRoll  = (this.shipBufRoll  || 0) - d.cannonSide * 0.0011;
+
+      const sx = this.shipPos[0], sy = this.shipPos[1], sz = this.shipPos[2];
+      const fx = this.shipFwd[0], fy = this.shipFwd[1], fz = this.shipFwd[2];
+      const rx = this.shipRight[0], ry = this.shipRight[1], rz = this.shipRight[2];
+      const ux = this.shipUp[0], uy = this.shipUp[1], uz = this.shipUp[2];
+      const offR = d.cannonSide * 0.00064;
+      const offU = -0.00030;
+      const offF = 0.00058;
+      const bx = sx + rx * offR + ux * offU + fx * offF;
+      const by = sy + ry * offR + uy * offU + fy * offF;
+      const bz = sz + rz * offR + uz * offU + fz * offF;
+
+      // Dynamic boresight convergence: snap convergence distance to nearest target within 4 deg of crosshair!
+      let convDist = 0.032;
+      let bestCos = 0.997;
+      for (let i = 0; i < d.targets.length; i++) {
+        const t = d.targets[i];
+        const ox = t.x - sx, oy = t.y - sy, oz = t.z - sz;
+        const od = Math.hypot(ox, oy, oz) || 1;
+        const c = (ox * fx + oy * fy + oz * fz) / od;
+        if (c > bestCos && od > 0.004 && od < 0.085) {
+          bestCos = c;
+          convDist = od;
+        }
+      }
+      const tx = sx + fx * convDist, ty = sy + fy * convDist, tz = sz + fz * convDist;
+      let dx = tx - bx, dy = ty - by, dz = tz - bz;
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      dx /= dl; dy /= dl; dz /= dl;
+
+      // Inherit ship velocity so rigid high-velocity bolts always track true to the crosshair at any speed!
+      const rBodyKmF = (this.body && this.body.radiusKm) || 6371;
+      const shipSpdU = (this.shipSpeedMph * 0.00044704) / rBodyKmF;
+      const spd = 0.42;
+      d.bolts.push({
+        x: bx, y: by, z: bz,
+        vx: dx * spd + this.shipVelDir[0] * shipSpdU,
+        vy: dy * spd + this.shipVelDir[1] * shipSpdU,
+        vz: dz * spd + this.shipVelDir[2] * shipSpdU,
+        dx, dy, dz,
+        age: 0, side: d.cannonSide,
+        life: 0.45
+      });
+      this.sound.playDrillLaser(d.cannonSide);
+      this.needsRender = true;
+    }
+
+    stepAsteroidDrill(dt) {
+      const d = this.drill;
+      if (!d || !d.active || d.gameOver) return;
+      if (d.fireCd > 0) d.fireCd = Math.max(0, d.fireCd - dt);
+      if (d.hitInvuln > 0) d.hitInvuln = Math.max(0, d.hitInvuln - dt);
+      if (d.muzzleFlash > 0) d.muzzleFlash = Math.max(0, d.muzzleFlash - dt * 13.0);
+      if (d.hitMarkerT > 0) d.hitMarkerT = Math.max(0, d.hitMarkerT - dt);
+      if (d.waveBannerT > 0) d.waveBannerT = Math.max(0, d.waveBannerT - dt);
+      if (d.comboTimer > 0) {
+        d.comboTimer -= dt;
+        if (d.comboTimer <= 0) { d.combo = 0; d.mult = 1; d.comboTimer = 0; }
+      }
+      if (d.holdFire || this.keys['Space']) this.fireDrillLaser();
+
+      const sx = this.shipPos[0], sy = this.shipPos[1], sz = this.shipPos[2];
+      const fx = this.shipFwd[0], fy = this.shipFwd[1], fz = this.shipFwd[2];
+      const rx = this.shipRight[0], ry = this.shipRight[1], rz = this.shipRight[2];
+      const ux = this.shipUp[0], uy = this.shipUp[1], uz = this.shipUp[2];
+
+      // Helper: point-to-segment distance for exact satellite solar-wing capsule hitboxes!
+      const distPtSeg = (px, py, pz, ax, ay, az, bx, by, bz) => {
+        const abx = bx - ax, aby = by - ay, abz = bz - az;
+        const ab2 = abx * abx + aby * aby + abz * abz || 1e-12;
+        const u = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / ab2));
+        return Math.hypot(px - (ax + abx * u), py - (ay + aby * u), pz - (az + abz * u));
+      };
+
+      // 1. Advance 3D asteroids & satellites + active leash + ship collision
+      for (let i = d.targets.length - 1; i >= 0; i--) {
+        const t = d.targets[i];
+        t.x += t.vx * dt; t.y += t.vy * dt; t.z += t.vz * dt;
+        t.rx += t.vrx * dt; t.ry += t.vry * dt; t.rz += t.vrz * dt;
+        if (t.heat > (t.baseHeat || 0)) t.heat = Math.max(t.baseHeat || 0, t.heat - dt * 0.22);
+        const rP = Math.hypot(t.x, t.y, t.z) || 1;
+        if (rP < 1.018) { const sc = 1.018 / rP; t.x *= sc; t.y *= sc; t.z *= sc; }
+
+        const ox = t.x - sx, oy = t.y - sy, oz = t.z - sz;
+        const od = Math.hypot(ox, oy, oz) || 1e-6;
+        const fwdDot = ox * fx + oy * fy + oz * fz;
+        // Endless 3D Belt Recycling: any asteroid that falls behind or past outer horizon smoothly streams back ahead into your flight corridor!
+        if (od > 0.088 || (fwdDot < -0.022 && od > 0.026)) {
+          const rD = 0.052 + Math.random() * 0.030;
+          const azW = (Math.random() - 0.5) * 1.65, elW = (Math.random() - 0.5) * 0.82;
+          const caW = Math.cos(azW) * Math.cos(elW), saW = Math.sin(azW) * Math.cos(elW), seW = Math.sin(elW);
+          t.x = sx + (fx * caW + rx * saW + ux * seW) * rD;
+          t.y = sy + (fy * caW + ry * saW + uy * seW) * rD;
+          t.z = sz + (fz * caW + rz * saW + uz * seW) * rD;
+          if (t === d.lockTarget) { d.lockTarget = null; d.lockTime = 0; d.lockStage = 0; }
+        }
+
+        // Ship-to-target collision check (bus + wing capsule for sats, tight visual sphere for rocks)
+        if (d.hitInvuln <= 0) {
+          let hitShip = false;
+          if (t.kind === 'sat') {
+            const rotS = this.buildRotMat3(t.rx, t.ry, t.rz);
+            const wSpan = t.r * 2.65;
+            const dWing = distPtSeg(sx, sy, sz, t.x - rotS[0]*wSpan, t.y - rotS[1]*wSpan, t.z - rotS[2]*wSpan, t.x + rotS[0]*wSpan, t.y + rotS[1]*wSpan, t.z + rotS[2]*wSpan);
+            hitShip = (od < t.r * 0.90 + 0.00060) || (dWing < t.r * 0.45 + 0.00055);
+          } else {
+            hitShip = od < t.r * 1.05 + 0.00065;
+          }
+          if (hitShip) {
+            d.hits++;
+            d.hitInvuln = 1.9;
+            d.combo = 0; d.mult = 1; d.comboTimer = 0;
+            this.shipBounceShake = Math.min(1.0, (this.shipBounceShake || 0) + 0.85);
+            this.sound.playDrillBlast(3, t.kind === 'sat');
+            this.sound.playHullStrain(0.85);
+            this.addDrillWindshieldCracks(d.hits);
+            t.vx += (ox / od) * 0.015; t.vy += (oy / od) * 0.015; t.vz += (oz / od) * 0.015;
+            this.syncDrillHud();
+            if (d.hits >= d.maxHits) {
+              d.gameOver = true;
+              d.holdFire = false;
+              const goSub = document.getElementById('drillGameOverSub');
+              if (goSub) goSub.textContent = `SCORE ${d.score.toLocaleString()} · SECTOR ${d.wave}`;
+              document.getElementById('sideDock')?.classList.add('is-collapsed');
+              document.getElementById('drillGameOver')?.classList.remove('hidden');
+              return;
+            }
+          }
+        }
+      }
+
+      // 2. Advance 3D white laser bolts with nearest-hit sorting & true satellite wing capsule hitboxes!
+      for (let i = d.bolts.length - 1; i >= 0; i--) {
+        const b = d.bolts[i];
+        const prevX = b.x, prevY = b.y, prevZ = b.z;
+        b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+        b.age = (b.age || 0) + dt;
+        b.life -= dt;
+        if (b.life <= 0) { d.bolts.splice(i, 1); continue; }
+
+        let hitIdx = -1, bestU = 2.0, hitCrit = false;
+        const abx = b.x - prevX, aby = b.y - prevY, abz = b.z - prevZ;
+        const ab2 = abx * abx + aby * aby + abz * abz || 1e-12;
+        for (let j = 0; j < d.targets.length; j++) {
+          const t = d.targets[j];
+          const u = Math.max(0, Math.min(1, ((t.x - prevX) * abx + (t.y - prevY) * aby + (t.z - prevZ) * abz) / ab2));
+          if (u >= bestU) continue;
+          const cxB = prevX + abx * u, cyB = prevY + aby * u, czB = prevZ + abz * u;
+          if (t.kind === 'sat') {
+            const dBus = Math.hypot(t.x - cxB, t.y - cyB, t.z - czB);
+            if (dBus <= t.r * 0.98) { hitIdx = j; bestU = u; hitCrit = true; continue; }
+            const rotS = this.buildRotMat3(t.rx, t.ry, t.rz);
+            const wSpan = t.r * 2.70;
+            const dWing = distPtSeg(cxB, cyB, czB, t.x - rotS[0]*wSpan, t.y - rotS[1]*wSpan, t.z - rotS[2]*wSpan, t.x + rotS[0]*wSpan, t.y + rotS[1]*wSpan, t.z + rotS[2]*wSpan);
+            if (dWing <= t.r * 0.56) { hitIdx = j; bestU = u; hitCrit = false; }
+          } else {
+            const dist = Math.hypot(t.x - cxB, t.y - cyB, t.z - czB);
+            if (dist <= t.r * 1.18 + 0.00018) { hitIdx = j; bestU = u; hitCrit = false; }
+          }
+        }
+        if (hitIdx >= 0) {
+          d.bolts.splice(i, 1);
+          d.hitMarkerT = 0.14;
+          const tgt = d.targets[hitIdx];
+          tgt.hp = (tgt.hp || 1) - 1;
+          if (tgt.hp > 0) {
+            // Non-lethal armor hit on heavy iron boulder -> molten spark flash + armor ring!
+            tgt.heat = 1.05;
+            d.comboTimer = Math.min(3.8, (d.comboTimer || 0) + 0.65);
+            this.sound.playDrillBlast(1, false);
+            for (let sp = 0; sp < 8; sp++) {
+              const spv = 0.006 + Math.random() * 0.012;
+              this.spawnParticle(tgt.x, tgt.y, tgt.z, (Math.random()-0.5)*spv*2, (Math.random()-0.5)*spv*2, (Math.random()-0.5)*spv*2, 1.0, 0.82, 0.48, 0.9, tgt.r*0.45, 2.0, 0.35, 4200, 0, 0);
+            }
+            continue;
+          }
+
+          d.targets.splice(hitIdx, 1);
+          if (tgt === d.lockTarget) { d.lockTarget = null; d.lockTime = 0; d.lockStage = 0; }
+          const isSat = tgt.kind === 'sat';
+          d.kills = (d.kills || 0) + 1;
+          d.combo++;
+          d.comboTimer = 3.8;
+          d.mult = d.combo >= 30 ? 8 : (d.combo >= 22 ? 6 : (d.combo >= 15 ? 5 : (d.combo >= 10 ? 4 : (d.combo >= 6 ? 3 : (d.combo >= 3 ? 2 : 1)))));
+          const basePts = isSat ? (hitCrit ? 350 : 250) : (tgt.archetype === 'dart' ? 150 : (tgt.archetype === 'iron' ? 120 : (tgt.tier === 3 ? 25 : (tgt.tier === 2 ? 50 : 100))));
+          const pts = basePts * d.mult;
+          d.score += pts;
+          if (d.score > d.best) {
+            d.best = d.score;
+            try { localStorage.setItem('globastrike_asteroids_best', String(d.best)); } catch (_) {}
+          }
+          // Destroying a derelict satellite repairs +1 Hull & removes oldest windshield crack!
+          let popLabel = isSat ? `+${pts}${hitCrit ? ' CRIT' : ' SAT'}` : `+${pts}${d.mult > 1 ? ` ×${d.mult}` : ''}`;
+          if (isSat && d.hits > 0) {
+            d.hits = Math.max(0, d.hits - 1);
+            if (this.windshieldCracks && this.windshieldCracks.length > 0) this.windshieldCracks.shift();
+            popLabel = `+${pts} · +1 HULL`;
+          }
+          d.popups.push({ x: tgt.x, y: tgt.y, z: tgt.z, text: popLabel, life: 0.95, maxLife: 0.95 });
+          // Crisp anamorphic lens flare covers the cleavage split cleanly (cheap & cinematic!)
+          d.blasts.push({ x: tgt.x, y: tgt.y, z: tgt.z, r: tgt.r, isSat, life: 0.24, maxLife: 0.24 });
+          if (d.blasts.length > 8) d.blasts.shift();
+          this.sound.playDrillBlast(tgt.tier, isSat);
+
+          // Lightweight crisp spark specks (lens flare does the heavy visual masking!)
+          const fCol = isSat ? [0.76, 0.94, 1.0] : [1.0, 0.90, 0.72];
+          for (let sp = 0; sp < (isSat ? 8 : 5); sp++) {
+            const spv = (0.006 + Math.random() * 0.015);
+            const sxv = (Math.random() - 0.5) * 2, syv = (Math.random() - 0.5) * 2, szv = (Math.random() - 0.5) * 2;
+            const sl = Math.hypot(sxv, syv, szv) || 1;
+            this.spawnParticle(
+              tgt.x, tgt.y, tgt.z,
+              tgt.vx * 0.4 + (sxv / sl) * spv, tgt.vy * 0.4 + (syv / sl) * spv, tgt.vz * 0.4 + (szv / sl) * spv,
+              fCol[0], fCol[1], fCol[2],
+              0.85, tgt.r * 0.45, 2.0, 0.35 + Math.random() * 0.35, 4400, 0.0, 0
+            );
+          }
+
+          // Spawn tumbling 3D spacecraft debris on satellite kill!
+          if (isSat && d.debris) {
+            const parts = [
+              { mesh: 'cube', sx: tgt.r*0.52, sy: tgt.r*0.026, sz: tgt.r*0.44, col: [0.09, 0.28, 0.76], heat: 0.45, viscous: 0.61 },
+              { mesh: 'cube', sx: tgt.r*0.52, sy: tgt.r*0.026, sz: tgt.r*0.44, col: [0.09, 0.28, 0.76], heat: 0.45, viscous: 0.61 },
+              { mesh: 'cube', sx: tgt.r*0.42, sy: tgt.r*0.38,  sz: tgt.r*0.52, col: [0.94, 0.76, 0.30], heat: 0.88, viscous: 0.62 },
+              { mesh: 'disc', sx: tgt.r*0.42, sy: tgt.r*0.10,  sz: tgt.r*0.42, col: [0.92, 0.95, 0.99], heat: 0.35, viscous: 0.62 }
+            ];
+            for (let pi = 0; pi < parts.length; pi++) {
+              const p = parts[pi];
+              const ka = (Math.random() - 0.5) * 0.016, kb = (Math.random() - 0.5) * 0.016, kc = (Math.random() - 0.5) * 0.016;
+              d.debris.push({
+                ...p, x: tgt.x, y: tgt.y, z: tgt.z,
+                vx: tgt.vx * 0.6 + ka, vy: tgt.vy * 0.6 + kb, vz: tgt.vz * 0.6 + kc,
+                rx: tgt.rx, ry: tgt.ry, rz: tgt.rz,
+                vrx: (Math.random() - 0.5) * 5.2, vry: (Math.random() - 0.5) * 5.2, vrz: (Math.random() - 0.5) * 5.2,
+                seed: tgt.seed + pi * 3.1, life: 2.2 + Math.random() * 1.1
+              });
+            }
+            while (d.debris.length > 24) d.debris.shift();
+          }
+
+          // Split 3D asteroid cleanly in half with glowing molten cleavage face (uDeform + uCrushDir)!
+          if (!isSat && tgt.tier > 1) {
+            const nextTier = tgt.tier - 1;
+            const nextR = nextTier === 2 ? tgt.r * 0.64 : tgt.r * 0.60;
+            let px = b.dy * 0.5 - b.dz * 0.5, py = b.dz * 0.5 - b.dx * 0.5, pz = b.dx * 0.5 - b.dy * 0.5;
+            const pl = Math.hypot(px, py, pz) || 1;
+            px /= pl; py /= pl; pz /= pl;
+            for (const sgn of [-1, 1]) {
+              const kick = 0.0038 + (3 - nextTier) * 0.0020;
+              d.targets.push({
+                kind: 'asteroid', archetype: tgt.archetype, tier: nextTier, r: nextR,
+                hp: tgt.archetype === 'iron' && nextTier >= 2 ? 2 : 1,
+                maxHp: tgt.archetype === 'iron' && nextTier >= 2 ? 2 : 1,
+                meshKind: nextTier === 1 ? 'slab' : tgt.meshKind,
+                sx: tgt.sx, sy: tgt.sy, sz: tgt.sz, lumpy: tgt.lumpy,
+                x: tgt.x + px * nextR * 0.9 * sgn,
+                y: tgt.y + py * nextR * 0.9 * sgn,
+                z: tgt.z + pz * nextR * 0.9 * sgn,
+                vx: tgt.vx * 0.85 + px * kick * sgn + (Math.random() - 0.5) * 0.0014,
+                vy: tgt.vy * 0.85 + py * kick * sgn + (Math.random() - 0.5) * 0.0014,
+                vz: tgt.vz * 0.85 + pz * kick * sgn + (Math.random() - 0.5) * 0.0014,
+                rx: tgt.rx + sgn * 0.6, ry: tgt.ry - sgn * 0.4, rz: tgt.rz + sgn * 0.8,
+                vrx: (Math.random() - 0.5) * 2.8, vry: (Math.random() - 0.5) * 2.8, vrz: (Math.random() - 0.5) * 2.8,
+                seed: tgt.seed + sgn * 7.3,
+                col: tgt.col, viscous: tgt.viscous,
+                heat: 1.05, baseHeat: tgt.baseHeat || 0,
+                splitDir: [-px * sgn, -py * sgn, -pz * sgn], splitFlat: 0.42
+              });
+            }
+          }
+          this.syncDrillHud();
+        }
+      }
+
+      // 3. Advance 3D spacecraft debris, shockwave blasts & score popups
+      if (d.debris) {
+        for (let i = d.debris.length - 1; i >= 0; i--) {
+          const db = d.debris[i];
+          db.x += db.vx * dt; db.y += db.vy * dt; db.z += db.vz * dt;
+          db.rx += db.vrx * dt; db.ry += db.vry * dt; db.rz += db.vrz * dt;
+          db.heat = Math.max(0, db.heat - dt * 0.35);
+          db.life -= dt;
+          if (db.life <= 0) d.debris.splice(i, 1);
+        }
+      }
+      if (d.blasts) {
+        for (let i = d.blasts.length - 1; i >= 0; i--) {
+          d.blasts[i].life -= dt;
+          if (d.blasts[i].life <= 0) d.blasts.splice(i, 1);
+        }
+      }
+      for (let i = d.popups.length - 1; i >= 0; i--) {
+        d.popups[i].life -= dt;
+        if (d.popups[i].life <= 0) d.popups.splice(i, 1);
+      }
+
+      // Endless Field Sector Escalation & Continuous Forward Replenishment (fly forever, stays cheap!)
+      const nextSector = 1 + Math.floor((d.kills || 0) / 15);
+      if (nextSector > d.wave) {
+        d.wave = nextSector;
+        d.waveBannerT = 1.6;
+        d.waveBannerText = `SECTOR ${d.wave} · DEEP BELT`;
+        this.syncDrillHud();
+      }
+      const desiredTotal = Math.min(46, 36 + Math.floor((d.wave - 1) * 2));
+      if (d.targets.length < desiredTotal) {
+        let satCount = 0;
+        for (let k = 0; k < d.targets.length; k++) if (d.targets[k].kind === 'sat') satCount++;
+        const needSat = satCount < 3 && Math.random() < 0.14;
+        const tierRoll = Math.random();
+        const tier = tierRoll < 0.55 ? 3 : (tierRoll < 0.85 ? 2 : 1);
+        d.targets.push(this.createDrillTarget(needSat ? 'sat' : 'asteroid', tier, true));
+      }
+      this._lastHudDt = dt;
+    }
+
+    getSystemMapData() {
+      const bodies = [];
+      for (let i = 0; i < SOLAR_ORDER.length; i++) {
+        const k = SOLAR_ORDER[i];
+        const b = SOLAR_BODIES[k];
+        if (!b) continue;
+        let sites = [];
+        if (k === this.bodyKey) {
+          sites = (this.impactSites || []).map(s => ({ dir: s.dir, craterKm: s.craterKm, label: s.label || '' }));
+        } else if (this.worldStates && this.worldStates[k] && this.worldStates[k].impactSites) {
+          sites = this.worldStates[k].impactSites.map(s => ({ dir: s.dir, craterKm: s.craterKm, label: s.label || '' }));
+        }
+        const elJ = J2000_ORBITAL_ELEMENTS[b.parent || k] || J2000_ORBITAL_ELEMENTS.earth;
+        bodies.push({
+          key: k, name: b.name, subtitle: b.subtitle || '',
+          kind: b.kind || 'terrestrial', parent: b.parent || null,
+          orbitAU: b.orbitAU || 0, orbitAng: b.orbitAng || 0,
+          inclDeg: elJ.inclDeg, nodeDeg: elJ.nodeDeg,
+          radiusKm: b.radiusKm || 6371,
+          navColor: b.navColor || '#9ad8ff',
+          hasRings: !!b.hasRings,
+          ringInner: b.ringInner || 1.24, ringOuter: b.ringOuter || 2.34,
+          sites,
+          flightPath: this.flightHistoryByBody[k] || []
+        });
+      }
+      return {
+        bodies,
+        currentBodyKey: this.bodyKey,
+        inSurvey: this.mode === 'survey',
+        shipPos: this.shipPos ? [this.shipPos[0], this.shipPos[1], this.shipPos[2]] : [0, 0, 1.2],
+        shipFwd: this.shipFwd ? [this.shipFwd[0], this.shipFwd[1], this.shipFwd[2]] : [0, 0, -1],
+        legs: this.interplanetaryLegs || [],
+        simTime: this.simTime || 0,
+        physTime: this.physTime || 0,
+        realTimeMode: !!this.realTimeMode,
+        physScale: this.physScale || 60
+      };
     }
 
     getTelemetry() {
@@ -25839,8 +27310,14 @@
     if (bodySelect && bodySelect.value !== destKey) bodySelect.value = destKey;
     if (pauseBodySelect && pauseBodySelect.value !== destKey) pauseBodySelect.value = destKey;
     if (sim.mode === 'survey' && destKey !== sim.bodyKey) {
-      setActiveLeftDrawer(null);
-      sim.startWarpTransit(destKey);
+      const started = sim.startWarpTransit(destKey);
+      if (started) {
+        setActiveLeftDrawer(null);
+      } else {
+        if (bodySelect) bodySelect.value = sim.bodyKey;
+        if (pauseBodySelect) pauseBodySelect.value = sim.bodyKey;
+        return;
+      }
     } else {
       sim.setBody(destKey, false);
     }
@@ -26509,6 +27986,9 @@
     }
   } catch (_) {}
 
+  const controlsDesktopTable = document.getElementById('controlsDesktopTable');
+  const controlsMobileTable  = document.getElementById('controlsMobileTable');
+
   function setMobileControls(on, fromUser = false) {
     mobileControlsEnabled = !!on;
     if (fromUser) {
@@ -26517,7 +27997,10 @@
     }
     document.body.classList.toggle('mobile-controls', mobileControlsEnabled);
     if (prefMobileControls) prefMobileControls.setAttribute('aria-checked', mobileControlsEnabled ? 'true' : 'false');
-    if (fromUser && typeof syncTutorialSpotlight === 'function') syncTutorialSpotlight();
+    controlsDesktopTable?.classList.toggle('hidden', mobileControlsEnabled);
+    controlsMobileTable?.classList.toggle('hidden', !mobileControlsEnabled);
+    if (fromUser && typeof renderTutorialStep === 'function' && activeTutorial) renderTutorialStep();
+    else if (fromUser && typeof syncTutorialSpotlight === 'function') syncTutorialSpotlight();
     sim.needsRender = true;
   }
   setMobileControls(mobileControlsEnabled, false);
@@ -26881,7 +28364,9 @@
 
   function openPauseMenu() {
     if (pauseMenuOpen) return;
+    if (sim.drill && sim.drill.active && sim.drill.gameOver) sim.stopAsteroidDrill();
     pauseMenuOpen = true;
+    document.body.classList.add('pause-open');
     wasPausedBeforeMenu = sim.paused;
     const prePauseLabel = wasPausedBeforeMenu
       ? 'Paused · 0 fps'
@@ -26902,6 +28387,7 @@
   function closePauseMenu(forceResume = false) {
     if (!pauseMenuOpen) return;
     pauseMenuOpen = false;
+    document.body.classList.remove('pause-open');
     pauseOverlay?.classList.add('hidden');
     setPaused(forceResume ? false : wasPausedBeforeMenu);
     syncPanelFabs();
@@ -27110,10 +28596,10 @@
       return {
         label: 'FLIGHT TUTORIAL',
         steps: [
-          { title: 'Pick a Drop Zone', desc: touchUI ? 'Tap anywhere on Earth (or a crater pin) to set your Drop Zone, then tap the green Fly button to launch the USC Gideus.' : 'Click anywhere on Earth (or a crater pin) to set your Drop Zone, then press the green Fly button to launch the USC Gideus.' },
-          { title: 'Throttle & 5-Gear Drive', desc: touchUI ? 'Tap + on the bottom Flight Deck to climb Gears 1–5. Tap − or × to slow down. Once out in deep space, accelerate freely.' : 'Press W or + on the bottom Flight Deck to climb Gears 1–5. Press S or − to slow down. Once clear of gravity in deep space, accelerate freely.' },
-          { title: 'Steer, Roll & Level', desc: touchUI ? 'Drag anywhere on screen to steer, bank with the Roll buttons on the right of the Flight Deck, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys (or drag on screen), roll with A / D, and tap L to flatten the horizon.' },
-          { title: 'Call an Orbital Strike', desc: touchUI ? 'Open Strike on the left, tap Choose Target, tap terrain to aim, then tap Strike on the floating pill above the Flight Deck.' : 'Open Strike on the left, click Choose Target, click terrain to aim, then click Strike on the bottom bar.' }
+          { title: 'Pick a Drop Zone', desc: touchUI ? 'Tap anywhere on Earth to set your Drop Zone, then tap the green Fly button to launch the USC Gideus.' : 'Click anywhere on Earth to set your Drop Zone, then click the green Fly button to launch the USC Gideus.' },
+          { title: 'Throttle & 5-Gear Drive', desc: touchUI ? 'Tap + on the bottom Flight Deck to climb Gears 1–5. Tap − to slow down, or × to stop. In deep space, accelerate freely.' : 'Press W to climb Gears 1–5, S to slow down, and X to stop. Once clear of gravity in deep space, accelerate freely.' },
+          { title: 'Steer, Roll & Level', desc: touchUI ? 'Drag anywhere on screen to steer, bank with the Roll buttons on the right of the Flight Deck, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys, roll with A and D, and press L to flatten the horizon.' },
+          { title: 'Call an Orbital Strike', desc: touchUI ? 'Tap Strike on the left, tap Choose Target, tap terrain to aim, then tap Strike on the floating pill above the Flight Deck.' : 'Click Strike on the left, click Choose Target, click terrain to aim, then click Strike on the bottom bar.' }
         ]
       };
     }
@@ -27383,6 +28869,37 @@
     }
   }
   document.getElementById('btnPauseQuit')?.addEventListener('click', returnToTitleScreen);
+  window.__globastrikeSound = sim.sound;
+  window.__globastrikeGetMapData = () => sim.getSystemMapData();
+  document.getElementById('btnOpenSystemMap')?.addEventListener('click', () => {
+    if (typeof window.__globastrikeOpenSystemMap === 'function') {
+      window.__globastrikeOpenSystemMap();
+    }
+  });
+  document.getElementById('btnLaunchAsteroids')?.addEventListener('click', () => {
+    closePauseMenu(true);
+    setActiveLeftDrawer(null);
+    sim.startAsteroidDrill();
+    setModePills('survey');
+  });
+  document.getElementById('btnDrillExit')?.addEventListener('click', () => {
+    sim.stopAsteroidDrill();
+  });
+  document.getElementById('btnDrillRetry')?.addEventListener('click', () => {
+    sim.startAsteroidDrill();
+  });
+  document.getElementById('btnDrillGoExit')?.addEventListener('click', () => {
+    sim.stopAsteroidDrill();
+  });
+  const btnDrillFire = document.getElementById('btnDrillFire');
+  if (btnDrillFire) {
+    const startF = (e) => { e.preventDefault(); e.stopPropagation(); sim.drill.holdFire = true; sim.fireDrillLaser(); btnDrillFire.classList.add('is-active'); };
+    const endF = () => { sim.drill.holdFire = false; btnDrillFire.classList.remove('is-active'); };
+    btnDrillFire.addEventListener('pointerdown', startF);
+    btnDrillFire.addEventListener('pointerup', endF);
+    btnDrillFire.addEventListener('pointercancel', endF);
+    btnDrillFire.addEventListener('pointerleave', endF);
+  }
 
   // Unified 4-Tab Side Dock Collapse & Rail Tab Toggles
   document.getElementById('btnCollapseLeft')?.addEventListener('click', () => setActiveLeftDrawer(null));
@@ -27418,19 +28935,49 @@
   const playPauseLabel = document.getElementById('playPauseLabel');
   const btnStepEl      = document.getElementById('btnStep');
   const prefSpeed      = document.getElementById('prefSpeed');
+  const btnTimeTicker  = document.getElementById('btnTimeTicker');
+  const timeTickerLabel = document.getElementById('timeTickerLabel');
+  const TIME_PRESETS = [
+    { scale: 1,    label: 'Real 1×',  real: true  },
+    { scale: 10,   label: '10×',      real: false },
+    { scale: 60,   label: 'Game 60×', real: false },
+    { scale: 250,  label: '250×',     real: false },
+    { scale: 1000, label: '1000×',    real: false }
+  ];
 
   function syncSpeedUI() {
-    if (!prefSpeed) return;
-    prefSpeed.querySelectorAll('.pref-seg-btn').forEach(btn => {
-      const v = parseFloat(btn.dataset.speed);
-      btn.classList.toggle('is-active', Math.abs(v - sim.timeScale) < 0.02);
-    });
+    const s = sim.physScale || 60;
+    const isReal = s <= 1.05;
+    sim.realTimeMode = isReal;
+    sim.timeScale = s;
+    if (prefSpeed) {
+      prefSpeed.querySelectorAll('.pref-seg-btn').forEach(btn => {
+        const v = parseFloat(btn.dataset.speed);
+        btn.classList.toggle('is-active', Math.abs(v - s) <= Math.max(0.5, s * 0.02));
+      });
+    }
+    const activeP = TIME_PRESETS.find(p => Math.abs(p.scale - s) <= Math.max(0.5, s * 0.02)) || TIME_PRESETS[2];
+    if (timeTickerLabel) timeTickerLabel.textContent = activeP.label;
+    btnTimeTicker?.classList.toggle('is-realtime', isReal);
   }
 
   function setSimTimeScale(s) {
+    sim.physScale = s;
     sim.timeScale = s;
+    sim.realTimeMode = s <= 1.05;
     syncSpeedUI();
+    sim.needsRender = true;
+    if (sim.realTimeMode && sim.onImpactEvent) {
+      sim.onImpactEvent('REAL-TIME 1:1 · TRUE PHYSICAL TIME & LUNAR DISTANCES');
+    }
   }
+
+  btnTimeTicker?.addEventListener('click', () => {
+    const s = sim.physScale || 60;
+    const curIdx = TIME_PRESETS.findIndex(p => Math.abs(p.scale - s) <= Math.max(0.5, s * 0.02));
+    const next = TIME_PRESETS[((curIdx < 0 ? 2 : curIdx) + 1) % TIME_PRESETS.length];
+    setSimTimeScale(next.scale);
+  });
 
   prefSpeed?.addEventListener('click', (e) => {
     const btn = e.target.closest('.pref-seg-btn');
@@ -27502,6 +29049,7 @@
       e.preventDefault();
       if (legalVisible) { closeLegalModal(); return; }
       if (impactDetailsOpen) { closeImpactDetailsModal(); return; }
+      if (sim.drill && sim.drill.active) { sim.stopAsteroidDrill(); return; }
       if (splashVisible) { dismissSplash(false); return; }
       if (pauseMenuOpen) { closePauseMenu(false); return; }
       if (resetOtherConfirmEl && !resetOtherConfirmEl.classList.contains('hidden')) { hideResetOtherConfirm(); return; }
@@ -27530,6 +29078,11 @@
       if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight' ||
           code === 'KeyA' || code === 'KeyD' || code === 'KeyW' || code === 'KeyS' || code === 'KeyX' || code === 'Space') {
         e.preventDefault();
+        if (code === 'Space' && sim.drill && sim.drill.active) {
+          sim.fireDrillLaser();
+          sim.keys[code] = true;
+          return;
+        }
         if (!e.repeat && code === 'KeyW') sim.throttleStepUp();
         if (!e.repeat && code === 'KeyS') sim.throttleStepDown();
         if (!e.repeat && code === 'KeyX') sim.engageAirbrakeStop();
@@ -27977,7 +29530,9 @@
     }
     if (wasSurvey) {
       if (dragMoved <= tapThresh && e && e.type === 'pointerup') {
-        if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed') {
+        if (sim.drill && sim.drill.active) {
+          sim.fireDrillLaser();
+        } else if (sim.surveyStrikeState === 'targeting' || sim.surveyStrikeState === 'armed') {
           const aim = sim.raycastSurveyPoint(e.clientX, e.clientY);
           if (aim) sim.pickSurveyStrikeTarget(aim);
         } else {
