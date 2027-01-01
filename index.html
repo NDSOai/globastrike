@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=81" />
+  <link rel="stylesheet" href="style.css?v=84" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -569,14 +569,14 @@
 
                 <div class="tel-controls" aria-label="Telemetry Overlays and Navigation">
                   <div class="tel-ctrl-row">
-                    <span>Thermal FLIR</span>
-                    <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal FLIR View">
+                    <span>Thermal</span>
+                    <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal View">
                       <span class="pref-thumb"></span>
                     </button>
                   </div>
                   <div class="tel-ctrl-row">
-                    <span>Impact Pins</span>
-                    <button id="telPins" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Impact Pins">
+                    <span>View Impacts</span>
+                    <button id="telPins" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle View Impacts">
                       <span class="pref-thumb"></span>
                     </button>
                   </div>
@@ -587,8 +587,8 @@
                     </button>
                   </div>
                   <div class="tel-ctrl-row">
-                    <span>Space Nav</span>
-                    <button id="telSpaceNav" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Space Nav Tags and Warp">
+                    <span>Planet Warp View</span>
+                    <button id="telSpaceNav" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Planet Warp View">
                       <span class="pref-thumb"></span>
                     </button>
                   </div>
@@ -1093,6 +1093,16 @@
 
                   <div class="pref-row">
                     <div class="pref-copy">
+                      <strong>Mobile Controls</strong>
+                      <span>On-screen roll &amp; level deck</span>
+                    </div>
+                    <button id="prefMobileControls" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Mobile Controls">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="pref-row">
+                    <div class="pref-copy">
                       <strong>Cinema Mode</strong>
                     </div>
                     <button id="prefCinema" class="pref-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Cinema Mode">
@@ -1346,7 +1356,7 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=18"></script>
-  <script src="sim.js?v=170"></script>
+  <script src="sound-engine.js?v=19"></script>
+  <script src="sim.js?v=174"></script>
 </body>
 </html>

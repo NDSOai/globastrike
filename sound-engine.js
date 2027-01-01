@@ -1982,6 +1982,13 @@
         this._lastJetsVol = jv;
         n.jetsBus.gain.setTargetAtTime(Math.max(0.0001, (jv / 100) * 0.78), now, 0.03);
       }
+      // Refresh non-custom gearMap slots once when tune changes so updateFlightSynth is zero-GC!
+      if (!Array.isArray(t.gearMap)) t.gearMap = [];
+      for (let g = 0; g <= 5; g++) {
+        if (!t.gearMap[g] || !t.gearMap[g].custom) {
+          t.gearMap[g] = computeAutoGearProfile(t, g);
+        }
+      }
       // Force immediate synth update on next tick so Sound Studio drags respond with zero lag
       this._synthAccum = 0.05;
     }
@@ -2100,12 +2107,12 @@
         const activeMix = Math.max(0, Math.min(1, this._activeMix));
         const idleOnly = 1.0 - activeMix;
 
-        // Resolve Per-Gear Profile (Custom override if user tuned this gear, otherwise smooth automatic progression!)
+        // Resolve Per-Gear Profile (zero-GC read from precomputed gearMap; fallback only if slot missing)
         const gearIdx = Math.max(0, Math.min(5, gear | 0));
-        const gSlot = (Array.isArray(tn.gearMap) && tn.gearMap[gearIdx] && tn.gearMap[gearIdx].custom)
+        const gSlot = (Array.isArray(tn.gearMap) && tn.gearMap[gearIdx])
           ? tn.gearMap[gearIdx]
           : computeAutoGearProfile(tn, gearIdx);
-        const nSlot = (Array.isArray(tn.gearMap) && tn.gearMap[0] && tn.gearMap[0].custom)
+        const nSlot = (Array.isArray(tn.gearMap) && tn.gearMap[0])
           ? tn.gearMap[0]
           : computeAutoGearProfile(tn, 0);
 

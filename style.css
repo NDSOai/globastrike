@@ -11,7 +11,7 @@
   --text-muted: rgba(255, 255, 255, 0.62);
 
   --surface-hairline: rgba(255, 255, 255, 0.09);
-  --glass-border: rgba(220, 240, 255, 0.16);
+  --glass-border: rgba(220, 240, 255, 0.12);
   --glass-border-subtle: rgba(220, 240, 255, 0.09);
   --radius-md: 16px;
   --hud-edge: 16px;
@@ -90,18 +90,15 @@ html, body {
   border-radius: 26px;
   pointer-events: auto;
   color: var(--text-primary);
-  --ptr-x: 35%;
-  --ptr-y: 16%;
   background: linear-gradient(180deg, rgba(22, 36, 56, 0.28), rgba(10, 18, 30, 0.40));
   backdrop-filter: blur(12px) saturate(150%);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
-  border: 1px solid rgba(228, 246, 255, 0.22);
+  border: 1px solid rgba(228, 246, 255, 0.13);
   box-shadow:
-    0 18px 48px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0.8px rgba(255, 255, 255, 0.36),
-    inset 0 -1.5px 3px rgba(150, 228, 255, 0.24),
-    inset 0 14px 28px rgba(215, 242, 255, 0.08),
-    inset 0 -14px 26px rgba(6, 12, 22, 0.16);
+    0 16px 42px rgba(0, 0, 0, 0.34),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
+    inset 0 12px 24px rgba(215, 242, 255, 0.05),
+    inset 0 -10px 20px rgba(6, 12, 22, 0.12);
   text-shadow: 0 1px 8px rgba(4, 10, 18, 0.52);
   overflow: hidden;
 }
@@ -111,13 +108,12 @@ html, body {
   background: linear-gradient(180deg, rgba(18, 30, 48, 0.48), rgba(10, 18, 30, 0.60));
   backdrop-filter: blur(14px) saturate(155%);
   -webkit-backdrop-filter: blur(14px) saturate(155%);
-  border-color: rgba(232, 248, 255, 0.26);
+  border-color: rgba(232, 248, 255, 0.15);
   box-shadow:
-    0 28px 72px rgba(0, 0, 0, 0.48),
-    inset 0 1px 1.2px rgba(255, 255, 255, 0.40),
-    inset 0 -1.5px 3px rgba(155, 232, 255, 0.26),
-    inset 0 18px 34px rgba(220, 245, 255, 0.09),
-    inset 0 -16px 28px rgba(5, 10, 18, 0.20);
+    0 24px 64px rgba(0, 0, 0, 0.44),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.24),
+    inset 0 14px 28px rgba(220, 245, 255, 0.06),
+    inset 0 -12px 22px rgba(5, 10, 18, 0.16);
 }
 
 .pane-surface {
@@ -127,27 +123,12 @@ html, body {
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(115% 75% at 50% 0%, rgba(230, 248, 255, 0.14), transparent 54%),
-    radial-gradient(95% 85% at 50% 54%, rgba(12, 20, 32, 0.12), rgba(10, 16, 26, 0.03) 86%, transparent 100%);
+    radial-gradient(115% 75% at 50% 0%, rgba(230, 248, 255, 0.10), transparent 52%),
+    radial-gradient(95% 85% at 50% 54%, rgba(12, 20, 32, 0.10), rgba(10, 16, 26, 0.02) 86%, transparent 100%);
 }
 
 .pane-surface::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: radial-gradient(
-    380px circle at var(--ptr-x) var(--ptr-y),
-    rgba(245, 252, 255, 0.54),
-    rgba(180, 230, 255, 0.16) 44%,
-    rgba(255, 255, 255, 0.05) 78%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0.88;
-  pointer-events: none;
+  content: none;
 }
 
 .glass-pane.is-stacked > .pane-surface::after {
@@ -226,11 +207,10 @@ html, body {
   background: linear-gradient(180deg, rgba(220, 242, 255, 0.16) 0%, rgba(16, 26, 40, 0.62) 55%, rgba(10, 18, 30, 0.72) 100%);
   backdrop-filter: blur(12px) saturate(140%);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(220, 242, 255, 0.18);
+  border: 1px solid rgba(220, 242, 255, 0.13);
   box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.34),
-    inset 0 1px 1px rgba(235, 248, 255, 0.26),
-    inset 0 -1.5px 3px rgba(130, 210, 235, 0.12);
+    0 8px 22px rgba(0, 0, 0, 0.30),
+    inset 0 0.5px 0 rgba(235, 248, 255, 0.18);
   color: var(--text-primary);
   cursor: pointer;
   outline: none;
@@ -517,7 +497,7 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
   backdrop-filter: blur(10px) saturate(130%);
   -webkit-backdrop-filter: blur(10px) saturate(130%);
   border: 1px solid var(--glass-border);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(235, 248, 255, 0.16);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26), inset 0 0.5px 0 rgba(235, 248, 255, 0.14);
 }
 
 /* ==========================================================================
@@ -590,9 +570,9 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
   flex-shrink: 0;
   padding: 0;
   border-radius: 50%;
-  background: linear-gradient(180deg, rgba(230, 248, 255, 0.16), rgba(160, 205, 232, 0.08));
-  border: 1px solid rgba(225, 244, 255, 0.20);
-  box-shadow: inset 0 1px 0.8px rgba(245, 252, 255, 0.28);
+  background: linear-gradient(180deg, rgba(230, 248, 255, 0.14), rgba(160, 205, 232, 0.06));
+  border: 1px solid rgba(225, 244, 255, 0.13);
+  box-shadow: inset 0 0.5px 0 rgba(245, 252, 255, 0.18);
   color: var(--text-secondary);
 }
 
@@ -1623,11 +1603,10 @@ body.survey-mode .survey-only-btn {
 /* Bright-World High-Contrast Optical Glass Scrim (Sun, Venus, Daytime Clouds) */
 body.bright-world .glass-pane {
   background: linear-gradient(180deg, rgba(7, 11, 19, 0.82), rgba(4, 7, 14, 0.90));
-  border-color: rgba(230, 245, 255, 0.22);
+  border-color: rgba(230, 245, 255, 0.15);
   box-shadow:
-    0 16px 42px rgba(0, 0, 0, 0.58),
-    inset 0 1px 0.8px rgba(242, 250, 255, 0.24),
-    inset 0 -1.5px 3px rgba(135, 212, 238, 0.12);
+    0 16px 42px rgba(0, 0, 0, 0.54),
+    inset 0 0.5px 0 rgba(242, 250, 255, 0.16);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72);
 }
 
@@ -1637,8 +1616,8 @@ body.bright-world .menu-pill-btn,
 body.bright-world .panel-fab,
 body.bright-world #btnWarpLock.warp-lock-pill {
   background: linear-gradient(180deg, rgba(7, 11, 19, 0.82), rgba(4, 7, 14, 0.90));
-  border-color: rgba(230, 245, 255, 0.22);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(242, 250, 255, 0.22);
+  border-color: rgba(230, 245, 255, 0.15);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.44), inset 0 0.5px 0 rgba(242, 250, 255, 0.15);
 }
 
 body.bright-world .brand-logo {
@@ -3354,9 +3333,9 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
   min-width: 36px;
   flex-shrink: 0;
   border-radius: 50%;
-  border: 1px solid rgba(225, 244, 255, 0.18);
-  background: linear-gradient(180deg, rgba(230, 248, 255, 0.14), rgba(160, 205, 232, 0.06));
-  box-shadow: inset 0 1px 0.8px rgba(242, 252, 255, 0.24);
+  border: 1px solid rgba(225, 244, 255, 0.13);
+  background: linear-gradient(180deg, rgba(230, 248, 255, 0.13), rgba(160, 205, 232, 0.05));
+  box-shadow: inset 0 0.5px 0 rgba(242, 252, 255, 0.16);
   color: rgba(230, 246, 255, 0.92);
   display: inline-flex;
   align-items: center;
@@ -3402,68 +3381,65 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
   color: #ffffff;
 }
 
-body.bright-world .touch-stick-zone,
-body.bright-world .touch-roll-cluster {
+body.bright-world .touch-stick-zone {
   background: linear-gradient(180deg, rgba(7, 11, 19, 0.78), rgba(4, 7, 14, 0.88));
   border-color: rgba(230, 245, 255, 0.26);
 }
 
-@media (pointer: coarse), (max-width: 820px) {
-  body.survey-mode .mobile-roll-zone {
-    display: inline-flex;
-  }
+/* Mobile Controls flight deck (auto-detected by device, always overridable in Settings) */
+body.mobile-controls.survey-mode .mobile-roll-zone {
+  display: inline-flex;
+}
 
-  /* Unified single-pill Flight Deck bar (centered on tablet/landscape, full-width on portrait phones!) */
-  body.survey-mode .survey-dock-wrap {
-    left: 50%;
-    right: auto;
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    transform: translateX(-50%);
-    max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-  }
+body.mobile-controls.survey-mode .survey-dock-wrap {
+  left: 50%;
+  right: auto;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
 
-  body.survey-mode .survey-dock {
-    overflow: visible;
-  }
+body.mobile-controls.survey-mode .survey-dock {
+  overflow: visible;
+}
 
-  /* Float [Strike | ×] cleanly as a centered contextual pill 8px above the Flight Deck bar -> ZERO 375px collision! */
-  body.survey-mode #dockStrikeGroup:not(.hidden) {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 8px);
-    transform: translateX(-50%);
-    padding: 4px;
-    border-radius: 999px;
-    background: linear-gradient(180deg, rgba(22, 36, 56, 0.42), rgba(10, 18, 30, 0.58));
-    backdrop-filter: blur(10px) saturate(150%);
-    -webkit-backdrop-filter: blur(10px) saturate(150%);
-    border: 1px solid rgba(228, 246, 255, 0.24);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0.8px rgba(255, 255, 255, 0.32);
-    z-index: 4;
-  }
+/* Float [Strike | ×] cleanly as a centered contextual pill 8px above the Flight Deck bar -> ZERO 375px collision! */
+body.mobile-controls.survey-mode #dockStrikeGroup:not(.hidden) {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 36, 56, 0.42), rgba(10, 18, 30, 0.58));
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  border: 1px solid rgba(228, 246, 255, 0.14);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.20);
+  z-index: 4;
+}
 
-  body.survey-mode #dockStrikeGroup > .dock-divider {
-    display: none;
-  }
+body.mobile-controls.survey-mode #dockStrikeGroup > .dock-divider {
+  display: none;
+}
 
-  body.survey-mode .flight-readout.speed-center {
-    min-width: 82px;
-  }
+body.mobile-controls.survey-mode .flight-readout.speed-center {
+  min-width: 82px;
 }
 
 @media (max-width: 540px) {
-  body.survey-mode .survey-dock-wrap {
+  body.mobile-controls.survey-mode .survey-dock-wrap {
     left: calc(10px + env(safe-area-inset-left, 0px));
     right: calc(10px + env(safe-area-inset-right, 0px));
     transform: none;
     max-width: none;
   }
 
-  body.survey-mode .survey-dock {
+  body.mobile-controls.survey-mode .survey-dock {
     width: 100%;
   }
 
-  body.survey-mode .survey-dock-inner {
+  body.mobile-controls.survey-mode .survey-dock-inner {
     width: 100%;
     justify-content: space-between;
     padding: 4px 6px;
