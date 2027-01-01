@@ -63,6 +63,7 @@ html, body {
   cursor: grab;
   touch-action: none;
   -webkit-touch-callout: none;
+  transform: translateZ(0);
 }
 
 #simCanvas:active {
@@ -80,25 +81,43 @@ html, body {
 }
 
 /* ==========================================================================
-   CORE GLASS PANE ARCHITECTURE
+   CORE GLASS PANE ARCHITECTURE (Glassed — Frutiger 2030 Optical Glass Spec)
+   Sculpted 3D inner cushion bevels, soft skylight specular rim, progressive
+   frosted mist condensation on stacked modals (.is-stacked), zero FBO overhead.
    ========================================================================== */
 .glass-pane {
   position: absolute;
-  border-radius: 22px;
+  border-radius: 26px;
   pointer-events: auto;
   color: var(--text-primary);
   --ptr-x: 35%;
   --ptr-y: 16%;
-  background: linear-gradient(180deg, rgba(11, 17, 27, 0.72), rgba(7, 11, 19, 0.82));
-  backdrop-filter: blur(7px) saturate(128%);
-  -webkit-backdrop-filter: blur(7px) saturate(128%);
-  border: 1px solid rgba(220, 240, 255, 0.15);
+  background: linear-gradient(180deg, rgba(22, 36, 56, 0.28), rgba(10, 18, 30, 0.40));
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid rgba(228, 246, 255, 0.22);
   box-shadow:
-    0 16px 42px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0.8px rgba(235, 248, 255, 0.20),
-    inset 0 -1.5px 3px rgba(135, 212, 238, 0.09);
-  text-shadow: 0 1px 6px rgba(4, 10, 18, 0.45);
+    0 18px 48px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0.8px rgba(255, 255, 255, 0.36),
+    inset 0 -1.5px 3px rgba(150, 228, 255, 0.24),
+    inset 0 14px 28px rgba(215, 242, 255, 0.08),
+    inset 0 -14px 26px rgba(6, 12, 22, 0.16);
+  text-shadow: 0 1px 8px rgba(4, 10, 18, 0.52);
   overflow: hidden;
+}
+
+.glass-pane.is-stacked {
+  border-radius: 28px;
+  background: linear-gradient(180deg, rgba(18, 30, 48, 0.48), rgba(10, 18, 30, 0.60));
+  backdrop-filter: blur(14px) saturate(155%);
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
+  border-color: rgba(232, 248, 255, 0.26);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.48),
+    inset 0 1px 1.2px rgba(255, 255, 255, 0.40),
+    inset 0 -1.5px 3px rgba(155, 232, 255, 0.26),
+    inset 0 18px 34px rgba(220, 245, 255, 0.09),
+    inset 0 -16px 28px rgba(5, 10, 18, 0.20);
 }
 
 .pane-surface {
@@ -107,7 +126,9 @@ html, body {
   border-radius: inherit;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(110% 72% at 50% 0%, rgba(215, 240, 255, 0.07), transparent 54%);
+  background:
+    radial-gradient(115% 75% at 50% 0%, rgba(230, 248, 255, 0.14), transparent 54%),
+    radial-gradient(95% 85% at 50% 54%, rgba(12, 20, 32, 0.12), rgba(10, 16, 26, 0.03) 86%, transparent 100%);
 }
 
 .pane-surface::before {
@@ -117,16 +138,46 @@ html, body {
   border-radius: inherit;
   padding: 1px;
   background: radial-gradient(
-    320px circle at var(--ptr-x) var(--ptr-y),
-    rgba(225, 244, 255, 0.32),
-    rgba(175, 222, 245, 0.09) 44%,
-    rgba(255, 255, 255, 0.02) 78%
+    380px circle at var(--ptr-x) var(--ptr-y),
+    rgba(245, 252, 255, 0.54),
+    rgba(180, 230, 255, 0.16) 44%,
+    rgba(255, 255, 255, 0.05) 78%
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  opacity: 0.78;
+  opacity: 0.88;
   pointer-events: none;
+}
+
+.glass-pane.is-stacked > .pane-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(110% 85% at 24% 16%, rgba(225, 244, 255, 0.14), transparent 56%),
+    radial-gradient(96% 92% at 50% 52%, rgba(16, 26, 40, 0.18), rgba(10, 16, 26, 0.08) 76%, transparent 100%);
+}
+
+@keyframes glassModalPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.pause-overlay:not(.hidden) > .glass-pane {
+  animation: glassModalPopIn 0.19s var(--spring-snappy) both;
 }
 
 .pane-content {
@@ -172,11 +223,14 @@ html, body {
   height: 42px;
   padding: 0;
   border-radius: 50%;
-  background: linear-gradient(180deg, rgba(13, 20, 31, 0.76), rgba(8, 13, 22, 0.86));
-  backdrop-filter: blur(10px) saturate(130%);
-  -webkit-backdrop-filter: blur(10px) saturate(130%);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(235, 248, 255, 0.18);
+  background: linear-gradient(180deg, rgba(220, 242, 255, 0.16) 0%, rgba(16, 26, 40, 0.62) 55%, rgba(10, 18, 30, 0.72) 100%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid rgba(220, 242, 255, 0.18);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    inset 0 1px 1px rgba(235, 248, 255, 0.26),
+    inset 0 -1.5px 3px rgba(130, 210, 235, 0.12);
   color: var(--text-primary);
   cursor: pointer;
   outline: none;
@@ -530,16 +584,20 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
 }
 
 .g-icon-btn {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  flex-shrink: 0;
+  padding: 0;
   border-radius: 50%;
-  background: rgba(220, 242, 255, 0.09);
-  border-color: rgba(215, 238, 255, 0.13);
+  background: linear-gradient(180deg, rgba(230, 248, 255, 0.16), rgba(160, 205, 232, 0.08));
+  border: 1px solid rgba(225, 244, 255, 0.20);
+  box-shadow: inset 0 1px 0.8px rgba(245, 252, 255, 0.28);
   color: var(--text-secondary);
 }
 
 .g-icon-btn:hover {
-  background: rgba(230, 246, 255, 0.18);
+  background: rgba(230, 246, 255, 0.22);
   color: var(--text-primary);
 }
 
@@ -548,10 +606,14 @@ body.survey-mode.warp-lock-on #btnWarpLock.warp-lock-pill {
   height: 13px;
 }
 
-/* Cinema Mode: smoothly hide HUD chrome while keeping #hudCanvas Sun, lens flare & optical FX visible */
+/* Cinema Mode: smoothly hide HUD chrome and block ALL clicks/taps on faded UI until woken up! */
+body.hud-hidden .hud-el,
+body.hud-hidden .hud-el * {
+  pointer-events: none !important;
+}
+
 body.hud-hidden .hud-el {
   opacity: 0;
-  pointer-events: none;
   transition: opacity 0.28s ease;
 }
 
@@ -1308,7 +1370,7 @@ body.survey-mode .survey-only-btn {
 
 .flight-readout.speed-center {
   align-items: center;
-  min-width: 84px;
+  min-width: 94px;
   padding: 0 4px;
 }
 
@@ -1440,19 +1502,25 @@ body.survey-mode .survey-only-btn {
 }
 
 .speed-step-btn {
-  padding: 5px 10px;
-  min-width: 32px;
+  height: 34px;
+  min-width: 38px;
+  padding: 0 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(220, 240, 255, 0.13);
+  background: linear-gradient(180deg, rgba(225, 245, 255, 0.14), rgba(145, 192, 222, 0.06));
+  border-color: rgba(225, 244, 255, 0.18);
+  box-shadow: inset 0 1px 0.8px rgba(242, 252, 255, 0.24);
   transition: transform 0.14s var(--spring-snappy), background 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
 }
 
 .speed-step-btn:hover:not(:disabled) {
-  background: rgba(215, 242, 255, 0.18);
-  border-color: rgba(215, 242, 255, 0.28);
+  background: rgba(215, 242, 255, 0.22);
+  border-color: rgba(215, 242, 255, 0.34);
 }
 
 .speed-step-btn:disabled {
@@ -1461,11 +1529,11 @@ body.survey-mode .survey-only-btn {
 }
 
 .speed-step-btn.is-stop {
-  min-width: 34px;
-  padding: 5px 8px;
+  min-width: 38px;
+  padding: 0;
   color: #ff7e6e;
-  background: rgba(255, 86, 74, 0.16);
-  border-color: rgba(255, 134, 122, 0.38);
+  background: rgba(255, 86, 74, 0.18);
+  border-color: rgba(255, 134, 122, 0.40);
 }
 
 .speed-step-btn.is-stop:hover:not(:disabled) {
@@ -1902,7 +1970,12 @@ select::picker-icon {
   font-size: 9px;
   font-weight: 600;
   line-height: 1;
-  padding: 3.5px 6px;
+  min-height: 22px;
+  min-width: 22px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease;
@@ -2147,17 +2220,6 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
 .mat-el-sym sup {
   font-size: 7.5px;
   line-height: 0;
-}
-
-.mat-btn:hover {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.mat-btn.is-active {
-  background: linear-gradient(180deg, rgba(215, 242, 255, 0.24), rgba(125, 200, 235, 0.14));
-  border-color: rgba(215, 244, 255, 0.34);
-  color: var(--text-primary);
 }
 
 /* Compact Energy Strip */
@@ -2615,13 +2677,18 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
 }
 
 .dock-btn {
-  height: 30px;
+  height: 32px;
   padding: 0 11px;
   border-radius: 999px;
   background: transparent;
   color: var(--text-secondary);
   font-size: 11.5px;
   font-weight: 520;
+  white-space: nowrap;
+}
+
+#btnPlayPause {
+  min-width: 74px;
 }
 
 .dock-btn:hover {
@@ -2636,9 +2703,12 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
 }
 
 .dock-icon-only {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .mono-btn {
@@ -3256,31 +3326,38 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
   pointer-events: none;
 }
 
+/* Unified Mobile/Tablet Roll & Level Zone (lives inside #surveyDock as one cohesive Flight Deck bar!) */
+.mobile-roll-zone {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
 .touch-roll-cluster {
-  position: fixed;
-  right: calc(16px + env(safe-area-inset-right, 0px));
-  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px;
+  gap: 4px;
+  padding: 0;
   border-radius: 999px;
   pointer-events: auto;
   touch-action: none;
-  background: linear-gradient(180deg, rgba(13, 20, 31, 0.56), rgba(8, 13, 22, 0.72));
-  backdrop-filter: blur(12px) saturate(135%);
-  -webkit-backdrop-filter: blur(12px) saturate(135%);
-  border: 1px solid rgba(220, 240, 255, 0.18);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(235, 248, 255, 0.18);
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .touch-roll-btn {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  flex-shrink: 0;
   border-radius: 50%;
-  border: 1px solid rgba(220, 240, 255, 0.14);
-  background: rgba(220, 242, 255, 0.08);
-  color: rgba(220, 242, 255, 0.88);
+  border: 1px solid rgba(225, 244, 255, 0.18);
+  background: linear-gradient(180deg, rgba(230, 248, 255, 0.14), rgba(160, 205, 232, 0.06));
+  box-shadow: inset 0 1px 0.8px rgba(242, 252, 255, 0.24);
+  color: rgba(230, 246, 255, 0.92);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3291,10 +3368,12 @@ input[type="range"]:not(.pill-range-input)::-moz-range-thumb {
 }
 
 .touch-level-btn {
-  width: 32px;
-  height: 32px;
-  opacity: 0.44;
-  background: rgba(165, 224, 255, 0.06);
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  flex-shrink: 0;
+  opacity: 0.48;
+  background: rgba(165, 224, 255, 0.08);
 }
 
 .touch-level-btn.is-tilted {
@@ -3330,42 +3409,146 @@ body.bright-world .touch-roll-cluster {
 }
 
 @media (pointer: coarse), (max-width: 820px) {
-  body.survey-mode .mobile-flight-pad {
-    display: block;
+  body.survey-mode .mobile-roll-zone {
+    display: inline-flex;
   }
 
-  /* Hide left touch thumbstick whenever ANY side-dock tab is expanded in Survey Mode */
-  body.survey-mode.side-dock-open .touch-stick-zone,
-  body.survey-mode:has(#sideDock:not(.is-collapsed)) .touch-stick-zone {
-    opacity: 0;
-    pointer-events: none;
+  /* Unified single-pill Flight Deck bar (centered on tablet/landscape, full-width on portrait phones!) */
+  body.survey-mode .survey-dock-wrap {
+    left: 50%;
+    right: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  }
+
+  body.survey-mode .survey-dock {
+    overflow: visible;
+  }
+
+  /* Float [Strike | ×] cleanly as a centered contextual pill 8px above the Flight Deck bar -> ZERO 375px collision! */
+  body.survey-mode #dockStrikeGroup:not(.hidden) {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%);
+    padding: 4px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(22, 36, 56, 0.42), rgba(10, 18, 30, 0.58));
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    border: 1px solid rgba(228, 246, 255, 0.24);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0.8px rgba(255, 255, 255, 0.32);
+    z-index: 4;
+  }
+
+  body.survey-mode #dockStrikeGroup > .dock-divider {
+    display: none;
+  }
+
+  body.survey-mode .flight-readout.speed-center {
+    min-width: 82px;
+  }
+}
+
+@media (max-width: 540px) {
+  body.survey-mode .survey-dock-wrap {
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    transform: none;
+    max-width: none;
+  }
+
+  body.survey-mode .survey-dock {
+    width: 100%;
+  }
+
+  body.survey-mode .survey-dock-inner {
+    width: 100%;
+    justify-content: space-between;
+    padding: 4px 6px;
+  }
+}
+
+/* iPhone 13 mini & compact portrait phones (<= 400px): guarantee comfortable circular targets inside 355px Flight Deck bar */
+@media (max-width: 400px) {
+  body.survey-mode .survey-dock-inner {
+    padding: 4px 5px;
+    gap: 3px;
+  }
+
+  body.survey-mode .speed-control-cluster,
+  body.survey-mode .touch-roll-cluster {
+    gap: 3px;
+  }
+
+  body.survey-mode .speed-step-btn,
+  body.survey-mode .speed-step-btn.is-stop {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+
+  body.survey-mode .flight-readout.speed-center {
+    min-width: 76px;
+    padding: 0 2px;
+  }
+
+  body.survey-mode .touch-roll-btn {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+  }
+
+  body.survey-mode .touch-level-btn {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
   }
 }
 
 @media (max-height: 480px) {
-  .touch-stick-zone {
-    width: 78px;
-    height: 78px;
-    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .touch-roll-cluster {
-    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+  body.survey-mode .survey-dock-wrap {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 }
 
-/* Mobile compositor thermal relief: disable heavy live backdrop-filter blur on coarse/small screens */
-@media (pointer: coarse), (max-width: 768px) {
-  .touch-stick-zone {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: radial-gradient(circle, rgba(16, 24, 38, 0.56), rgba(8, 13, 22, 0.78));
+/* Tablet & Mobile GPU fill-rate cap: crisp translucent frosted glass at 9-11px blur for 60 FPS! */
+@media (pointer: coarse), (max-width: 1024px) {
+  .glass-pane {
+    backdrop-filter: blur(9px) saturate(145%);
+    -webkit-backdrop-filter: blur(9px) saturate(145%);
   }
 
-  .touch-roll-cluster {
+  .glass-pane.is-stacked {
+    backdrop-filter: blur(11px) saturate(150%);
+    -webkit-backdrop-filter: blur(11px) saturate(150%);
+  }
+
+  .pause-overlay {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    background: linear-gradient(180deg, rgba(14, 22, 34, 0.72), rgba(8, 13, 22, 0.84));
+    background: rgba(3, 6, 12, 0.70);
+  }
+}
+
+/* Mobile & coarse touch target consistency (no tiny switches or shrinking tablet buttons!) */
+@media (pointer: coarse), (max-width: 768px) {
+  .pref-switch.tel-switch {
+    width: 44px;
+    height: 26px;
+  }
+
+  .pref-switch.tel-switch::after {
+    width: 20px;
+    height: 20px;
+    top: 2px;
+    left: 2px;
+  }
+
+  .pref-switch.tel-switch[aria-checked="true"]::after {
+    transform: translateX(18px);
   }
 
   .panel-fab,
@@ -3454,7 +3637,9 @@ body.bright-world .touch-roll-cluster {
   }
 
   .unit-pill-btn {
-    padding: 5px 8px;
+    min-height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
     font-size: 10px;
   }
 
@@ -3486,14 +3671,16 @@ body.bright-world .touch-roll-cluster {
   }
 
   .mini-pill-btn {
-    min-height: 36px;
-    padding: 6px 12px;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 12px;
     font-size: 11.5px;
   }
 
   .pref-seg-btn {
     min-height: 36px;
-    padding: 6px 11px;
+    min-width: 36px;
+    padding: 0 11px;
     font-size: 11.5px;
   }
 
@@ -3607,8 +3794,8 @@ body.bright-world .touch-roll-cluster {
   }
 
   .menu-pill-btn {
-    width: 38px;
-    height: 38px;
+    width: 42px;
+    height: 42px;
   }
 
   .top-bar .brand-logo {
@@ -3616,19 +3803,16 @@ body.bright-world .touch-roll-cluster {
   }
 
   .side-dock {
-    --rail-w: 36px; /* + 2px border = exact 38px matching #btnPauseMenu */
-    --pane-w: min(248px, calc(100vw - 58px));
-    top: calc(56px + env(safe-area-inset-top, 0px));
+    --rail-w: 42px;
+    --pane-w: min(256px, calc(100vw - 64px));
+    top: calc(58px + env(safe-area-inset-top, 0px));
     left: calc(10px + env(safe-area-inset-left, 0px));
-    border-radius: 19px;
-    max-height: calc(100dvh - 124px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: linear-gradient(180deg, rgba(12, 19, 30, 0.90), rgba(7, 12, 20, 0.95));
+    border-radius: 21px;
+    max-height: calc(100dvh - 128px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 
   .side-dock:not(.is-collapsed) {
-    border-radius: 16px;
+    border-radius: 20px;
   }
 
   .side-tab-rail {
@@ -3637,9 +3821,9 @@ body.bright-world .touch-roll-cluster {
   }
 
   .side-tab-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
   }
 
   .panel-header {
@@ -3777,6 +3961,216 @@ body.bright-world .touch-roll-cluster {
 /* ==========================================================================
    GLASSED PAUSE SCREEN & PREFERENCES MODAL (#pauseOverlay)
    ========================================================================== */
+/* Impact Details Modal Trigger Button (in Strike side popout) & Glassed Modal */
+.impact-details-trigger {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 15px;
+  text-align: left;
+  background: linear-gradient(180deg, rgba(225, 245, 255, 0.15) 0%, rgba(160, 205, 232, 0.06) 54%, rgba(105, 185, 220, 0.10) 100%);
+  border: 1px solid rgba(215, 240, 255, 0.18);
+  box-shadow:
+    inset 0 1px 1px rgba(235, 248, 255, 0.24),
+    inset 0 -2px 5px rgba(8, 18, 28, 0.24),
+    0 6px 16px rgba(0, 0, 0, 0.22);
+}
+
+.impact-details-trigger:hover {
+  background: linear-gradient(180deg, rgba(230, 248, 255, 0.22) 0%, rgba(175, 218, 242, 0.10) 54%, rgba(125, 205, 235, 0.15) 100%);
+  border-color: rgba(220, 244, 255, 0.30);
+}
+
+.impact-details-trigger .idt-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 590;
+  color: var(--text-primary);
+}
+
+.impact-details-trigger .idt-main .icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.85;
+}
+
+.impact-details-trigger .idt-summary {
+  display: block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: rgba(202, 232, 252, 0.82);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Global tabular-nums & nowrap stability across all live numeric readouts, pills & dropdowns */
+.fr-val,
+.m-val,
+.t-row strong,
+.control-row .val,
+.pill-slider-val,
+.es-top strong,
+.es-top span,
+.pause-perf-meta,
+.pref-seg-btn {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.status-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.glass-select {
+  padding-right: 32px;
+}
+
+.select-chev {
+  right: 11px;
+}
+
+.legal-card {
+  border-radius: 28px;
+}
+
+.impact-details-overlay {
+  z-index: 62;
+}
+
+.impact-details-card {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: calc(100vh - 36px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+}
+
+.impact-details-card .pane-content {
+  flex: 1;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.impact-details-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.impact-modal-preset-row {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--surface-hairline);
+}
+
+.impact-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.impact-details-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.impact-totals-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.35fr);
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(215, 240, 255, 0.08), rgba(10, 18, 30, 0.22));
+  border: 1px solid rgba(220, 242, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(242, 252, 255, 0.18);
+}
+
+.impact-total-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.impact-total-cell .it-lbl {
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.10em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.impact-total-cell strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 680;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.impact-total-cell .it-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 560;
+  color: rgba(196, 232, 255, 0.92);
+  white-space: nowrap;
+}
+
+.impact-total-effect {
+  text-align: right;
+}
+
+.impact-total-effect .es-meta {
+  font-size: 11px;
+  color: rgba(220, 238, 252, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 680px) {
+  .impact-details-card {
+    width: min(440px, 100%);
+  }
+  .impact-details-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .impact-totals-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+  }
+  .impact-total-effect {
+    grid-column: 1 / -1;
+    text-align: left;
+    padding-top: 6px;
+    border-top: 1px solid rgba(220, 240, 255, 0.09);
+  }
+  .impact-details-body {
+    padding: 12px 14px 10px;
+  }
+}
+
 .pause-overlay {
   position: fixed;
   inset: 0;
@@ -3799,12 +4193,9 @@ body.bright-world .touch-roll-cluster {
   width: min(440px, 100%);
   max-height: calc(100vh - 36px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  border-radius: 22px;
+  border-radius: 28px;
   display: flex;
   flex-direction: column;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  background: linear-gradient(180deg, rgba(13, 20, 32, 0.90), rgba(7, 12, 20, 0.95));
 }
 
 .pause-card .pane-content {
@@ -4236,7 +4627,12 @@ body.bright-world .touch-roll-cluster {
   font-family: inherit;
   font-size: 10.5px;
   font-weight: 560;
-  padding: 4px 9px;
+  min-height: 26px;
+  min-width: 26px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease;

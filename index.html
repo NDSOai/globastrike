@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=73" />
+  <link rel="stylesheet" href="style.css?v=80" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -286,174 +286,50 @@
               </div>
 
               <div class="panel-body">
-                <div class="control-group preset-row">
-                  <div class="control-row">
-                    <label for="presetSelect">Preset Scenario</label>
+                <div class="control-group">
+                  <div class="control-row unit-header-row">
+                    <label for="sliderSize">Diameter</label>
+                    <div id="diamUnitRow" class="unit-pill-row" role="group" aria-label="Diameter Unit"></div>
                   </div>
-                  <div class="select-wrap">
-                    <select id="presetSelect" class="glass-select" aria-label="Impactor Preset Scenario">
-                      <option value="custom">Custom</option>
-                      <option value="chelyabinsk">Chelyabinsk &middot; 20 m Airburst</option>
-                      <option value="tunguska">Tunguska &middot; 65 m Ice Comet</option>
-                      <option value="chicxulub" selected>Chicxulub &middot; 12 km Extinction</option>
-                      <option value="tungsten">Tungsten Rod &middot; 8 m Penetrator</option>
-                      <option value="relativistic">0.9c Sphere &middot; Relativistic</option>
-                      <option value="ceres">Ceres &middot; 940 km Dwarf Planet</option>
-                      <option value="moon">Moon-Sized &middot; 3,474 km Giant Impact</option>
-                      <option value="neutron">Exotic Core &middot; Piercer</option>
-                    </select>
-                    <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M4 6l4 4 4-4" />
-                    </svg>
+                  <div class="pill-slider" data-slider="sliderSize" tabindex="0">
+                    <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
+                    <span class="pill-slider-label">Size</span>
+                    <span class="pill-slider-val val" id="valSize">12 km</span>
+                    <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Diameter" />
                   </div>
                 </div>
 
                 <div class="control-group">
-                  <div class="control-row">
-                    <label>Material</label>
-                    <span class="val" id="valDensity">3.0 g/cm&sup3;</span>
+                  <div class="control-row unit-header-row">
+                    <label for="sliderSpeed">Velocity</label>
+                    <div id="speedUnitRow" class="unit-pill-row" role="group" aria-label="Velocity Unit"></div>
                   </div>
-                  <div class="mat-selector" id="matSelector">
-                    <button type="button" class="mat-btn mat-el-tile" data-mat="ice" data-mat-el="mat_ice" aria-label="Water Ice (H₂O)">
-                      <span class="mat-el-num">H&middot;O</span>
-                      <span class="mat-el-sym">H<sub>2</sub>O</span>
-                    </button>
-                    <button type="button" class="mat-btn mat-el-tile is-active" data-mat="rock" data-mat-el="mat_rock" aria-label="Silicate Rock (SiO₂)">
-                      <span class="mat-el-num">Si&middot;O</span>
-                      <span class="mat-el-sym">SiO<sub>2</sub></span>
-                    </button>
-                    <button type="button" class="mat-btn mat-el-tile" data-mat="iron" data-mat-el="mat_iron" aria-label="Iron-Nickel (Fe)">
-                      <span class="mat-el-num">26</span>
-                      <span class="mat-el-sym">Fe</span>
-                    </button>
-                    <button type="button" class="mat-btn mat-el-tile" data-mat="tungsten" data-mat-el="mat_tungsten" aria-label="Tungsten (W)">
-                      <span class="mat-el-num">74</span>
-                      <span class="mat-el-sym">W</span>
-                    </button>
-                    <button type="button" class="mat-btn mat-el-tile" data-mat="exotic" data-mat-el="mat_exotic" aria-label="Degenerate Matter (n⁰)">
-                      <span class="mat-el-num">0</span>
-                      <span class="mat-el-sym">n<sup>0</sup></span>
-                    </button>
+                  <div class="pill-slider" data-slider="sliderSpeed" tabindex="0">
+                    <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
+                    <span class="pill-slider-label">Speed</span>
+                    <span class="pill-slider-val val" id="valSpeed">20.0 km/s</span>
+                    <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Velocity" />
                   </div>
                 </div>
 
-                <div id="impactorDrawer" class="impactor-drawer">
-                  <button id="btnMoreImpactor" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="moreImpactorOpts">
-                    <span>Impact Details</span>
-                    <svg class="legend-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                      <path d="M4 6l4 4 4-4" />
-                    </svg>
+                <div class="control-group impact-details-trigger-group">
+                  <button id="btnMoreImpactor" class="g-btn impact-details-trigger" type="button" aria-haspopup="dialog" aria-controls="impactDetailsOverlay">
+                    <span class="idt-main">
+                      <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+                        <line x1="3.5" y1="6" x2="16.5" y2="6" />
+                        <circle cx="8" cy="6" r="2" fill="currentColor" stroke="none" />
+                        <line x1="3.5" y1="10.5" x2="16.5" y2="10.5" />
+                        <circle cx="13" cy="10.5" r="2" fill="currentColor" stroke="none" />
+                        <line x1="3.5" y1="15" x2="16.5" y2="15" />
+                        <circle cx="7" cy="15" r="2" fill="currentColor" stroke="none" />
+                      </svg>
+                      <span>Impact Details</span>
+                    </span>
+                    <span class="idt-summary" id="impactDetailsSummary">Chicxulub &middot; SiO&#8322; &middot; 55&deg;</span>
                   </button>
-
-                  <div id="moreImpactorOpts" class="more-opts-drawer" aria-hidden="true">
-                    <div class="more-opts-inner">
-                      <div class="more-opts-body">
-                        <div class="control-group">
-                          <div class="control-row unit-header-row">
-                            <label for="sliderSize">Diameter</label>
-                            <div id="diamUnitRow" class="unit-pill-row" role="group" aria-label="Diameter Unit"></div>
-                          </div>
-                          <div class="pill-slider" data-slider="sliderSize" tabindex="0">
-                            <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
-                            <span class="pill-slider-label">Size</span>
-                            <span class="pill-slider-val val" id="valSize">12 km</span>
-                            <input type="range" id="sliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Diameter" />
-                          </div>
-                        </div>
-
-                        <div class="control-group">
-                          <div class="control-row unit-header-row">
-                            <label for="sliderSpeed">Velocity</label>
-                            <div id="speedUnitRow" class="unit-pill-row" role="group" aria-label="Velocity Unit"></div>
-                          </div>
-                          <div class="pill-slider" data-slider="sliderSpeed" tabindex="0">
-                            <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
-                            <span class="pill-slider-label">Speed</span>
-                            <span class="pill-slider-val val" id="valSpeed">20.0 km/s</span>
-                            <input type="range" id="sliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Velocity" />
-                          </div>
-                        </div>
-
-                        <div class="control-group">
-                          <div class="control-row">
-                            <label>Shape</label>
-                            <span class="val" id="valShape">Sphere</span>
-                          </div>
-                          <div class="shape-selector" id="shapeSelector">
-                            <button class="shape-btn is-active" data-shape="sphere" title="Sphere">
-                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5" /></svg>
-                            </button>
-                            <button class="shape-btn" data-shape="rod" title="Kinetic Rod (5.5:1 Cylinder)">
-                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="12" height="4" rx="2" transform="rotate(-35 9 9)" /></svg>
-                            </button>
-                            <button class="shape-btn" data-shape="cube" title="Monolithic Cube">
-                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><polygon points="9,2.8 14.4,5.8 14.4,12.2 9,15.2 3.6,12.2 3.6,5.8" /><path d="M9 8.8v6.4M9 8.8l5.4-3M9 8.8l-5.4-3" opacity="0.55" /></svg>
-                            </button>
-                            <button class="shape-btn" data-shape="disc" title="Flat Disc / Plate (4:1)">
-                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="9" cy="9" rx="6.5" ry="2.6" /></svg>
-                            </button>
-                            <button class="shape-btn" data-shape="fragment" title="Jagged Irregular Boulder">
-                              <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="9,2.8 14.2,5.6 15,11.6 9.8,15.2 4.2,12.8 3.5,6.8" /></svg>
-                            </button>
-                          </div>
-                        </div>
-
-                        <div class="control-group is-disabled" id="orientGroup">
-                          <div class="control-row">
-                            <label for="sliderShapePitch">Shape Rotation</label>
-                            <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
-                          </div>
-                          <div class="pill-slider is-compact" data-slider="sliderShapePitch" tabindex="0">
-                            <span class="pill-slider-fill" style="width:50%" aria-hidden="true"></span>
-                            <span class="pill-slider-label">Pitch</span>
-                            <span class="pill-slider-val val" id="valShapePitch">Symmetric</span>
-                            <input type="range" id="sliderShapePitch" class="pill-range-input" min="-90" max="90" step="1" value="0" tabindex="-1" aria-label="Shape Rotation" />
-                          </div>
-                        </div>
-
-                        <div class="impact-geom-wrap">
-                          <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
-                        </div>
-
-                        <div class="control-group">
-                          <div class="pill-slider" data-slider="sliderAngle" tabindex="0">
-                            <span class="pill-slider-fill" style="width:58.8%" aria-hidden="true"></span>
-                            <span class="pill-slider-label">Approach Angle</span>
-                            <span class="pill-slider-val val" id="valAngle">55&deg; &middot; Oblique</span>
-                            <input type="range" id="sliderAngle" class="pill-range-input" min="5" max="90" step="1" value="55" tabindex="-1" aria-label="Approach Angle" />
-                          </div>
-                        </div>
-
-                        <div class="control-group countdown-group">
-                          <div class="control-row">
-                            <label for="inputCountdownSec">Countdown</label>
-                            <div class="countdown-inputs" role="group" aria-label="Strike Countdown Duration">
-                              <label class="cd-field">
-                                <input type="number" id="inputCountdownMin" class="cd-num" min="0" max="59" step="1" value="0" inputmode="numeric" aria-label="Countdown minutes" />
-                                <span>m</span>
-                              </label>
-                              <span class="cd-sep">:</span>
-                              <label class="cd-field">
-                                <input type="number" id="inputCountdownSec" class="cd-num" min="0" max="59" step="1" value="3" inputmode="numeric" aria-label="Countdown seconds" />
-                                <span>s</span>
-                              </label>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div class="energy-strip">
-                          <div class="es-top">
-                            <strong id="previewTnt">&mdash;</strong>
-                            <span id="previewEnergy">&mdash;</span>
-                          </div>
-                          <div class="es-meta" id="previewMeta">&mdash;</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
                 </div>
 
-                <div class="launch-action-row">
+                <div id="launchActionRow" class="launch-action-row">
                   <button id="btnLaunch" class="g-btn g-btn-launch">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                       <circle cx="12" cy="12" r="7.6" />
@@ -461,12 +337,6 @@
                       <path d="M12 2.2v3.0M12 18.8v3.0M2.2 12h3.0M18.8 12h3.0" />
                     </svg>
                     <span>Choose Target</span>
-                  </button>
-                  <button id="btnCancelSurveyStrike" class="g-btn launch-cancel-btn hidden" type="button" title="Cancel Targeting (Esc)" aria-label="Cancel Targeting">
-                    <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
-                      <line x1="6" y1="6" x2="14" y2="14" />
-                      <line x1="14" y1="6" x2="6" y2="14" />
-                    </svg>
                   </button>
                 </div>
               </div>
@@ -538,11 +408,10 @@
                         <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
                       </svg>
                     </button>
-                    <button type="button" class="survey-view-icon-btn" data-view-mode="horizon" title="Horizon View" aria-label="Horizon View">
+                    <button type="button" class="survey-view-icon-btn" data-view-mode="orbital" title="Orbital View" aria-label="Orbital View">
                       <svg class="pv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M3 16.5h18" />
-                        <path d="M7.5 16.5a4.5 4.5 0 0 1 9 0" />
-                        <path d="M12 6.5v2.2M6.2 9.2l1.5 1.5M17.8 9.2l-1.5 1.5M4.5 13.5h1.8M17.7 13.5h1.8" opacity="0.82" />
+                        <circle cx="12" cy="12" r="5.4" />
+                        <ellipse cx="12" cy="12" rx="10.2" ry="3.8" transform="rotate(-24 12 12)" />
                       </svg>
                     </button>
                   </div>
@@ -810,33 +679,34 @@
               <span id="throttleUpLabel">+</span>
             </button>
           </div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Mobile Touch Roll/Level Cluster (Shown ONLY on touch/narrow screens in Survey Mode; steering uses direct touch-drag anywhere) -->
-    <div id="mobileFlightPad" class="mobile-flight-pad hud-el" aria-label="Touch Flight Roll Controls">
-      <div class="touch-roll-cluster" role="group" aria-label="Roll and Level Craft">
-        <button id="btnTouchRollL" class="touch-roll-btn" type="button" title="Roll Left" aria-label="Roll Left">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18.5 14.5a7.5 7.5 0 0 0-13 0" />
-            <polyline points="4.2 10.6 5.5 14.8 9.6 13.4" />
-            <circle cx="12" cy="14.5" r="1.15" fill="currentColor" stroke="none" opacity="0.65" />
-          </svg>
-        </button>
-        <button id="btnTouchLevel" class="touch-roll-btn touch-level-btn" type="button" title="Flatten Horizon" aria-label="Flatten Horizon">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <path d="M3 10h4l3-2.5L13 10h4" />
-            <line x1="10" y1="4.5" x2="10" y2="6.5" opacity="0.65" />
-          </svg>
-        </button>
-        <button id="btnTouchRollR" class="touch-roll-btn" type="button" title="Roll Right" aria-label="Roll Right">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5.5 14.5a7.5 7.5 0 0 1 13 0" />
-            <polyline points="19.8 10.6 18.5 14.8 14.4 13.4" />
-            <circle cx="12" cy="14.5" r="1.15" fill="currentColor" stroke="none" opacity="0.65" />
-          </svg>
-        </button>
+          <!-- Integrated Mobile/Tablet Roll & Level Cluster (Unified Single-Pill Flight Deck Bar!) -->
+          <div id="mobileFlightPad" class="mobile-roll-zone" aria-label="Touch Flight Roll Controls">
+            <span class="dock-divider" aria-hidden="true"></span>
+            <div class="touch-roll-cluster" role="group" aria-label="Roll and Level Craft">
+              <button id="btnTouchRollL" class="touch-roll-btn" type="button" title="Roll Left" aria-label="Roll Left">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.5 14.5a7.5 7.5 0 0 0-13 0" />
+                  <polyline points="4.2 10.6 5.5 14.8 9.6 13.4" />
+                  <circle cx="12" cy="14.5" r="1.15" fill="currentColor" stroke="none" opacity="0.65" />
+                </svg>
+              </button>
+              <button id="btnTouchLevel" class="touch-roll-btn touch-level-btn" type="button" title="Flatten Horizon" aria-label="Flatten Horizon">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                  <path d="M3 10h4l3-2.5L13 10h4" />
+                  <line x1="10" y1="4.5" x2="10" y2="6.5" opacity="0.65" />
+                </svg>
+              </button>
+              <button id="btnTouchRollR" class="touch-roll-btn" type="button" title="Roll Right" aria-label="Roll Right">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5.5 14.5a7.5 7.5 0 0 1 13 0" />
+                  <polyline points="19.8 10.6 18.5 14.8 14.4 13.4" />
+                  <circle cx="12" cy="14.5" r="1.15" fill="currentColor" stroke="none" opacity="0.65" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -920,9 +790,206 @@
       </div>
     </div>
 
+    <!-- Impact Details Modal (Matches Pause Modal structure & Glassed optics 1:1) -->
+    <div id="impactDetailsOverlay" class="pause-overlay impact-details-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="impactDetailsTitle">
+      <div class="glass-pane is-stacked impact-details-card">
+        <div class="pane-surface"></div>
+        <div class="pane-content">
+          <div class="pause-header">
+            <div class="pause-brand-wrap">
+              <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <circle cx="12" cy="12" r="8" />
+                <circle cx="12" cy="12" r="2" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
+              <span class="pause-brand" id="impactDetailsTitle">IMPACT DETAILS</span>
+            </div>
+            <button id="btnImpactDetailsClose" class="g-icon-btn" type="button" title="Close (Esc)" aria-label="Close Impact Details">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="impact-details-body">
+            <div class="control-group preset-row impact-modal-preset-row">
+              <div class="control-row">
+                <label for="presetSelect">Preset Scenario</label>
+              </div>
+              <div class="select-wrap">
+                <select id="presetSelect" class="glass-select" aria-label="Impactor Preset Scenario">
+                  <option value="custom">Custom</option>
+                  <option value="chelyabinsk">Chelyabinsk &middot; 20 m Airburst</option>
+                  <option value="tunguska">Tunguska &middot; 65 m Ice Comet</option>
+                  <option value="chicxulub" selected>Chicxulub &middot; 12 km Extinction</option>
+                  <option value="tungsten">Tungsten Rod &middot; 8 m Penetrator</option>
+                  <option value="relativistic">0.9c Sphere &middot; Relativistic</option>
+                  <option value="ceres">Ceres &middot; 940 km Dwarf Planet</option>
+                  <option value="moon">Moon-Sized &middot; 3,474 km Giant Impact</option>
+                  <option value="neutron">Exotic Core &middot; Piercer</option>
+                </select>
+                <svg class="select-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="impact-details-grid">
+            <div class="impact-details-col">
+              <div class="control-group">
+                <div class="control-row">
+                  <label>Material</label>
+                  <span class="val" id="valDensity">3.0 g/cm&sup3;</span>
+                </div>
+                <div class="mat-selector" id="matSelector">
+                  <button type="button" class="mat-btn mat-el-tile" data-mat="ice" data-mat-el="mat_ice" aria-label="Water Ice (H₂O)">
+                    <span class="mat-el-num">H&middot;O</span>
+                    <span class="mat-el-sym">H<sub>2</sub>O</span>
+                  </button>
+                  <button type="button" class="mat-btn mat-el-tile is-active" data-mat="rock" data-mat-el="mat_rock" aria-label="Silicate Rock (SiO₂)">
+                    <span class="mat-el-num">Si&middot;O</span>
+                    <span class="mat-el-sym">SiO<sub>2</sub></span>
+                  </button>
+                  <button type="button" class="mat-btn mat-el-tile" data-mat="iron" data-mat-el="mat_iron" aria-label="Iron-Nickel (Fe)">
+                    <span class="mat-el-num">26</span>
+                    <span class="mat-el-sym">Fe</span>
+                  </button>
+                  <button type="button" class="mat-btn mat-el-tile" data-mat="tungsten" data-mat-el="mat_tungsten" aria-label="Tungsten (W)">
+                    <span class="mat-el-num">74</span>
+                    <span class="mat-el-sym">W</span>
+                  </button>
+                  <button type="button" class="mat-btn mat-el-tile" data-mat="exotic" data-mat-el="mat_exotic" aria-label="Degenerate Matter (n⁰)">
+                    <span class="mat-el-num">0</span>
+                    <span class="mat-el-sym">n<sup>0</sup></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-row unit-header-row">
+                  <label for="modalSliderSize">Diameter</label>
+                  <div id="modalDiamUnitRow" class="unit-pill-row" role="group" aria-label="Diameter Unit"></div>
+                </div>
+                <div class="pill-slider" data-slider="modalSliderSize" tabindex="0">
+                  <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
+                  <span class="pill-slider-label">Size</span>
+                  <span class="pill-slider-val val" id="modalValSize">12 km</span>
+                  <input type="range" id="modalSliderSize" class="pill-range-input" min="0" max="100" step="0.5" value="58" tabindex="-1" aria-label="Diameter" />
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-row unit-header-row">
+                  <label for="modalSliderSpeed">Velocity</label>
+                  <div id="modalSpeedUnitRow" class="unit-pill-row" role="group" aria-label="Velocity Unit"></div>
+                </div>
+                <div class="pill-slider" data-slider="modalSliderSpeed" tabindex="0">
+                  <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
+                  <span class="pill-slider-label">Speed</span>
+                  <span class="pill-slider-val val" id="modalValSpeed">20.0 km/s</span>
+                  <input type="range" id="modalSliderSpeed" class="pill-range-input" min="0" max="100" step="0.5" value="44" tabindex="-1" aria-label="Velocity" />
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-row">
+                  <label>Shape</label>
+                  <span class="val" id="valShape">Sphere</span>
+                </div>
+                <div class="shape-selector" id="shapeSelector">
+                  <button class="shape-btn is-active" data-shape="sphere" title="Sphere">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="5.5" /></svg>
+                  </button>
+                  <button class="shape-btn" data-shape="rod" title="Kinetic Rod (5.5:1 Cylinder)">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="12" height="4" rx="2" transform="rotate(-35 9 9)" /></svg>
+                  </button>
+                  <button class="shape-btn" data-shape="cube" title="Monolithic Cube">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><polygon points="9,2.8 14.4,5.8 14.4,12.2 9,15.2 3.6,12.2 3.6,5.8" /><path d="M9 8.8v6.4M9 8.8l5.4-3M9 8.8l-5.4-3" opacity="0.55" /></svg>
+                  </button>
+                  <button class="shape-btn" data-shape="disc" title="Razor Disc (Thin Beveled Blade)">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9Q9 5.6 16 9Q9 12.4 2 9Z" /></svg>
+                  </button>
+                  <button class="shape-btn" data-shape="fragment" title="Jagged Irregular Boulder">
+                    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="9,2.8 14.2,5.6 15,11.6 9.8,15.2 4.2,12.8 3.5,6.8" /></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="control-group is-disabled" id="orientGroup">
+                <div class="control-row">
+                  <label for="sliderShapePitch">Shape Rotation</label>
+                  <button type="button" id="btnShapeTumble" class="mini-pill-btn" aria-pressed="false" title="Tumble end-over-end in flight">Tumble</button>
+                </div>
+                <div class="pill-slider is-compact" data-slider="sliderShapePitch" tabindex="0">
+                  <span class="pill-slider-fill" style="width:50%" aria-hidden="true"></span>
+                  <span class="pill-slider-label">Pitch</span>
+                  <span class="pill-slider-val val" id="valShapePitch">Symmetric</span>
+                  <input type="range" id="sliderShapePitch" class="pill-range-input" min="-90" max="90" step="1" value="0" tabindex="-1" aria-label="Shape Rotation" />
+                </div>
+              </div>
+            </div>
+
+            <div class="impact-details-col">
+              <div class="impact-geom-wrap">
+                <canvas id="impactGeomCanvas" class="impact-geom-stage" aria-label="Interactive Impact Angle and Shape Attitude Diagram"></canvas>
+              </div>
+
+              <div class="control-group">
+                <div class="pill-slider" data-slider="sliderAngle" tabindex="0">
+                  <span class="pill-slider-fill" style="width:58.8%" aria-hidden="true"></span>
+                  <span class="pill-slider-label">Approach Angle</span>
+                  <span class="pill-slider-val val" id="valAngle">55&deg; &middot; Oblique</span>
+                  <input type="range" id="sliderAngle" class="pill-range-input" min="5" max="90" step="1" value="55" tabindex="-1" aria-label="Approach Angle" />
+                </div>
+              </div>
+
+              <div class="control-group countdown-group">
+                <div class="control-row">
+                  <label for="inputCountdownSec">Countdown</label>
+                  <div class="countdown-inputs" role="group" aria-label="Strike Countdown Duration">
+                    <label class="cd-field">
+                      <input type="number" id="inputCountdownMin" class="cd-num" min="0" max="59" step="1" value="0" inputmode="numeric" aria-label="Countdown minutes" />
+                      <span>m</span>
+                    </label>
+                    <span class="cd-sep">:</span>
+                    <label class="cd-field">
+                      <input type="number" id="inputCountdownSec" class="cd-num" min="0" max="59" step="1" value="3" inputmode="numeric" aria-label="Countdown seconds" />
+                      <span>s</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+            <!-- Dedicated Full-Width Totals Row -->
+            <div class="impact-totals-row energy-strip">
+              <div class="impact-total-cell">
+                <span class="it-lbl">TOTAL YIELD</span>
+                <strong id="previewTnt">&mdash;</strong>
+              </div>
+              <div class="impact-total-cell">
+                <span class="it-lbl">ENERGY</span>
+                <span id="previewEnergy" class="it-val">&mdash;</span>
+              </div>
+              <div class="impact-total-cell impact-total-effect">
+                <span class="it-lbl">ESTIMATED EFFECT</span>
+                <span class="es-meta" id="previewMeta">&mdash;</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pause-footer">
+            <button id="btnImpactDetailsDone" class="g-btn pause-resume-btn" type="button">Done</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Glassed Centered Pause Screen & Preferences Modal (Truly pauses simulation while open) -->
     <div id="pauseOverlay" class="pause-overlay hidden" role="dialog" aria-modal="true" aria-label="GlobaStrike Pause &amp; Preferences">
-      <div class="glass-pane pause-card">
+      <div class="glass-pane is-stacked pause-card">
         <div class="pane-surface"></div>
         <div class="pane-content">
           <div class="pause-header">
@@ -1168,7 +1235,7 @@
 
     <!-- Credits, Copyright, Privacy & Legal Modal -->
     <div id="legalOverlay" class="pause-overlay legal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="legalTitle">
-      <div class="glass-pane legal-card">
+      <div class="glass-pane is-stacked legal-card">
         <div class="pane-surface"></div>
         <div class="pane-content legal-inner">
           <div class="pause-header">
@@ -1280,6 +1347,6 @@
   </noscript>
 
   <script src="sound-engine.js?v=18"></script>
-  <script src="sim.js?v=159"></script>
+  <script src="sim.js?v=169"></script>
 </body>
 </html>
