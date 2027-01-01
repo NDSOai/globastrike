@@ -5068,6 +5068,52 @@ body.splash-open .hud-el {
   display: none !important;
 }
 
+.tutorial-pill {
+  z-index: 56 !important;
+}
+
+.tut-spotlight-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 54;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tut-spotlight-mask.hidden {
+  display: none !important;
+}
+
+.tut-cutout-ring {
+  position: fixed;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 9999px rgba(3, 7, 15, 0.68),
+    0 0 0 2.5px rgba(154, 226, 255, 0.96),
+    0 0 24px rgba(96, 206, 255, 0.52);
+  transition: left 0.16s ease, top 0.16s ease, width 0.16s ease, height 0.16s ease, border-radius 0.16s ease;
+}
+
+@keyframes tutNudge {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.10); }
+}
+
+.tut-cutout-ring.is-nudge {
+  animation: tutNudge 0.28s ease;
+}
+
+.tut-next-btn.is-hint {
+  pointer-events: none;
+  background: rgba(154, 224, 255, 0.10);
+  border-color: rgba(164, 228, 255, 0.24);
+  color: rgba(192, 232, 255, 0.86);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
 .tutorial-inner {
   padding: 10px 13px 11px;
   gap: 5px;

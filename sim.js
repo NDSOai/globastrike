@@ -28596,20 +28596,18 @@
       return {
         label: 'FLIGHT TUTORIAL',
         steps: [
-          { title: 'Pick a Drop Zone', desc: touchUI ? 'Tap anywhere on Earth to set your Drop Zone, then tap the green Fly button to launch the USC Gideus.' : 'Click anywhere on Earth to set your Drop Zone, then click the green Fly button to launch the USC Gideus.' },
-          { title: 'Throttle & 5-Gear Drive', desc: touchUI ? 'Tap + on the bottom Flight Deck to climb Gears 1–5. Tap − to slow down, or × to stop. In deep space, accelerate freely.' : 'Press W to climb Gears 1–5, S to slow down, and X to stop. Once clear of gravity in deep space, accelerate freely.' },
-          { title: 'Steer, Roll & Level', desc: touchUI ? 'Drag anywhere on screen to steer, bank with the Roll buttons on the right of the Flight Deck, and tap Level to flatten the horizon.' : 'Steer with Arrow Keys, roll with A and D, and press L to flatten the horizon.' },
-          { title: 'Call an Orbital Strike', desc: touchUI ? 'Tap Strike on the left, tap Choose Target, tap terrain to aim, then tap Strike on the floating pill above the Flight Deck.' : 'Click Strike on the left, click Choose Target, click terrain to aim, then click Strike on the bottom bar.' }
+          { title: 'Launch Ship', gate: 'button', desc: touchUI ? 'Tap Fly to launch USC Gideus.' : 'Click Fly to launch USC Gideus.' },
+          { title: 'Throttle Up', gate: 'button', desc: touchUI ? 'Tap + on the Flight Deck to accelerate.' : 'Click + or press W to climb into Gear 1.' },
+          { title: 'Steer & Bank', gate: 'canvas', desc: touchUI ? 'Drag the screen or tap Roll to steer.' : 'Use Arrow Keys to steer or A / D to roll.' }
         ]
       };
     }
     return {
       label: 'STRIKE TUTORIAL',
       steps: [
-        { title: 'Orbit & Inspect', desc: touchUI ? 'Drag the planet to rotate and pinch to zoom.' : 'Drag the planet to rotate and scroll to zoom. Hover any surface to probe temperature and crust layer.' },
-        { title: 'Configure Impact', desc: 'Adjust Diameter & Velocity on the left, or open Impact Details to pick a Preset Scenario, Material, Shape, and Angle.' },
-        { title: 'Aim & Strike', desc: touchUI ? 'Tap Choose Target, tap anywhere on the planet to aim, then tap Strike on the bottom bar.' : 'Click Choose Target, click anywhere on the planet to aim, then click Strike on the bottom bar.' },
-        { title: 'Views & Other Worlds', desc: 'Open Globe on the left to switch to Cutaway, Slice, or Orbital View, or visit another planet or moon.' }
+        { title: 'Choose Target', gate: 'button', desc: touchUI ? 'Tap Choose Target to arm the impactor.' : 'Click Choose Target to arm the impactor.' },
+        { title: 'Pick Impact Site', gate: 'canvas', desc: touchUI ? 'Tap anywhere on Earth to lock your target.' : 'Click anywhere on Earth to lock your target.' },
+        { title: 'Launch Strike', gate: 'button', desc: touchUI ? 'Tap Strike to launch.' : 'Click Strike to launch.' }
       ]
     };
   }
@@ -28617,51 +28615,100 @@
   let activeTutorial = null; // { kind: 'strike'|'survey', idx: 0, startImpacts: 0, startBody: 'earth' }
   let tutAdvanceTimer = null;
   let tutSpotEl = null;
-
   let tutSpotKey = '';
+  const tutSpotlightMask = document.getElementById('tutSpotlightMask');
+  const tutCutoutRing = document.getElementById('tutCutoutRing');
+
+  function updateTutorialCutoutPosition() {
+    if (!tutSpotlightMask || !tutCutoutRing) return;
+    const def = activeTutorial ? getTutorialSteps(activeTutorial.kind) : null;
+    const step = def ? def.steps[activeTutorial.idx] : null;
+    if (!activeTutorial || !step || step.gate !== 'button' || !tutSpotEl) {
+      tutSpotlightMask.classList.add('hidden');
+      return;
+    }
+    const r = tutSpotEl.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) {
+      tutSpotlightMask.classList.add('hidden');
+      return;
+    }
+    const pad = 6;
+    const cs = window.getComputedStyle(tutSpotEl);
+    tutCutoutRing.style.left = `${Math.round(r.left - pad)}px`;
+    tutCutoutRing.style.top = `${Math.round(r.top - pad)}px`;
+    tutCutoutRing.style.width = `${Math.round(r.width + pad * 2)}px`;
+    tutCutoutRing.style.height = `${Math.round(r.height + pad * 2)}px`;
+    tutCutoutRing.style.borderRadius = cs.borderRadius || '999px';
+    tutSpotlightMask.classList.remove('hidden');
+  }
 
   function setTutorialSpotlight(el) {
-    if (tutSpotEl === el) return;
-    if (tutSpotEl) tutSpotEl.classList.remove('tut-spotlight');
-    tutSpotEl = el || null;
-    if (tutSpotEl) tutSpotEl.classList.add('tut-spotlight');
+    if (tutSpotEl !== el) {
+      if (tutSpotEl) tutSpotEl.classList.remove('tut-spotlight');
+      tutSpotEl = el || null;
+      if (tutSpotEl) tutSpotEl.classList.add('tut-spotlight');
+    }
+    updateTutorialCutoutPosition();
   }
 
   function syncTutorialSpotlight() {
-    if (!activeTutorial) { tutSpotKey = ''; setTutorialSpotlight(null); return; }
+    if (!activeTutorial) {
+      tutSpotKey = '';
+      setTutorialSpotlight(null);
+      return;
+    }
     const { kind, idx } = activeTutorial;
     const key = `${kind}:${idx}:${activeSideTab}:${sim.surveyStrikeState}:${sim.overviewTargeting ? 1 : 0}:${sim.overviewLockedTarget ? 1 : 0}:${impactDetailsOpen ? 1 : 0}:${mobileControlsEnabled ? 1 : 0}`;
-    if (key === tutSpotKey) return;
+    if (key === tutSpotKey) {
+      updateTutorialCutoutPosition();
+      return;
+    }
     tutSpotKey = key;
     let target = null;
     if (kind === 'survey') {
       if (idx === 0) target = document.getElementById('btnConfirmSpawn');
       else if (idx === 1) target = document.getElementById('btnThrottleUp');
-      else if (idx === 2) {
-        target = mobileControlsEnabled
-          ? (document.querySelector('#surveyDock .touch-roll-cluster') || document.getElementById('surveyDock'))
-          : document.getElementById('surveyDock');
-      }
-      else if (idx === 3) {
-        if (sim.surveyStrikeState === 'armed') target = document.getElementById('btnDockConfirmStrike');
-        else if (activeSideTab === 'strike' && sim.surveyStrikeState === 'idle') target = document.getElementById('btnLaunch');
-        else if (sim.surveyStrikeState === 'idle') target = document.getElementById('btnOpenLeft');
-      }
+      else if (idx === 2) target = null;
     } else if (kind === 'strike') {
-      if (idx === 1) {
-        if (impactDetailsOpen) target = document.getElementById('btnImpactDetailsDone');
-        else if (activeSideTab === 'strike') target = document.getElementById('btnMoreImpactor');
-        else target = document.getElementById('btnOpenLeft');
+      if (idx === 0) {
+        target = (activeSideTab === 'strike') ? document.getElementById('btnLaunch') : document.getElementById('btnOpenLeft');
+      } else if (idx === 1) {
+        target = null;
       } else if (idx === 2) {
-        if (sim.overviewLockedTarget) target = document.getElementById('btnOvDockConfirmStrike');
-        else if (activeSideTab === 'strike' && !sim.overviewTargeting) target = document.getElementById('btnLaunch');
-        else if (!sim.overviewTargeting) target = document.getElementById('btnOpenLeft');
-      } else if (idx === 3) {
-        target = activeSideTab === 'globe' ? document.querySelector('#globePanel [data-view-mode="cutaway"]') : document.getElementById('modeGlobe');
+        target = document.getElementById('btnOvDockConfirmStrike');
       }
     }
     setTutorialSpotlight(target);
   }
+
+  window.addEventListener('resize', () => { if (activeTutorial) updateTutorialCutoutPosition(); });
+
+  // Strict action-gate overlay guard: on button-gated steps, only allow clicking the target button!
+  const tutGateHandler = (e) => {
+    if (!activeTutorial) return;
+    const def = getTutorialSteps(activeTutorial.kind);
+    const step = def.steps[activeTutorial.idx];
+    if (!step) return;
+    const t = e.target;
+    if (step.gate === 'button' && tutSpotEl) {
+      if (tutSpotEl.contains(t)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === 'pointerdown' && tutCutoutRing) {
+        tutCutoutRing.classList.remove('is-nudge');
+        void tutCutoutRing.offsetWidth;
+        tutCutoutRing.classList.add('is-nudge');
+      }
+    } else if (step.gate === 'canvas') {
+      // Prevent accidentally closing/leaving the tutorial via top-left menu or side dock during canvas action steps
+      if (t && t.closest && (t.closest('#btnPauseMenu') || t.closest('#sideDock'))) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+  };
+  document.addEventListener('pointerdown', tutGateHandler, true);
+  document.addEventListener('click', tutGateHandler, true);
 
   function renderTutorialStep() {
     if (!activeTutorial || !tutorialOverlay) return;
@@ -28676,9 +28723,12 @@
         `<span class="tut-dot${i < activeTutorial.idx ? ' is-done' : (i === activeTutorial.idx ? ' is-active' : '')}"></span>`
       ).join('');
     }
-    if (btnTutNext) btnTutNext.textContent = activeTutorial.idx >= def.steps.length - 1 ? 'Done' : 'Next';
+    if (btnTutNext) btnTutNext.classList.add('hidden');
+    if (btnTutSkip) btnTutSkip.classList.add('hidden');
     tutorialOverlay.classList.remove('hidden');
+    tutSpotKey = '';
     syncTutorialSpotlight();
+    requestAnimationFrame(() => updateTutorialCutoutPosition());
   }
 
   function advanceTutorialStep(fromIdx) {
@@ -28691,14 +28741,11 @@
       return;
     }
     activeTutorial.idx++;
-    if (activeTutorial.kind === 'strike' && activeTutorial.idx === 1) {
-      setActiveLeftDrawer('strike');
-    }
     sim.sound.playUiSound('toggleOn');
     renderTutorialStep();
   }
 
-  function scheduleTutAdvance(fromIdx, delayMs = 650) {
+  function scheduleTutAdvance(fromIdx, delayMs = 260) {
     if (!activeTutorial || activeTutorial.idx !== fromIdx || tutAdvanceTimer) return;
     tutAdvanceTimer = setTimeout(() => {
       tutAdvanceTimer = null;
@@ -28709,7 +28756,10 @@
   function stopTutorial() {
     if (tutAdvanceTimer) { clearTimeout(tutAdvanceTimer); tutAdvanceTimer = null; }
     activeTutorial = null;
+    tutSpotKey = '';
     setTutorialSpotlight(null);
+    tutSpotlightMask?.classList.add('hidden');
+    btnTutNext?.classList.remove('is-hint');
     tutorialOverlay?.classList.add('hidden');
   }
 
@@ -28723,8 +28773,9 @@
           setModePills('globe');
         }
         if (sim.surveyPickMode) cancelSurveyPickMode();
-        if (window.innerWidth > 680) setActiveLeftDrawer('strike');
-        else setActiveLeftDrawer(null);
+        sim.overviewTargeting = false;
+        sim.overviewLockedTarget = null;
+        setActiveLeftDrawer('strike');
       } else if (kind === 'survey') {
         if (sim.disintegrated) sim.resetEarth();
         if (sim.mode !== 'survey') {
@@ -28743,33 +28794,32 @@
   document.getElementById('btnSplashTutSurvey')?.addEventListener('click', () => startTutorial('survey'));
   document.getElementById('btnMenuTutStrike')?.addEventListener('click', () => startTutorial('strike'));
   document.getElementById('btnMenuTutSurvey')?.addEventListener('click', () => startTutorial('survey'));
-  btnTutNext?.addEventListener('click', () => advanceTutorialStep());
   btnTutSkip?.addEventListener('click', () => { stopTutorial(); sim.sound.playUiSound('cancel'); });
 
-  // Lightweight hook to auto-advance Flight/Strike tutorials on real user actions & keep live spotlight synced
+  // Strict action-gated auto-advance for both Flight & Strike tutorials + live spotlight cutout sync
   function pollTutorialAutoAdvance() {
     if (!activeTutorial) return;
     syncTutorialSpotlight();
     const { kind, idx } = activeTutorial;
     if (kind === 'strike') {
       const totalHits = (sim.impacts?.length || 0) + (sim.projectiles?.length || 0);
-      if (idx === 2 && totalHits > activeTutorial.startImpacts) {
+      if (idx === 0 && sim.overviewTargeting) {
+        scheduleTutAdvance(0, 120);
+      } else if (idx === 1 && sim.overviewLockedTarget) {
+        scheduleTutAdvance(1, 140);
+      } else if (idx === 2 && totalHits > activeTutorial.startImpacts) {
         activeTutorial.startImpacts = totalHits;
-        scheduleTutAdvance(2, 950);
-      } else if (idx === 3 && (sim.mode === 'cutaway' || sim.mode === 'hemi' || sim.mode === 'orbital' || sim.bodyKey !== activeTutorial.startBody)) {
-        scheduleTutAdvance(3, 1800);
+        scheduleTutAdvance(2, 320);
       }
     } else if (kind === 'survey') {
       if (idx === 0 && sim.mode === 'survey') {
         activeTutorial.startGear = sim.shipGear;
         activeTutorial.startGearStep = sim.shipGearStep;
-        scheduleTutAdvance(0, 450);
+        scheduleTutAdvance(0, 260);
       } else if (idx === 1 && sim.mode === 'survey' && (sim.shipGear !== (activeTutorial.startGear ?? 1) || sim.shipGearStep !== (activeTutorial.startGearStep ?? 1))) {
-        scheduleTutAdvance(1, 900);
-      } else if (idx === 2 && sim.mode === 'survey' && (Math.abs(sim.shipRollRate || 0) > 0.15 || Math.abs(sim.shipYawRate || 0) > 0.12 || Math.abs(sim.shipPitchRate || 0) > 0.12)) {
-        scheduleTutAdvance(2, 1100);
-      } else if (idx === 3 && sim.mode === 'survey' && (sim.surveyStrikeState === 'countdown' || sim.surveyStrikeState === 'inbound')) {
-        scheduleTutAdvance(3, 1400);
+        scheduleTutAdvance(1, 320);
+      } else if (idx === 2 && sim.mode === 'survey' && (Math.abs(sim.shipRollRate || 0) > 0.14 || Math.abs(sim.shipYawRate || 0) > 0.10 || Math.abs(sim.shipPitchRate || 0) > 0.10)) {
+        scheduleTutAdvance(2, 480);
       }
     }
   }
