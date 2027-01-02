@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=95" />
+  <link rel="stylesheet" href="style.css?v=108" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -285,9 +285,31 @@
                 </button>
               </div>
 
-              <div class="panel-body">
+              <div class="panel-body strike-panel-body">
+                <div class="control-group impact-details-trigger-group">
+                  <button id="btnMoreImpactor" class="g-btn impact-details-trigger" type="button" aria-haspopup="dialog" aria-controls="impactDetailsOverlay">
+                    <span class="idt-top-row">
+                      <span class="idt-main">
+                        <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+                          <line x1="3.5" y1="6" x2="16.5" y2="6" />
+                          <circle cx="8" cy="6" r="2" fill="currentColor" stroke="none" />
+                          <line x1="3.5" y1="10.5" x2="16.5" y2="10.5" />
+                          <circle cx="13" cy="10.5" r="2" fill="currentColor" stroke="none" />
+                          <line x1="3.5" y1="15" x2="16.5" y2="15" />
+                          <circle cx="7" cy="15" r="2" fill="currentColor" stroke="none" />
+                        </svg>
+                        <span>Impact Details</span>
+                      </span>
+                      <svg class="idt-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;opacity:0.55;flex-shrink:0;">
+                        <path d="M6 3.5L10.5 8 6 12.5" />
+                      </svg>
+                    </span>
+                    <span class="idt-summary" id="impactDetailsSummary">Chicxulub &middot; SiO&#8322; &middot; 55&deg;</span>
+                  </button>
+                </div>
+
                 <div class="control-group">
-                  <div class="pill-slider" data-slider="sliderSize" tabindex="0">
+                  <div class="pill-slider is-compact" data-slider="sliderSize" tabindex="0">
                     <span class="pill-slider-fill" style="width:58%" aria-hidden="true"></span>
                     <span class="pill-slider-label">Size</span>
                     <span class="pill-slider-val val" id="valSize">12.0</span>
@@ -299,7 +321,7 @@
                 </div>
 
                 <div class="control-group">
-                  <div class="pill-slider" data-slider="sliderSpeed" tabindex="0">
+                  <div class="pill-slider is-compact" data-slider="sliderSpeed" tabindex="0">
                     <span class="pill-slider-fill" style="width:44%" aria-hidden="true"></span>
                     <span class="pill-slider-label">Speed</span>
                     <span class="pill-slider-val val" id="valSpeed">20.0</span>
@@ -310,23 +332,6 @@
                   </div>
                 </div>
 
-                <div class="control-group impact-details-trigger-group">
-                  <button id="btnMoreImpactor" class="g-btn impact-details-trigger" type="button" aria-haspopup="dialog" aria-controls="impactDetailsOverlay">
-                    <span class="idt-main">
-                      <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
-                        <line x1="3.5" y1="6" x2="16.5" y2="6" />
-                        <circle cx="8" cy="6" r="2" fill="currentColor" stroke="none" />
-                        <line x1="3.5" y1="10.5" x2="16.5" y2="10.5" />
-                        <circle cx="13" cy="10.5" r="2" fill="currentColor" stroke="none" />
-                        <line x1="3.5" y1="15" x2="16.5" y2="15" />
-                        <circle cx="7" cy="15" r="2" fill="currentColor" stroke="none" />
-                      </svg>
-                      <span>Impact Details</span>
-                    </span>
-                    <span class="idt-summary" id="impactDetailsSummary">Chicxulub &middot; SiO&#8322; &middot; 55&deg;</span>
-                  </button>
-                </div>
-
                 <div id="launchActionRow" class="launch-action-row">
                   <button id="btnLaunch" class="g-btn g-btn-launch">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -335,6 +340,12 @@
                       <path d="M12 2.2v3.0M12 18.8v3.0M2.2 12h3.0M18.8 12h3.0" />
                     </svg>
                     <span>Choose Target</span>
+                  </button>
+                  <button id="btnRepeatStrike" class="g-btn launch-repeat-btn hidden" type="button" title="Repeat Last Strike" aria-label="Repeat Last Strike">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg>
                   </button>
                 </div>
               </div>
@@ -409,6 +420,30 @@
                   </div>
                 </div>
 
+                <div class="tel-controls" aria-label="Globe Overlays and Navigation">
+                  <div class="tel-ctrl-row">
+                    <span>Thermal</span>
+                    <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal View">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+                  <div class="tel-ctrl-row">
+                    <span>Planet Warp View</span>
+                    <button id="telSpaceNav" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Planet Warp View">
+                      <span class="pref-thumb"></span>
+                    </button>
+                  </div>
+                </div>
+
+                <button id="btnOpenSystemMap" class="more-toggle-btn tel-map-btn" type="button">
+                  <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;">
+                    <circle cx="12" cy="12" r="2.6" />
+                    <ellipse cx="12" cy="12" rx="9.2" ry="4.4" transform="rotate(-22 12 12)" />
+                    <circle cx="19.2" cy="9.2" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                  <span>System Map</span>
+                </button>
+
                 <button id="btnPanelResetWorld" class="g-btn flight-quick-btn danger-btn" type="button" title="Rebuild World (R)">Rebuild World</button>
 
                 <button id="btnExitSurvey" class="g-btn return-globe-btn survey-only-btn" type="button" title="Return to Globe View">
@@ -462,14 +497,12 @@
                     </div>
                   </div>
 
-                  <button id="btnConfirmSpawn" class="g-btn confirm-btn survey-fly-cta" type="button" title="Enter Survey Mode at selected beacon">
+                  <button id="btnConfirmSpawn" class="g-btn confirm-btn survey-fly-cta" type="button" title="Pick a drop zone on the globe">
                     <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
                     </svg>
-                    <span>Fly</span>
+                    <span>Choose Drop Zone</span>
                   </button>
-
-                  <p class="panel-hint">Tap globe or a crater pin to move beacon.</p>
                 </div>
               </div>
 
@@ -559,13 +592,7 @@
                   <div class="t-row"><span>Orbit / Esc</span><strong id="statOrbital">0 / 0</strong></div>
                 </div>
 
-                <div class="tel-controls" aria-label="Telemetry Overlays and Navigation">
-                  <div class="tel-ctrl-row">
-                    <span>Thermal</span>
-                    <button id="telThermal" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Thermal View">
-                      <span class="pref-thumb"></span>
-                    </button>
-                  </div>
+                <div class="tel-controls" aria-label="Telemetry Overlays">
                   <div class="tel-ctrl-row">
                     <span>View Impacts</span>
                     <button id="telPins" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle View Impacts">
@@ -578,22 +605,16 @@
                       <span class="pref-thumb"></span>
                     </button>
                   </div>
-                  <div class="tel-ctrl-row">
-                    <span>Planet Warp View</span>
-                    <button id="telSpaceNav" class="pref-switch tel-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Planet Warp View">
-                      <span class="pref-thumb"></span>
-                    </button>
-                  </div>
                 </div>
 
-                <button id="btnOpenSystemMap" class="more-toggle-btn tel-map-btn" type="button">
+                <button id="btnDropProbe" class="more-toggle-btn tel-map-btn" type="button" title="Drop Surface Sensor Probe">
                   <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;">
-                    <circle cx="12" cy="12" r="2.6" />
-                    <ellipse cx="12" cy="12" rx="9.2" ry="4.4" transform="rotate(-22 12 12)" />
-                    <circle cx="19.2" cy="9.2" r="1.4" fill="currentColor" stroke="none" />
+                    <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+                    <path d="M7.5 16.5a6.4 6.4 0 0 1 0-9M16.5 7.5a6.4 6.4 0 0 1 0 9" />
                   </svg>
-                  <span>System Map</span>
+                  <span id="btnDropProbeLabel">Probe</span>
                 </button>
+                <div id="probeReadout" class="hidden" style="margin-top:6px;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(120,210,255,0.18);font-size:11px;line-height:1.35;color:rgba(226,238,255,0.88);font-variant-numeric:tabular-nums;"></div>
 
                 <div id="legendDrawer" class="impactor-drawer legend-drawer">
                   <button id="btnLegendToggle" class="more-toggle-btn" type="button" aria-expanded="false" aria-controls="legendDrawerBody">
@@ -681,6 +702,26 @@
             </button>
           </div>
 
+          <span class="dock-divider" aria-hidden="true"></span>
+          <button id="btnShipCamView" class="dock-btn dock-icon-only ship-cam-btn" type="button" title="Camera View: First Person (V)" aria-label="Cycle Camera View">
+            <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" />
+              <circle cx="12" cy="12" r="2.7" />
+            </svg>
+          </button>
+          <button id="btnEvaToggle" class="dock-btn eva-toggle-btn hidden" type="button" title="Exit Ship for Zero-G Spacewalk (E)">
+            <span id="evaToggleLabel">EVA</span>
+          </button>
+          <button id="btnEvaLight" class="dock-btn dock-icon-only eva-light-btn hidden" type="button" title="EVA Suit Flashlight (F)" aria-label="Toggle EVA Flashlight">
+            <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="M15 3l6 6-3 3-6-6 3-3z" />
+              <path d="M3 21l3-3" />
+              <path d="M19 3l2-1" />
+              <path d="M21 5l1-2" />
+            </svg>
+          </button>
+
           <!-- Integrated Mobile/Tablet Roll & Level Cluster (Unified Single-Pill Flight Deck Bar!) -->
           <div id="mobileFlightPad" class="mobile-roll-zone" aria-label="Touch Flight Roll Controls">
             <span class="dock-divider" aria-hidden="true"></span>
@@ -715,6 +756,25 @@
     <nav class="glass-pane intent-dock hud-el" aria-label="Playback and Camera Controls">
       <div class="pane-surface"></div>
       <div class="pane-content dock-inner">
+        <!-- Contextual Split Survey Fly Pill (Picking... ghost -> [Fly | ×] once drop zone is picked in Overview Mode) -->
+        <div id="ovDockSurveyGroup" class="dock-strike-group hidden">
+          <div id="ovDockSurveySplit" class="dock-strike-split is-fly">
+            <button id="btnOvDockConfirmFly" class="dock-btn dock-confirm-strike-btn" type="button" title="Launch Survey Flight at Drop Zone">
+              <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="10 2.5 16.5 17 10 13.5 3.5 17 10 2.5" />
+              </svg>
+              <span id="ovDockConfirmFlyLabel">Fly</span>
+            </button>
+            <button id="btnOvDockCancelFly" class="dock-btn dock-icon-only dock-cancel-strike-btn" type="button" title="Re-Pick / Cancel (Esc)" aria-label="Re-Pick or Cancel">
+              <svg class="dock-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round">
+                <line x1="6" y1="6" x2="14" y2="14" />
+                <line x1="14" y1="6" x2="6" y2="14" />
+              </svg>
+            </button>
+          </div>
+          <span class="dock-divider" aria-hidden="true"></span>
+        </div>
+
         <!-- Contextual Split Strike Pill (Aiming... ghost -> [Strike | ×] once target is picked in Overview Mode) -->
         <div id="ovDockStrikeGroup" class="dock-strike-group hidden">
           <div id="ovDockStrikeSplit" class="dock-strike-split">
@@ -752,11 +812,6 @@
             <polygon points="5.5,5.5 12,10 5.5,14.5" />
             <line x1="14.5" y1="5.5" x2="14.5" y2="14.5" />
           </svg>
-        </button>
-
-        <button id="btnTimeTicker" class="dock-btn time-ticker-btn" type="button" title="Cycle Time Scale (Real-Time 1:1 / Slow / Game / Fast / Ultra)">
-          <span class="ticker-dot" aria-hidden="true"></span>
-          <span id="timeTickerLabel">Game 1&times;</span>
         </button>
 
         <button id="btnSunStep" class="dock-btn dock-icon-only" title="Rotate Sun Terminator (or Shift+Drag)" aria-label="Rotate Sun">
@@ -950,17 +1005,13 @@
 
               <div class="control-group countdown-group">
                 <div class="control-row">
-                  <label for="inputCountdownSec">Countdown</label>
-                  <div class="countdown-inputs" role="group" aria-label="Strike Countdown Duration">
-                    <label class="cd-field">
-                      <input type="number" id="inputCountdownMin" class="cd-num" min="0" max="59" step="1" value="0" inputmode="numeric" aria-label="Countdown minutes" />
-                      <span>m</span>
-                    </label>
-                    <span class="cd-sep">:</span>
-                    <label class="cd-field">
-                      <input type="number" id="inputCountdownSec" class="cd-num" min="0" max="59" step="1" value="3" inputmode="numeric" aria-label="Countdown seconds" />
-                      <span>s</span>
-                    </label>
+                  <label>Countdown</label>
+                  <div id="countdownPresetRow" class="unit-pill-row" role="group" aria-label="Strike Countdown Duration">
+                    <button type="button" class="unit-pill-btn is-active" data-cd="3">3s</button>
+                    <button type="button" class="unit-pill-btn" data-cd="5">5s</button>
+                    <button type="button" class="unit-pill-btn" data-cd="10">10s</button>
+                    <button type="button" class="unit-pill-btn" data-cd="30">30s</button>
+                    <button type="button" class="unit-pill-btn" data-cd="60">1m</button>
                   </div>
                 </div>
               </div>
@@ -1027,10 +1078,10 @@
                     </div>
                     <div id="prefSpeed" class="pref-segmented" role="group" aria-label="Simulation Speed">
                       <button type="button" class="pref-seg-btn" data-speed="1" title="True 1:1 SI Real-Time & Real Moon Distances">Real 1&times;</button>
-                      <button type="button" class="pref-seg-btn" data-speed="10">10&times;</button>
-                      <button type="button" class="pref-seg-btn is-active" data-speed="60">60&times;</button>
-                      <button type="button" class="pref-seg-btn" data-speed="250">250&times;</button>
-                      <button type="button" class="pref-seg-btn" data-speed="1000">1000&times;</button>
+                      <button type="button" class="pref-seg-btn is-active" data-speed="10">10&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="30">30&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="50">50&times;</button>
+                      <button type="button" class="pref-seg-btn" data-speed="100">100&times;</button>
                     </div>
                   </div>
 
@@ -1445,8 +1496,9 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=26"></script>
-  <script src="sim.js?v=230"></script>
-  <script src="system-map.js?v=15"></script>
+  <script src="sound-engine.js?v=36"></script>
+  <script src="ship-craft.js?v=69"></script>
+  <script src="sim.js?v=330"></script>
+  <script src="system-map.js?v=16"></script>
 </body>
 </html>

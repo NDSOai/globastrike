@@ -37,7 +37,7 @@
   let pinchStartDist = 0, pinchStartZoom = 1.0;
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.25, window.devicePixelRatio || 1);
     w = Math.max(320, window.innerWidth);
     h = Math.max(320, window.innerHeight);
     canvas.width = Math.floor(w * dpr);
@@ -114,11 +114,17 @@
     };
   }
 
+  const _hexRgbCache = new Map();
+  const _defaultRgb = [0.47, 0.88, 1.0];
   function hexToRgb01(hex) {
-    if (!hex || hex[0] !== '#') return [0.47, 0.88, 1.0];
+    if (!hex || hex[0] !== '#') return _defaultRgb;
+    let c = _hexRgbCache.get(hex);
+    if (c) return c;
     const n = parseInt(hex.slice(1), 16);
-    if (Number.isNaN(n)) return [0.47, 0.88, 1.0];
-    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    if (Number.isNaN(n)) return _defaultRgb;
+    c = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    _hexRgbCache.set(hex, c);
+    return c;
   }
 
   // ---- Lazy Low-Detail WebGL2 3D Holographic Planet & Ring Renderer (real 3D meshes + hardware Z-buffer + scanlines!) ----
@@ -839,13 +845,19 @@
     }
   }
 
+  let _lastMapFrameT = 0;
   function renderLoop(now) {
     if (!open) return;
-    // Smooth 3D camera damping + gentle holographic idle drift when not dragging
-    if (!dragging) tgtYaw += 0.0008;
-    camYaw   += (tgtYaw - camYaw) * 0.14;
-    camPitch += (tgtPitch - camPitch) * 0.14;
-    camZoom  += (tgtZoom - camZoom) * 0.14;
+    rafId = requestAnimationFrame(renderLoop);
+    // Cap to ~60 FPS on 120Hz ProMotion displays + frame-rate-independent smooth damping!
+    if (_lastMapFrameT && (now - _lastMapFrameT) < 15.0) return;
+    const dtSec = _lastMapFrameT ? Math.min(0.05, (now - _lastMapFrameT) * 0.001) : 0.0167;
+    _lastMapFrameT = now;
+    const lerp = 1.0 - Math.exp(-dtSec * 9.0);
+    if (!dragging) tgtYaw += 0.048 * dtSec;
+    camYaw   += (tgtYaw - camYaw) * lerp;
+    camPitch += (tgtPitch - camPitch) * lerp;
+    camZoom  += (tgtZoom - camZoom) * lerp;
 
     const data = window.__globastrikeGetMapData?.();
     if (data) {
@@ -857,7 +869,6 @@
       else drawPlanetDetail3D(data, proj, now / 1000);
       ctx.restore();
     }
-    rafId = requestAnimationFrame(renderLoop);
   }
 
   function pickNode(clientX, clientY) {

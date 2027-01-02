@@ -500,7 +500,7 @@
           }, 135);
         } else {
           if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-          outNode.gain.setTargetAtTime(0.78, now, 0.075);
+          outNode.gain.setTargetAtTime(0.86, now, 0.075);
         }
       } catch (_) {}
     }
@@ -538,7 +538,7 @@
         if (this.ctx && this.nodes) {
           if (!this._isSuspended && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
           const outNode = this.nodes.masterOut || this.nodes.master;
-          if (!this._isSuspended && outNode) outNode.gain.setTargetAtTime(0.78, this.ctx.currentTime, 0.10);
+          if (!this._isSuspended && outNode) outNode.gain.setTargetAtTime(0.86, this.ctx.currentTime, 0.10);
           return;
         }
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -1057,7 +1057,7 @@
         reverbHP.frequency.value = 340;
         reverbHP.Q.value = 0.707;
         const cabinWet = ctx.createGain();
-        cabinWet.gain.value = 0.07;
+        cabinWet.gain.value = 0.085;
 
         // 4. Studio Mastering Bus (14.5 kHz silk ceiling -> punch-preserving glue comp -> true-peak safety limiter -> post-limiter masterOut!)
         const masterLP = ctx.createBiquadFilter();
@@ -1066,11 +1066,11 @@
         masterLP.Q.value = 0.65;
 
         const glueComp = ctx.createDynamicsCompressor();
-        glueComp.threshold.value = -10;
+        glueComp.threshold.value = -12;
         glueComp.knee.value = 10;
         glueComp.ratio.value = 2.2;
-        glueComp.attack.value = 0.030;
-        glueComp.release.value = 0.18;
+        glueComp.attack.value = 0.028;
+        glueComp.release.value = 0.16;
 
         const safetyLimiter = ctx.createDynamicsCompressor();
         safetyLimiter.threshold.value = -1.0;
@@ -1082,7 +1082,7 @@
         const master = ctx.createGain();
         master.gain.value = 1.0; // unity summing bus into mastering chain
         const masterOut = ctx.createGain();
-        masterOut.gain.value = 0.78; // post-limiter output fader & suspend gate
+        masterOut.gain.value = 0.86; // calibrated post-limiter output fader & suspend gate
         master.connect(masterLP).connect(glueComp).connect(safetyLimiter).connect(masterOut).connect(ctx.destination);
         cabinReverb.connect(reverbHP).connect(cabinWet).connect(master);
 
@@ -1886,6 +1886,88 @@
         if (this._warpActive) {
           n.warpGain.gain.setTargetAtTime(0.0001, now, 0.10);
           this._warpActive = false;
+        }
+        if (this._evaJetGain) {
+          this._evaJetGain.gain.setTargetAtTime(0.0001, now, 0.05);
+        }
+        if (this._evaBodyGain) {
+          this._evaBodyGain.gain.setTargetAtTime(0.0001, now, 0.05);
+        }
+        this._evaWasFiring = false;
+      } catch (_) {}
+    }
+
+    // ---- Studio-Mixed Cold-Gas EVA Jetpack Hisses (Airy Nitrogen Hiss + Suit-Conducted Valve Body + Solenoid Onset Tick!) ----
+    updateEvaJetpack(mainLvl = 0, rcsLvl = 0) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        if (!this._evaJetGain && this.noiseBuf) {
+          // Layer 1: Wide airy cold-gas nitrogen hiss (650 Hz HPF -> wide 2.0–3.2 kHz BPF, clearly audible on laptop & headphones!)
+          const src = ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          src.loop = true;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = 650;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 2200;
+          bp.Q.value = 0.60;
+          const g = ctx.createGain();
+          g.gain.value = 0.0001;
+          src.connect(hp).connect(bp).connect(g).connect(this.nodes.master);
+          if (this.nodes.cabinReverb) g.connect(this.nodes.cabinReverb);
+          src.start(now);
+          this._evaJetSrc = src;
+          this._evaJetBp = bp;
+          this._evaJetGain = g;
+
+          // Layer 2: Warm suit/helmet-conducted pressurized gas valve body (160–420 Hz low-passed whoosh!)
+          const bSrc = ctx.createBufferSource();
+          bSrc.buffer = this.noiseBuf;
+          bSrc.loop = true;
+          const bLp = ctx.createBiquadFilter();
+          bLp.type = 'lowpass';
+          bLp.frequency.value = 380;
+          bLp.Q.value = 1.0;
+          const bg = ctx.createGain();
+          bg.gain.value = 0.0001;
+          bSrc.connect(bLp).connect(bg).connect(this.nodes.master);
+          bSrc.start(now, 0.37);
+          this._evaBodySrc = bSrc;
+          this._evaBodyLp = bLp;
+          this._evaBodyGain = bg;
+        }
+        if (!this._evaJetGain) return;
+        const m = Math.max(0, Math.min(1, mainLvl));
+        const r = Math.max(0, Math.min(1, rcsLvl));
+        const firing = (m > 0.03 || r > 0.03);
+        // Subtle crisp solenoid valve activation puff when thruster engages (debounced 110 ms)
+        if (firing && !this._evaWasFiring && (now - (this._lastEvaValveT || -99)) > 0.11) {
+          this._lastEvaValveT = now;
+          const vOsc = ctx.createOscillator();
+          vOsc.type = 'triangle';
+          vOsc.frequency.setValueAtTime(m > r ? 290 : 420, now);
+          vOsc.frequency.exponentialRampToValueAtTime(115, now + 0.024);
+          const vg = ctx.createGain();
+          vg.gain.setValueAtTime(0.001, now);
+          vg.gain.linearRampToValueAtTime(0.11, now + 0.002);
+          vg.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+          vOsc.connect(vg).connect(this.nodes.master);
+          vOsc.start(now); vOsc.stop(now + 0.032);
+          this._autoDisconnect(vOsc, vg);
+        }
+        this._evaWasFiring = firing;
+
+        const targetHiss = firing ? Math.min(0.42, 0.0001 + m * 0.36 + r * 0.26) : 0.0001;
+        const targetBody = firing ? Math.min(0.28, 0.0001 + m * 0.24 + r * 0.13) : 0.0001;
+        const targetFreq = (m > r) ? 1950 : 3050; // Main aft rockets = fuller pressurized hiss; radial puffs = crisp airy tsss!
+        this._evaJetBp.frequency.setTargetAtTime(targetFreq, now, 0.035);
+        this._evaJetGain.gain.setTargetAtTime(targetHiss, now, (firing ? 0.022 : 0.050));
+        if (this._evaBodyGain) {
+          this._evaBodyLp.frequency.setTargetAtTime(m > r ? 420 : 310, now, 0.04);
+          this._evaBodyGain.gain.setTargetAtTime(targetBody, now, (firing ? 0.024 : 0.055));
         }
       } catch (_) {}
     }
@@ -2780,8 +2862,8 @@
       } catch (_) {}
     }
 
-    // Deep damped mechanical detent thump on discrete +/-/W/S throttle steps (zero pop/click!)
-    playThrottleStep(dir, inAtmo = 0.8) {
+    // Deep damped mechanical detent thump on discrete +/-/W/S throttle steps (subtly pitched per sub-step 1..5!)
+    playThrottleStep(dir, inAtmo = 0.8, step = 1) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
@@ -2790,11 +2872,12 @@
         if (this._lastStepAudioT && now - this._lastStepAudioT < 0.085) return;
         if (now - this.lastShiftT < 0.14) return; // never double-stack a sub thump onto a gear shift!
         this._lastStepAudioT = now;
+        const stepPitch = Math.pow(1.06, Math.max(0, Math.min(4, (step || 1) - 1)));
 
         const sub = ctx.createOscillator();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(dir > 0 ? 54 : 44, now);
-        sub.frequency.exponentialRampToValueAtTime(dir > 0 ? 22 : 19, now + 0.15);
+        sub.frequency.setValueAtTime((dir > 0 ? 54 : 44) * stepPitch, now);
+        sub.frequency.exponentialRampToValueAtTime((dir > 0 ? 22 : 19) * stepPitch, now + 0.15);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.0008, now);
         sg.gain.linearRampToValueAtTime(0.115 * foleyScale, now + 0.014);
@@ -2808,8 +2891,8 @@
           src.buffer = this.noiseBuf;
           const flt = ctx.createBiquadFilter();
           flt.type = 'lowpass';
-          flt.frequency.setValueAtTime(dir > 0 ? 220 : 175, now);
-          flt.frequency.exponentialRampToValueAtTime(85, now + 0.17);
+          flt.frequency.setValueAtTime((dir > 0 ? 220 : 175) * stepPitch, now);
+          flt.frequency.exponentialRampToValueAtTime(85 * stepPitch, now + 0.17);
           flt.Q.value = 0.95;
           const ng = ctx.createGain();
           ng.gain.setValueAtTime(0.0008, now);
@@ -2893,22 +2976,37 @@
         src.start(now, Math.random() * 1.5, dur + 0.01);
         this._autoDisconnect(src, bp, g);
 
-        // Occasional heavier pebble/ash clink against outer hull (~35% chance)
-        if (Math.random() < 0.35 + inten * 0.25) {
+        // Occasional heavier pebble/gravel/metallic clink against titanium outer hull (~45% chance)
+        if (Math.random() < 0.40 + inten * 0.32) {
           const s2 = ctx.createBufferSource();
           s2.buffer = buf; s2.loop = true;
           const bp2 = ctx.createBiquadFilter();
           bp2.type = 'bandpass';
-          bp2.frequency.setValueAtTime(420 + Math.random() * 520, now);
-          bp2.Q.setValueAtTime(1.2, now);
-          const d2 = 0.024 + Math.random() * 0.026;
+          bp2.frequency.setValueAtTime(480 + Math.random() * 640, now);
+          bp2.Q.setValueAtTime(1.8 + Math.random() * 1.4, now);
+          const d2 = 0.022 + Math.random() * 0.026;
           const g2 = ctx.createGain();
           g2.gain.setValueAtTime(0.0005, now);
-          g2.gain.linearRampToValueAtTime((0.045 + Math.random() * 0.045) * inten, now + 0.0025);
+          g2.gain.linearRampToValueAtTime((0.058 + Math.random() * 0.055) * inten, now + 0.0020);
           g2.gain.exponentialRampToValueAtTime(0.0004, now + d2);
           s2.connect(bp2).connect(g2).connect(outNode);
           s2.start(now, Math.random() * 1.5, d2 + 0.01);
           this._autoDisconnect(s2, bp2, g2);
+          // Crisp resonant titanium-hull micro-ping on heavier debris impacts
+          if (inten > 0.30 && Math.random() < 0.42) {
+            const oPing = ctx.createOscillator();
+            oPing.type = 'triangle';
+            const fP = 920 + Math.random() * 1150;
+            oPing.frequency.setValueAtTime(fP, now);
+            oPing.frequency.exponentialRampToValueAtTime(fP * 0.78, now + 0.048);
+            const gPing = ctx.createGain();
+            gPing.gain.setValueAtTime(0.0004, now);
+            gPing.gain.linearRampToValueAtTime((0.024 + Math.random() * 0.026) * inten, now + 0.0015);
+            gPing.gain.exponentialRampToValueAtTime(0.0004, now + 0.055);
+            oPing.connect(gPing).connect(outNode);
+            oPing.start(now); oPing.stop(now + 0.06);
+            this._autoDisconnect(oPing, gPing);
+          }
         }
         if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 120);
       } catch (_) {}
@@ -2987,15 +3085,15 @@
 
         o1.connect(shaper); o2.connect(shaper);
         shaper.connect(lp).connect(gCore).connect(outNode);
+        let gRev = null;
         if (reverbDest) {
-          const gRev = ctx.createGain();
+          gRev = ctx.createGain();
           gRev.gain.setValueAtTime(0.18, now);
           gCore.connect(gRev).connect(reverbDest);
-          this._autoDisconnect(gRev);
         }
         o1.start(now); o2.start(now);
         o1.stop(now + 0.165); o2.stop(now + 0.165);
-        this._autoDisconnect(o1, o2, shaper, lp, gCore);
+        this._autoDisconnect(o1, o2, shaper, lp, gCore, gRev);
 
         // 3. Dry Supersonic Plasma Tear (hissBuf) + Mechanical Breech Snap (fractureBuf)
         const plasmaBuf = this.hissBuf || this.noiseBuf;
@@ -3059,15 +3157,15 @@
 
         oZ1.connect(bpZ); oZ2.connect(bpZ);
         bpZ.connect(shaperZ).connect(gZ).connect(outNode);
+        let gZr = null;
         if (reverbDest) {
-          const gZr = ctx.createGain();
+          gZr = ctx.createGain();
           gZr.gain.setValueAtTime(0.14, now);
           gZ.connect(gZr).connect(reverbDest);
-          this._autoDisconnect(gZr);
         }
         oZ1.start(now); oZ2.start(now);
         oZ1.stop(now + 0.078); oZ2.stop(now + 0.078);
-        this._autoDisconnect(oZ1, oZ2, bpZ, shaperZ, gZ);
+        this._autoDisconnect(oZ1, oZ2, bpZ, shaperZ, gZ, gZr);
 
         if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 250);
       } catch (_) {}
@@ -3112,14 +3210,14 @@
           gn.gain.linearRampToValueAtTime(0.16 + tScale * 0.035, now + 0.004);
           gn.gain.exponentialRampToValueAtTime(0.0005, now + dur);
           src.connect(lp).connect(gn).connect(dest);
+          let gr = null;
           if (reverbDest) {
-            const gr = ctx.createGain();
+            gr = ctx.createGain();
             gr.gain.setValueAtTime(0.18, now);
             gn.connect(gr).connect(reverbDest);
-            this._autoDisconnect(gr);
           }
           src.start(now, Math.random() * 1.5, dur + 0.04);
-          this._autoDisconnect(src, lp, gn);
+          this._autoDisconnect(src, lp, gn, gr);
         }
 
         // 3. Dry rocky fracture crackle
@@ -3607,61 +3705,330 @@
       } catch (_) {}
     }
 
-    // Transonic Mach-1 boom (suppressed within 1.2s of a 5-doubling speed shockwave to prevent double-fire!)
-    playSonicBoom() {
+    // Transonic Mach-1.0 atmospheric sonic boom: authentic N-wave double-crack ("BA-BOOM!") + rolling sky thunder tail!
+    playSonicBoom(intensity = 1.0, rho = 1.225) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
-        if (now - this.lastBoomT < 1.2) return;
-        this.lastBoomT = now;
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(92, now);
-        osc.frequency.exponentialRampToValueAtTime(30, now + 0.28);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.185, now + 0.016);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-        osc.connect(g).connect(this.nodes.master);
-        g.connect(this.nodes.cabinReverb);
-        osc.start(now); osc.stop(now + 0.34);
-        this._autoDisconnect(osc, g);
+        if (now - (this._lastMachBoomAudioT || -99) < 1.8) return;
+        this._lastMachBoomAudioT = now;
+        this.lastBoomT = now; // Prevent playSpeedShockBoom from double-firing right on top of Mach 1.0
+        const lvl = Math.max(0.28, Math.min(1.30, intensity));
+        const dtTail = 0.072 + Math.random() * 0.020; // 72-92 ms bow-to-tail N-wave separation
 
-        const punch = ctx.createOscillator();
-        punch.type = 'triangle';
-        punch.frequency.setValueAtTime(140, now);
-        punch.frequency.exponentialRampToValueAtTime(46, now + 0.22);
-        const pFlt = ctx.createBiquadFilter();
-        pFlt.type = 'lowpass';
-        pFlt.frequency.setValueAtTime(280, now);
-        pFlt.frequency.exponentialRampToValueAtTime(95, now + 0.22);
-        const pg = ctx.createGain();
-        pg.gain.setValueAtTime(0.0008, now);
-        pg.gain.linearRampToValueAtTime(0.11, now + 0.008);
-        pg.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
-        punch.connect(pFlt).connect(pg).connect(this.nodes.master);
-        pg.connect(this.nodes.cabinReverb);
-        punch.start(now); punch.stop(now + 0.26);
-        this._autoDisconnect(punch, pFlt, pg);
+        const fireShockCrack = (tAt, ampScale, pitchMul) => {
+          // 1. Sharp Friedlander N-wave airframe pressure crack
+          if (this.nWaveBuf) {
+            const nwSrc = ctx.createBufferSource();
+            nwSrc.buffer = this.nWaveBuf;
+            nwSrc.playbackRate.value = (0.94 + Math.random() * 0.14) * pitchMul;
+            const nwLp = ctx.createBiquadFilter();
+            nwLp.type = 'lowpass';
+            nwLp.frequency.setValueAtTime(2200 * pitchMul, tAt);
+            nwLp.frequency.exponentialRampToValueAtTime(240, tAt + 0.24);
+            const nwg = ctx.createGain();
+            nwg.gain.setValueAtTime(0.001, tAt);
+            nwg.gain.linearRampToValueAtTime(0.34 * lvl * ampScale, tAt + 0.0025);
+            nwg.gain.exponentialRampToValueAtTime(0.0008, tAt + 0.28);
+            nwSrc.connect(nwLp).connect(nwg).connect(this.nodes.master);
+            nwg.connect(this.nodes.cabinReverb);
+            nwSrc.start(tAt); nwSrc.stop(tAt + 0.30);
+            this._autoDisconnect(nwSrc, nwLp, nwg);
+          }
 
-        // Authentic Friedlander N-Wave supersonic shock snap + airframe pressure slap!
-        if (this.nWaveBuf) {
-          const nwSrc = ctx.createBufferSource();
-          nwSrc.buffer = this.nWaveBuf;
-          nwSrc.playbackRate.value = 0.92 + Math.random() * 0.16;
-          const nwLp = ctx.createBiquadFilter();
-          nwLp.type = 'lowpass';
-          nwLp.frequency.setValueAtTime(1450, now);
-          nwLp.frequency.exponentialRampToValueAtTime(220, now + 0.24);
-          const nwg = ctx.createGain();
-          nwg.gain.setValueAtTime(0.001, now);
-          nwg.gain.linearRampToValueAtTime(0.22, now + 0.003);
-          nwg.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-          nwSrc.connect(nwLp).connect(nwg).connect(this.nodes.master);
-          nwg.connect(this.nodes.cabinReverb);
-          nwSrc.start(now); nwSrc.stop(now + 0.30);
-          this._autoDisconnect(nwSrc, nwLp, nwg);
+          // 2. Deep sub-bass compression thump
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(90 * pitchMul, tAt);
+          osc.frequency.exponentialRampToValueAtTime(26, tAt + 0.28);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.001, tAt);
+          g.gain.linearRampToValueAtTime(0.26 * lvl * ampScale, tAt + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, tAt + 0.32);
+          osc.connect(g).connect(this.nodes.master);
+          g.connect(this.nodes.cabinReverb);
+          osc.start(tAt); osc.stop(tAt + 0.34);
+          this._autoDisconnect(osc, g);
+
+          // 3. Low-passed triangle fuselage body punch
+          const punch = ctx.createOscillator();
+          punch.type = 'triangle';
+          punch.frequency.setValueAtTime(155 * pitchMul, tAt);
+          punch.frequency.exponentialRampToValueAtTime(44, tAt + 0.22);
+          const pFlt = ctx.createBiquadFilter();
+          pFlt.type = 'lowpass';
+          pFlt.frequency.setValueAtTime(340, tAt);
+          pFlt.frequency.exponentialRampToValueAtTime(95, tAt + 0.22);
+          const pg = ctx.createGain();
+          pg.gain.setValueAtTime(0.0008, tAt);
+          pg.gain.linearRampToValueAtTime(0.15 * lvl * ampScale, tAt + 0.006);
+          pg.gain.exponentialRampToValueAtTime(0.0008, tAt + 0.24);
+          punch.connect(pFlt).connect(pg).connect(this.nodes.master);
+          pg.connect(this.nodes.cabinReverb);
+          punch.start(tAt); punch.stop(tAt + 0.26);
+          this._autoDisconnect(punch, pFlt, pg);
+        };
+
+        // Bow shock + Tail recompression shock ("BA-BOOM!")
+        fireShockCrack(now, 1.0, 1.0);
+        fireShockCrack(now + dtTail, 0.84, 0.90);
+
+        // 4. Atmospheric rolling sky-thunder tail (density-scaled)
+        if (this.thunderBuf && rho > 0.015) {
+          const tSrc = ctx.createBufferSource();
+          tSrc.buffer = this.thunderBuf;
+          tSrc.playbackRate.value = 0.80 + Math.random() * 0.14;
+          const tLp = ctx.createBiquadFilter();
+          tLp.type = 'lowpass';
+          tLp.frequency.setValueAtTime(520, now + 0.025);
+          tLp.frequency.exponentialRampToValueAtTime(125, now + 1.25);
+          const tg = ctx.createGain();
+          tg.gain.setValueAtTime(0.0008, now + 0.025);
+          tg.gain.linearRampToValueAtTime(0.20 * lvl, now + 0.085);
+          tg.gain.exponentialRampToValueAtTime(0.0008, now + 1.32);
+          tSrc.connect(tLp).connect(tg).connect(this.nodes.master);
+          tg.connect(this.nodes.cabinReverb);
+          const off = Math.random() * Math.max(0.1, (this.thunderBuf.duration || 3.0) - 1.5);
+          tSrc.start(now + 0.025, off, 1.35);
+          this._autoDisconnect(tSrc, tLp, tg);
         }
+      } catch (_) {}
+    }
+
+    // Cinematic Multi-Stage Dorsal Wing-Blade Deployment (Bay Unlatch -> 5 Modal Titanium Knife-Draws in Stereo -> Structural Spar Lockup!)
+    playWingBlades(extending = true) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        const busOut = this.nodes.master;
+        this._duckFlightForImpact(0.22, 0.04, 0.52);
+
+        // STAGE 0: Heavy Magnetic/Pneumatic Dorsal Bay Unlatch (deep hull clunk + brief nitrogen release hiss)
+        {
+          const clunk = ctx.createOscillator();
+          clunk.type = 'triangle';
+          clunk.frequency.setValueAtTime(extending ? 112 : 96, now);
+          clunk.frequency.exponentialRampToValueAtTime(36, now + 0.075);
+          const cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.001, now);
+          cg.gain.linearRampToValueAtTime(0.26, now + 0.004);
+          cg.gain.exponentialRampToValueAtTime(0.0008, now + 0.088);
+          clunk.connect(cg).connect(busOut);
+          clunk.start(now); clunk.stop(now + 0.095);
+          this._autoDisconnect(clunk, cg);
+
+          if (this.noiseBuf) {
+            const vent = ctx.createBufferSource();
+            vent.buffer = this.noiseBuf;
+            const vBp = ctx.createBiquadFilter();
+            vBp.type = 'bandpass';
+            vBp.Q.value = 1.6;
+            vBp.frequency.setValueAtTime(extending ? 1750 : 1200, now);
+            vBp.frequency.exponentialRampToValueAtTime(520, now + 0.085);
+            const vg = ctx.createGain();
+            vg.gain.setValueAtTime(0.001, now);
+            vg.gain.linearRampToValueAtTime(0.16, now + 0.006);
+            vg.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+            vent.connect(vBp).connect(vg).connect(busOut);
+            vent.start(now, Math.random() * 0.4, 0.10);
+            this._autoDisconnect(vent, vBp, vg);
+          }
+        }
+
+        // STAGE 1 & 2: 5 Interlocking Heavy Titanium Blades Drawn in Succession (accelerating fan-out / heavy draw-in!)
+        // True physical Chladni cantilever blade modes (1.00x, 2.31x, 4.17x) excited by resonant steel-on-steel friction!
+        const times = extending
+          ? [0.042, 0.114, 0.178, 0.236, 0.288]  // Accelerating switchblade/fan whip open
+          : [0.035, 0.108, 0.192, 0.282, 0.378]; // Decelerating heavy hydraulic draw-in
+        const roots = extending
+          ? [188, 214, 246, 282, 326]
+          : [315, 274, 238, 206, 178];
+        const pans  = [-0.28, 0.24, -0.20, 0.18, 0.0]; // Subtle L/R stereo alternation across dorsal tracks!
+
+        for (let k = 0; k < 5; k++) {
+          const t0 = now + times[k];
+          const f0 = roots[k];
+          const isLast = (k === 4);
+          const dur = isLast ? 0.34 : 0.24;
+
+          const bladeOut = ctx.createGain();
+          bladeOut.gain.value = 1.0;
+          if (typeof ctx.createStereoPanner === 'function') {
+            const pan = ctx.createStereoPanner();
+            pan.pan.value = pans[k];
+            bladeOut.connect(pan).connect(busOut);
+            if (this.nodes.cabinReverb) pan.connect(this.nodes.cabinReverb);
+            this._autoDisconnect(bladeOut, pan);
+          } else {
+            bladeOut.connect(busOut);
+            if (this.nodes.cabinReverb) bladeOut.connect(this.nodes.cabinReverb);
+            this._autoDisconnect(bladeOut);
+          }
+
+          if (this.noiseBuf) {
+            // A) Deep Resonant Steel-on-Steel Scabbard Draw (high-Q sweeping friction body)
+            const s1 = ctx.createBufferSource();
+            s1.buffer = this.noiseBuf;
+            const bp1 = ctx.createBiquadFilter();
+            bp1.type = 'bandpass';
+            bp1.Q.value = 8.5;
+            bp1.frequency.setValueAtTime(extending ? (f0 * 2.15) : (f0 * 4.85), t0);
+            bp1.frequency.exponentialRampToValueAtTime(extending ? (f0 * 5.20) : (f0 * 1.95), t0 + dur * 0.78);
+            const g1 = ctx.createGain();
+            g1.gain.setValueAtTime(0.0008, t0);
+            g1.gain.linearRampToValueAtTime(isLast ? 0.30 : 0.22, t0 + 0.016);
+            g1.gain.exponentialRampToValueAtTime(0.0006, t0 + dur);
+            s1.connect(bp1).connect(g1).connect(bladeOut);
+            s1.start(t0, Math.random() * 0.5, dur + 0.03);
+            this._autoDisconnect(s1, bp1, g1);
+
+            // B) Cold Bowed-Steel Edge Sing (narrow Q=14 high-harmonic metallic whisper as blade edge clears the slot!)
+            const s2 = ctx.createBufferSource();
+            s2.buffer = this.noiseBuf;
+            const bp2 = ctx.createBiquadFilter();
+            bp2.type = 'bandpass';
+            bp2.Q.value = 14.0;
+            bp2.frequency.setValueAtTime(extending ? (2100 + k * 280) : (3600 - k * 320), t0);
+            bp2.frequency.exponentialRampToValueAtTime(extending ? (3900 + k * 310) : (1850 - k * 160), t0 + dur * 0.70);
+            const g2 = ctx.createGain();
+            g2.gain.setValueAtTime(0.0006, t0);
+            g2.gain.linearRampToValueAtTime(isLast ? 0.17 : 0.12, t0 + 0.022);
+            g2.gain.exponentialRampToValueAtTime(0.0005, t0 + dur * 0.88);
+            s2.connect(bp2).connect(g2).connect(bladeOut);
+            s2.start(t0, Math.random() * 0.6, dur + 0.02);
+            this._autoDisconnect(s2, bp2, g2);
+
+            // C) Low Armored-Track Weight (110-220 Hz mechanical slide torque)
+            const s3 = ctx.createBufferSource();
+            s3.buffer = this.noiseBuf;
+            const bp3 = ctx.createBiquadFilter();
+            bp3.type = 'bandpass';
+            bp3.Q.value = 2.6;
+            bp3.frequency.setValueAtTime(extending ? 135 : 195, t0);
+            bp3.frequency.exponentialRampToValueAtTime(extending ? 220 : 110, t0 + dur * 0.65);
+            const g3 = ctx.createGain();
+            g3.gain.setValueAtTime(0.0008, t0);
+            g3.gain.linearRampToValueAtTime(0.19, t0 + 0.012);
+            g3.gain.exponentialRampToValueAtTime(0.0006, t0 + dur * 0.70);
+            s3.connect(bp3).connect(g3).connect(bladeOut);
+            s3.start(t0, Math.random() * 0.5, dur);
+            this._autoDisconnect(s3, bp3, g3);
+          }
+
+          // D) Physical Inharmonic Titanium Cantilever Modal Bank (1.00x body, 2.31x bend, 4.17x edge ping!)
+          const modeRatios = [1.0, 2.31, 4.17];
+          const modeGains  = [isLast ? 0.11 : 0.075, isLast ? 0.068 : 0.045, isLast ? 0.036 : 0.024];
+          const modeDecays = [dur * 1.05, dur * 0.78, dur * 0.52];
+          for (let m = 0; m < 3; m++) {
+            const mo = ctx.createOscillator();
+            mo.type = 'sine';
+            const mf = f0 * modeRatios[m];
+            mo.frequency.setValueAtTime(mf * (extending ? 0.94 : 1.05), t0);
+            mo.frequency.exponentialRampToValueAtTime(mf * (extending ? 1.08 : 0.90), t0 + modeDecays[m] * 0.75);
+            const mg = ctx.createGain();
+            mg.gain.setValueAtTime(0.0005, t0);
+            mg.gain.linearRampToValueAtTime(modeGains[m], t0 + 0.012);
+            mg.gain.exponentialRampToValueAtTime(0.0004, t0 + modeDecays[m]);
+            mo.connect(mg).connect(bladeOut);
+            mo.start(t0); mo.stop(t0 + modeDecays[m] + 0.02);
+            this._autoDisconnect(mo, mg);
+          }
+        }
+
+        // STAGE 3: Final Structural Wing-Spar Double-Bolt Lockup (crisp steel pin snap + deep dorsal spine thump!)
+        const tLock = now + (extending ? 0.345 : 0.445);
+        const pin = ctx.createOscillator();
+        pin.type = 'triangle';
+        pin.frequency.setValueAtTime(extending ? 1080 : 820, tLock);
+        pin.frequency.exponentialRampToValueAtTime(340, tLock + 0.022);
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(0.001, tLock);
+        pg.gain.linearRampToValueAtTime(0.20, tLock + 0.002);
+        pg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.030);
+        pin.connect(pg).connect(busOut);
+        if (this.nodes.cabinReverb) pg.connect(this.nodes.cabinReverb);
+        pin.start(tLock); pin.stop(tLock + 0.035);
+        this._autoDisconnect(pin, pg);
+
+        const thump = ctx.createOscillator();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(extending ? 76 : 64, tLock + 0.022);
+        thump.frequency.exponentialRampToValueAtTime(28, tLock + 0.19);
+        const tg = ctx.createGain();
+        tg.gain.setValueAtTime(0.001, tLock + 0.022);
+        tg.gain.linearRampToValueAtTime(0.30, tLock + 0.028);
+        tg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.21);
+        thump.connect(tg).connect(busOut);
+        thump.start(tLock + 0.022); thump.stop(tLock + 0.22);
+        this._autoDisconnect(thump, tg);
+      } catch (_) {}
+    }
+
+    // Crisp bullwhip / sonic-boom crack when crossing into or breaking out of a planetary atmosphere!
+    playAtmoWhipCrack(entering = true, intensity = 1.0) {
+      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+      try {
+        const ctx = this.ctx, now = ctx.currentTime;
+        if (now - (this._lastAtmoWhipAudioT || -99) < 1.5) return;
+        this._lastAtmoWhipAudioT = now;
+        const lvl = Math.max(0.35, Math.min(1.25, intensity));
+        const busOut = this.nodes.impactBus || this.nodes.master;
+        this._duckFlightForImpact(0.24, 0.04, 0.26);
+
+        // 1. Razor-sharp bullwhip supersonic crack (1.2 ms attack, tight 55 ms snap!)
+        const buf = this.nWaveBuf || this.fractureBuf || this.noiseBuf;
+        if (buf) {
+          const wSrc = ctx.createBufferSource();
+          wSrc.buffer = buf;
+          wSrc.playbackRate.value = entering ? (1.18 + Math.random() * 0.14) : (0.94 + Math.random() * 0.12);
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = 2.2;
+          bp.frequency.setValueAtTime(entering ? 4600 : 3400, now);
+          bp.frequency.exponentialRampToValueAtTime(entering ? 1200 : 780, now + 0.065);
+          const wg = ctx.createGain();
+          wg.gain.setValueAtTime(0.001, now);
+          wg.gain.linearRampToValueAtTime(0.40 * lvl, now + 0.0015);
+          wg.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+          wSrc.connect(bp).connect(wg).connect(busOut);
+          wg.connect(this.nodes.cabinReverb);
+          wSrc.start(now); wSrc.stop(now + 0.11);
+          this._autoDisconnect(wSrc, bp, wg);
+        }
+
+        // 2. High-passed whip-tip transient snap (>2600 Hz)
+        if (this.noiseBuf) {
+          const hSrc = ctx.createBufferSource();
+          hSrc.buffer = this.noiseBuf;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(2600, now);
+          const hg = ctx.createGain();
+          hg.gain.setValueAtTime(0.001, now);
+          hg.gain.linearRampToValueAtTime(0.24 * lvl, now + 0.0012);
+          hg.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+          hSrc.connect(hp).connect(hg).connect(busOut);
+          hSrc.start(now, Math.random() * 0.4, 0.035);
+          this._autoDisconnect(hSrc, hp, hg);
+        }
+
+        // 3. Tight air-slap pressure punch (240 -> 46 Hz in 75 ms!)
+        const slap = ctx.createOscillator();
+        slap.type = 'triangle';
+        slap.frequency.setValueAtTime(entering ? 240 : 195, now);
+        slap.frequency.exponentialRampToValueAtTime(46, now + 0.085);
+        const sLp = ctx.createBiquadFilter();
+        sLp.type = 'lowpass';
+        sLp.frequency.setValueAtTime(620, now);
+        sLp.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+        const sg = ctx.createGain();
+        sg.gain.setValueAtTime(0.001, now);
+        sg.gain.linearRampToValueAtTime(0.32 * lvl, now + 0.003);
+        sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+        slap.connect(sLp).connect(sg).connect(this.nodes.master);
+        sg.connect(this.nodes.cabinReverb);
+        slap.start(now); slap.stop(now + 0.15);
+        this._autoDisconnect(slap, sLp, sg);
       } catch (_) {}
     }
 
