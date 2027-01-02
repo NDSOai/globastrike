@@ -123,45 +123,6 @@
       }
     }
 
-    // Smooth Ovoid / Elliptical Cylinder along Z-axis (width W, height H, depth D — true rounded oval, never a rectangle!)
-    addOval(cx, cy, cz, width, height, depth, segs, col, mat) {
-      const rx = width * 0.5, ry = height * 0.5;
-      const [cr, cg, cb] = col;
-      const [m, rg, em, al] = mat;
-      const pts = [];
-      for (let i = 0; i < segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        const nx = ca / Math.max(0.01, rx), ny = sa / Math.max(0.01, ry);
-        const nl = Math.hypot(nx, ny) || 1;
-        pts.push([cx + ca * rx, cy + sa * ry, nx / nl, ny / nl]);
-      }
-      const z0 = cz - depth * 0.5, z1 = cz + depth * 0.5;
-      const ring0 = [], ring1 = [];
-      for (let i = 0; i < segs; i++) {
-        const [px, py, nx, ny] = pts[i];
-        ring0.push(this.addVertex(px, py, z0, nx, ny, 0, cr, cg, cb, m, rg, em, al));
-        ring1.push(this.addVertex(px, py, z1, nx, ny, 0, cr, cg, cb, m, rg, em, al));
-      }
-      for (let i = 0; i < segs; i++) {
-        const ni = (i + 1) % segs;
-        this.addQuad(ring0[i], ring0[ni], ring1[ni], ring1[i]);
-      }
-      const cBack = this.addVertex(cx, cy, z0, 0, 0, -1, cr, cg, cb, m, rg, em, al);
-      const cFront = this.addVertex(cx, cy, z1, 0, 0, 1, cr, cg, cb, m, rg, em, al);
-      const capB = [], capF = [];
-      for (let i = 0; i < segs; i++) {
-        const [px, py] = pts[i];
-        capB.push(this.addVertex(px, py, z0, 0, 0, -1, cr, cg, cb, m, rg, em, al));
-        capF.push(this.addVertex(px, py, z1, 0, 0, 1, cr, cg, cb, m, rg, em, al));
-      }
-      for (let i = 0; i < segs; i++) {
-        const ni = (i + 1) % segs;
-        this.addTri(cBack, capB[ni], capB[i]);
-        this.addTri(cFront, capF[i], capF[ni]);
-      }
-    }
-
     // Rotated box (euler rotX, rotY in radians — ideal for ergonomic Millennium-Falcon angled instrument consoles!)
     addRotatedBox(cx, cy, cz, sx, sy, sz, rotX, rotY, col, mat = [0.65, 0.42, 0.0, 1.0]) {
       const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
@@ -875,50 +836,7 @@
           float rSun = max(0.0, dot(RrefG, L));
           vec3 sunMirror = (vec3(1.85, 1.88, 1.95) * pow(rSun, 480.0) * 3.4 + vec3(0.98, 1.00, 1.08) * pow(rSun, 42.0) * 0.56) * uSunLit;
 
-          vec3 mirrorScene = cloudHighlightRefl + limbReflCol + starRefl;
-
-          // 5) Live Analytical EVA Astronaut Reflection on the Front Mirror Glass (occludes reflected sky + crisp helmet/shoulder rim highlights!)
-          if (uEvaRefl.w > 0.5) {
-            vec3 rLoc = normalize(vec3(dot(RrefG, uBasisR), dot(RrefG, uBasisU), dot(RrefG, uBasisF)));
-            vec3 toHead = (uEvaRefl.xyz + vec3(0.0, 0.54, 0.0)) - vLocalPos;
-            float tH = dot(toHead, rLoc);
-            float headHit = 0.0;
-            vec3 headHi = vec3(0.0);
-            if (tH > 0.2 && tH < 45.0) {
-              vec3 dH = toHead - rLoc * tH;
-              float r2H = dot(dH, dH);
-              float radH = 0.26;
-              if (r2H < radH * radH) {
-                float edgeH = sqrt(max(0.0, 1.0 - r2H / (radH * radH)));
-                headHit = smoothstep(0.0, 0.25, edgeH);
-                float rimH = pow(1.0 - edgeH, 2.0);
-                headHi = vec3(0.88, 0.94, 1.06) * (rimH * (0.55 + 0.85 * max(uSunLit, uEarthDay * 0.72)) + pow(max(0.0, edgeH), 5.5) * 0.48 * uSunLit);
-              }
-            }
-            vec3 toTorso = (uEvaRefl.xyz - vec3(0.0, 0.05, 0.0)) - vLocalPos;
-            float tB = dot(toTorso, rLoc);
-            float bodyHit = 0.0;
-            vec3 bodyHi = vec3(0.0);
-            if (tB > 0.2 && tB < 45.0) {
-              vec3 pB = vLocalPos + rLoc * tB - (uEvaRefl.xyz - vec3(0.0, 0.05, 0.0));
-              float yClamp = clamp(pB.y, -0.78, 0.38);
-              float wRad = mix(0.24, 0.17, smoothstep(0.30, -0.70, yClamp));
-              float dB = length(vec3(pB.x, pB.y - yClamp, pB.z));
-              if (dB < wRad) {
-                float edgeB = clamp(1.0 - dB / wRad, 0.0, 1.0);
-                bodyHit = smoothstep(0.0, 0.25, edgeB);
-                float rimB = pow(1.0 - edgeB, 2.4);
-                bodyHi = vec3(0.68, 0.78, 0.92) * rimB * (0.42 + 0.68 * max(uSunLit, uEarthDay * 0.62));
-              }
-            }
-            float playerMask = max(headHit, bodyHit);
-            if (playerMask > 0.01) {
-              mirrorScene = mix(mirrorScene, vec3(0.004, 0.006, 0.010), playerMask * 0.92);
-              mirrorScene += max(headHi, bodyHi) * 1.45;
-            }
-          }
-
-          // Crisp mirror-glass Fresnel curve: REAL pixel-perfect planar mirror FBO when active (EVA), procedural fallback otherwise!
+          // Crisp mirror-glass Fresnel curve: REAL pixel-perfect planar mirror FBO when active (EVA), procedural fallback ONLY in else branch!
           // One-way mirror / transmitted-light contrast effect: shining the EVA flashlight into the glass cuts local reflection & lowers opacity so you can peer inside!
           float beamCut = clamp(flGlint * 0.88, 0.0, 0.88);
           if (uReflValid > 0.5) {
@@ -938,6 +856,47 @@
             float baseAlpha = clamp(0.46 + fresG * 0.38 + clamp(rLuma * 1.25, 0.0, 0.50) * (1.0 - beamCut * 0.72) + gMark * 0.14, 0.46, 0.97);
             alpha = clamp(baseAlpha * (1.0 - beamCut * 0.52) + gMark * flGlint * 0.22, 0.18, 0.97);
           } else {
+            vec3 mirrorScene = cloudHighlightRefl + limbReflCol + starRefl;
+            // Fallback Analytical EVA Astronaut Reflection (only when FBO is unavailable!)
+            if (uEvaRefl.w > 0.5) {
+              vec3 rLoc = normalize(vec3(dot(RrefG, uBasisR), dot(RrefG, uBasisU), dot(RrefG, uBasisF)));
+              vec3 toHead = (uEvaRefl.xyz + vec3(0.0, 0.54, 0.0)) - vLocalPos;
+              float tH = dot(toHead, rLoc);
+              float headHit = 0.0;
+              vec3 headHi = vec3(0.0);
+              if (tH > 0.2 && tH < 45.0) {
+                vec3 dH = toHead - rLoc * tH;
+                float r2H = dot(dH, dH);
+                float radH = 0.26;
+                if (r2H < radH * radH) {
+                  float edgeH = sqrt(max(0.0, 1.0 - r2H / (radH * radH)));
+                  headHit = smoothstep(0.0, 0.25, edgeH);
+                  float rimH = pow(1.0 - edgeH, 2.0);
+                  headHi = vec3(0.88, 0.94, 1.06) * (rimH * (0.55 + 0.85 * max(uSunLit, uEarthDay * 0.72)) + pow(max(0.0, edgeH), 5.5) * 0.48 * uSunLit);
+                }
+              }
+              vec3 toTorso = (uEvaRefl.xyz - vec3(0.0, 0.05, 0.0)) - vLocalPos;
+              float tB = dot(toTorso, rLoc);
+              float bodyHit = 0.0;
+              vec3 bodyHi = vec3(0.0);
+              if (tB > 0.2 && tB < 45.0) {
+                vec3 pB = vLocalPos + rLoc * tB - (uEvaRefl.xyz - vec3(0.0, 0.05, 0.0));
+                float yClamp = clamp(pB.y, -0.78, 0.38);
+                float wRad = mix(0.24, 0.17, smoothstep(0.30, -0.70, yClamp));
+                float dB = length(vec3(pB.x, pB.y - yClamp, pB.z));
+                if (dB < wRad) {
+                  float edgeB = clamp(1.0 - dB / wRad, 0.0, 1.0);
+                  bodyHit = smoothstep(0.0, 0.25, edgeB);
+                  float rimB = pow(1.0 - edgeB, 2.4);
+                  bodyHi = vec3(0.68, 0.78, 0.92) * rimB * (0.42 + 0.68 * max(uSunLit, uEarthDay * 0.62));
+                }
+              }
+              float playerMask = max(headHit, bodyHit);
+              if (playerMask > 0.01) {
+                mirrorScene = mix(mirrorScene, vec3(0.004, 0.006, 0.010), playerMask * 0.92);
+                mirrorScene += max(headHi, bodyHi) * 1.45;
+              }
+            }
             float mirrorW = mix(0.76, 1.00, fresG) * (1.0 - beamCut * 0.78);
             float reflLuma = clamp(length(mirrorScene) * 0.34, 0.0, 0.34);
             col = vec3(0.012, 0.016, 0.022)
@@ -1379,6 +1338,7 @@
 
     out vec4 vColor;
     out float vLocalY;
+    out float vRim;
 
     void main() {
       vec3 p = aPos * uHoloScale;
@@ -1400,6 +1360,9 @@
       vec3 relPos = uOriginRel + (uBasisR * lp.x + uBasisU * lp.y + uBasisF * lp.z) * uScale;
       vColor = aColor;
       vLocalY = pt.y / max(0.01, uHoloScale);
+      // Approximate radial silhouette Fresnel rim for volumetric hologram depth
+      vec3 radial = normalize(vec3(pt.x, pt.y - 0.015 * uHoloScale, pt.z) + vec3(1e-5));
+      vRim = pow(1.0 - abs(radial.z), 1.6);
       vec4 clip = uVPRel * vec4(relPos, 1.0);
       if (uLogF > 0.0 && clip.w > 0.0) {
         clip.z = (2.0 * log2(max(1e-7, clip.w * uLogC + 1.0)) * uLogF - 1.0) * clip.w;
@@ -1412,12 +1375,18 @@
     precision highp float;
     in vec4 vColor;
     in float vLocalY;
+    in float vRim;
     uniform float uTime;
+    uniform vec3 uHoloTint;
+    uniform float uHoloPulse;
     out vec4 fragColor;
     void main() {
-      float scan = 0.82 + 0.18 * sin(vLocalY * 320.0 - uTime * 8.5);
+      float scan = 0.84 + 0.16 * sin(vLocalY * 320.0 - uTime * 8.5);
       float flick = 0.96 + 0.04 * sin(uTime * 19.0);
-      fragColor = vec4(vColor.rgb * scan * flick, vColor.a);
+      float pulse = 1.0 + uHoloPulse * (0.16 * sin(uTime * 5.2));
+      vec3 tinted = vColor.rgb * uHoloTint;
+      vec3 col = tinted * (0.86 + 0.42 * vRim) * scan * flick * pulse;
+      fragColor = vec4(col, min(1.0, vColor.a * (0.92 + 0.22 * vRim)));
     }
   `;
 
@@ -1539,7 +1508,9 @@
         addTri([c0 * (rr - w), ry, s0 * (rr - w)], [c1 * (rr + w), ry, s1 * (rr + w)], [c1 * (rr - w), ry, s1 * (rr - w)], [0.35, 0.95, 0.86, 0.52], G2);
       }
     }
-    // 3. Crisp 3D Impact Pin stuck radially into the planet surface (needle shaft + tiny pinhead cap — NOT a big orb!)
+    // Record baseCount before the radial impact pin so pristine planets (impacts === 0) NEVER show a fake red pin!
+    const baseCount = indices.length;
+    // 3. Crisp 3D Impact Pin stuck radially into the planet surface (drawn ONLY when impacts > 0!)
     const pDir = [0.62, 0.34, -0.70];
     const pLen = Math.hypot(pDir[0], pDir[1], pDir[2]) || 1;
     const nx = pDir[0] / pLen, ny = pDir[1] / pLen, nz = pDir[2] / pLen;
@@ -1593,7 +1564,7 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vao, count: indices.length };
+    return { vao, count: indices.length, baseCount };
   }
 
   // ---- Build 3D Tabletop Hologram: Current Projectile / Asteroid Impactor (Outer-Left Strike Console!) ----
@@ -1686,9 +1657,20 @@
     precision highp float;
     in vec2 vUV;
     uniform sampler2D uMfdTex;
+    uniform float uHoloMode;
     out vec4 fragColor;
     void main() {
       vec4 c = texture(uMfdTex, vUV);
+      if (uHoloMode > 0.5) {
+        // Pure floating holographic light (ZERO glass panel or rectangular border — only glowing speed, units & engine openings float in air!)
+        float luma = max(c.r, max(c.g, c.b));
+        float scan = 0.88 + 0.12 * sin(vUV.y * 360.0);
+        float a = smoothstep(0.06, 0.34, luma);
+        if (a < 0.01) discard;
+        vec3 holoCol = c.rgb * 1.38 * scan;
+        fragColor = vec4(holoCol, clamp(a * 0.96, 0.0, 0.98));
+        return;
+      }
       // Soft moody holographic scanline glow (never harsh!)
       float scan = 0.90 + 0.10 * sin(vUV.y * 220.0);
       fragColor = vec4(c.rgb * scan * 0.76, 1.0);
@@ -2246,11 +2228,6 @@
     addTwoToneOrbHelmet(mb, ox, hy + 0.018, oz + 0.004, 0.146, 16, 22, topOrbCol, topOrbMat, botOrbCol, botOrbMat);
   }
 
-  function addPilotUpperBody(mb, ox, oy, oz) {
-    addPilotTorsoAndArms(mb, ox, oy, oz);
-    addPilotNeckAndHelmet(mb, ox, oy + 0.36, oz);
-  }
-
   function buildCockpitPilotTorso(gl) {
     const mb = new MeshBuilder();
     addPilotTorsoAndArms(mb, 0, 0, 0);
@@ -2319,26 +2296,26 @@
 
     for (let p = 0; p < wings.length; p++) {
       const [px, py, pz, pw, ph, tiltX, yawY, seedB, isPrimary] = wings[p];
-      mb.addRotatedBox(px, py, pz, pw, ph, 0.08, tiltX, yawY, dashDark, metalMat);
-      addOnPanel(px, py, pz, tiltX, yawY, 0, ph * 0.48, 0.052, pw, 0.020, 0.055, bezelDark, metalMat);
-      if (isPrimary) {
-        if (p === 1) {
-          // Inner-Right Console: Upper Speedometer Screen bezel + separate lower Gear Bead Band housing underneath!
-          addOnPanel(px, py, pz, tiltX, yawY, 0,  0.028, 0.044, pw * 0.84, ph * 0.58, 0.012, bezelDark, metalMat);
-          addOnPanel(px, py, pz, tiltX, yawY, 0, -0.118, 0.044, pw * 0.84, ph * 0.19, 0.014, bezelDark, metalMat);
-        } else {
+      if (isPrimary && p === 1) {
+        // Inner-Right Console: ONLY the compact low physical Gear Bead Band housing at desk level — ZERO tall screen backing behind the floating vertical Speedometer hologram!
+        addOnPanel(px, py, pz, tiltX, yawY, 0, -0.118, 0.012, pw * 0.90, ph * 0.25, 0.070, dashDark, metalMat);
+        addOnPanel(px, py, pz, tiltX, yawY, 0, -0.118, 0.044, pw * 0.84, ph * 0.19, 0.014, bezelDark, metalMat);
+      } else {
+        mb.addRotatedBox(px, py, pz, pw, ph, 0.08, tiltX, yawY, dashDark, metalMat);
+        addOnPanel(px, py, pz, tiltX, yawY, 0, ph * 0.48, 0.052, pw, 0.020, 0.055, bezelDark, metalMat);
+        if (isPrimary) {
           // Large recessed display bezel for the other cockpit screens (clean minimalist bezel — zero colorful LED clutter!)
           addOnPanel(px, py, pz, tiltX, yawY, 0, 0.01, 0.044, pw * 0.84, ph * 0.72, 0.012, bezelDark, metalMat);
-        }
-      } else {
-        // Compact neutral dark-metallic tactile switches & rotary dials on low center desk
-        const cols = 7;
-        const rows = 2;
-        for (let r = 0; r < rows; r++) {
-          const rv = ((r / Math.max(1, rows - 1)) - 0.5) * (ph * 0.58);
-          for (let c = 0; c < cols; c++) {
-            const cu = ((c / Math.max(1, cols - 1)) - 0.5) * (pw * 0.80);
-            addOnPanel(px, py, pz, tiltX, yawY, cu, rv, 0.048, 0.018, 0.018, 0.014, knobGray, metalMat);
+        } else {
+          // Compact neutral dark-metallic tactile switches & rotary dials on low center desk
+          const cols = 7;
+          const rows = 2;
+          for (let r = 0; r < rows; r++) {
+            const rv = ((r / Math.max(1, rows - 1)) - 0.5) * (ph * 0.58);
+            for (let c = 0; c < cols; c++) {
+              const cu = ((c / Math.max(1, cols - 1)) - 0.5) * (pw * 0.80);
+              addOnPanel(px, py, pz, tiltX, yawY, cu, rv, 0.048, 0.018, 0.018, 0.014, knobGray, metalMat);
+            }
           }
         }
       }
@@ -2367,10 +2344,9 @@
     const indices = [];
     const quads = [
       { px: -0.64, py: 0.145, pz: 0.44, tiltX: 1.32, yawY: -0.22, hw: 0.275, hh: 0.138, vOff:  0.010, u0: 0.00, u1: 0.25, vTop: 0.00, vBot: 1.00 }, // 0: INNER-LEFT SYSTEM MAP HOLO-TABLE
-      { px:  0.64, py: 0.21,  pz: 0.44, tiltX: 0.64, yawY:  0.34, hw: 0.265, hh: 0.090, vOff:  0.028, u0: 0.25, u1: 0.50, vTop: 0.03, vBot: 0.70 }, // 1: INNER-RIGHT SPEEDOMETER + ENGINE OPENINGS
-      { px: -1.42, py: 0.19,  pz: 0.25, tiltX: 0.62, yawY: -0.46, hw: 0.310, hh: 0.098, vOff:  0.010, u0: 0.50, u1: 0.75, vTop: 0.00, vBot: 1.00 }, // 2: OUTER-LEFT TARGETING
-      { px:  1.42, py: 0.145, pz: 0.25, tiltX: 1.32, yawY:  0.36, hw: 0.305, hh: 0.138, vOff:  0.010, u0: 0.75, u1: 1.00, vTop: 0.00, vBot: 1.00 }, // 3: OUTER-RIGHT GLOBE VIEW HOLO-TABLE
-      { px:  0.64, py: 0.21,  pz: 0.44, tiltX: 0.64, yawY:  0.34, hw: 0.265, hh: 0.026, vOff: -0.118, u0: 0.25, u1: 0.50, vTop: 0.75, vBot: 0.97 }  // 4: SEPARATE LOWER GEAR BEAD BAND
+      { px: -1.42, py: 0.19,  pz: 0.25, tiltX: 0.62, yawY: -0.46, hw: 0.310, hh: 0.098, vOff:  0.010, u0: 0.50, u1: 0.75, vTop: 0.00, vBot: 1.00 }, // 1: OUTER-LEFT TARGETING
+      { px:  1.42, py: 0.145, pz: 0.25, tiltX: 1.32, yawY:  0.36, hw: 0.305, hh: 0.138, vOff:  0.010, u0: 0.75, u1: 1.00, vTop: 0.00, vBot: 1.00 }, // 2: OUTER-RIGHT GLOBE VIEW HOLO-TABLE
+      { px:  0.64, py: 0.21,  pz: 0.44, tiltX: 0.64, yawY:  0.34, hw: 0.265, hh: 0.028, vOff: -0.118, u0: 0.25, u1: 0.50, vTop: 0.75, vBot: 0.97 }  // 3: PHYSICAL LOWER GEAR DOME-LIGHT BAR
     ];
     const wOff = 0.056;
     for (let q = 0; q < quads.length; q++) {
@@ -2410,24 +2386,66 @@
     return { vao, count: indices.length };
   }
 
-  // ---- 4 Live Functioning Exterior Bridge MFD Quads (1:1 atlas mapped onto the 4 angled bridge console desks, visible through front glass!) ----
+  // ---- Build Vertical Floating Hologram Pane for Speed + Units + Engine Openings (rises vertically above Inner-Right Console!) ----
+  function buildVerticalSpeedoHoloQuad(gl, isExterior = false) {
+    const px = isExterior ? 4.2 : 0.64;
+    const py = isExterior ? -3.15 : 0.345;
+    const pz = isExterior ? 36.40 : 0.44;
+    const tiltX = 0.04; // Virtually vertical floating hologram plane!
+    const yawY = isExterior ? 0.14 : 0.34;
+    const hw = isExterior ? 1.95 : 0.270;
+    const hh = isExterior ? 0.85 : 0.105;
+    const u0 = 0.25, u1 = 0.50, vTop = 0.03, vBot = 0.70;
+    const cX = Math.cos(tiltX), sX = Math.sin(tiltX);
+    const cY = Math.cos(yawY),  sY = Math.sin(yawY);
+    const xform = (lu, lv) => {
+      const y1 = lv * cX;
+      const z1 = lv * sX;
+      const x2 = lu * cY + z1 * sY;
+      const z2 = -lu * sY + z1 * cY;
+      return [px + x2, py + y1, pz + z2];
+    };
+    const pBL = xform(-hw, -hh), pBR = xform(hw, -hh), pTR = xform(hw, hh), pTL = xform(-hw, hh);
+    const verts = new Float32Array([
+      pBL[0], pBL[1], pBL[2], u0, vBot,
+      pBR[0], pBR[1], pBR[2], u1, vBot,
+      pTR[0], pTR[1], pTR[2], u1, vTop,
+      pTL[0], pTL[1], pTL[2], u0, vTop
+    ]);
+    const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: 6 };
+  }
+
+  // ---- 4 Live Functioning Exterior Bridge MFD Quads (1:1 atlas mapped flush onto the 4 angled bridge console desks, visible through front glass!) ----
   function buildBridgeMfdQuads(gl) {
     const verts = [];
     const indices = [];
-    // Match exact wingSpecs console desk tops in buildGideusHull, tilted gently upward so live Targeting / System / Telemetry / Globe screens read clearly from outside!
+    // Match exact wingSpecs scrBezel slope in buildGideusHull (rx = +0.35 tilts top toward pilot -Z and bottom toward glass +Z -> sits flush on desks!)
     const quads = [
-      { px: -10.2, py: -4.55, pz: 34.98, tiltX: 1.22, yawY: -0.34, hw: 1.85, hh: 0.92, u0: 0.50, u1: 0.75 }, // Outer-Left: STRIKE
-      { px:  -4.2, py: -4.75, pz: 36.58, tiltX: 1.22, yawY: -0.14, hw: 1.92, hh: 0.92, u0: 0.00, u1: 0.25 }, // Inner-Left: SYSTEM MAP
-      { px:   4.2, py: -4.75, pz: 36.58, tiltX: 1.22, yawY:  0.14, hw: 1.92, hh: 0.92, u0: 0.25, u1: 0.50 }, // Inner-Right: SHIP HOLO
-      { px:  10.2, py: -4.55, pz: 34.98, tiltX: 1.22, yawY:  0.34, hw: 1.85, hh: 0.92, u0: 0.75, u1: 1.00 }  // Outer-Right: GLOBE VIEW
+      { px: -10.2, py: -4.42, pz: 34.98, tiltX: -0.35, yawY: -0.34, hw: 1.85, hh: 0.90, u0: 0.50, u1: 0.75 }, // Outer-Left: STRIKE
+      { px:  -4.2, py: -4.62, pz: 36.58, tiltX: -0.35, yawY: -0.14, hw: 1.92, hh: 0.90, u0: 0.00, u1: 0.25 }, // Inner-Left: SYSTEM MAP
+      { px:   4.2, py: -4.62, pz: 36.58, tiltX: -0.35, yawY:  0.14, hw: 1.92, hh: 0.24, u0: 0.25, u1: 0.50 }, // Inner-Right: PHYSICAL LOWER GEAR DOME BAR
+      { px:  10.2, py: -4.42, pz: 34.98, tiltX: -0.35, yawY:  0.34, hw: 1.85, hh: 0.90, u0: 0.75, u1: 1.00 }  // Outer-Right: GLOBE VIEW
     ];
     for (let q = 0; q < quads.length; q++) {
       const { px, py, pz, tiltX, yawY, hw, hh, u0, u1 } = quads[q];
       const cX = Math.cos(tiltX), sX = Math.sin(tiltX);
       const cY = Math.cos(yawY),  sY = Math.sin(yawY);
       const xform = (lu, lv) => {
-        const y1 = lv * cX;
-        const z1 = lv * sX;
+        // Desk top normal points up (+Y) & slightly aft (-Z), matching addRotatedBox(rx = +0.35)
+        const y1 = 0.085 * cX + lv * sX;
+        const z1 = -0.085 * sX + lv * cX;
         const x2 = lu * cY + z1 * sY;
         const z2 = -lu * sY + z1 * cY;
         return [px + x2, py + y1, pz + z2];
@@ -2756,40 +2774,47 @@
     constructor(gl) {
       this.gl = gl;
       this.prog = this._createProgram(gl, SHIP_VS, SHIP_FS);
-      this.u = {
-        uVPRel:      gl.getUniformLocation(this.prog, 'uVPRel'),
-        uOriginRel:  gl.getUniformLocation(this.prog, 'uOriginRel'),
-        uBasisR:     gl.getUniformLocation(this.prog, 'uBasisR'),
-        uBasisU:     gl.getUniformLocation(this.prog, 'uBasisU'),
-        uBasisF:     gl.getUniformLocation(this.prog, 'uBasisF'),
-        uScale:      gl.getUniformLocation(this.prog, 'uScale'),
-        uLogC:       gl.getUniformLocation(this.prog, 'uLogC'),
-        uLogF:       gl.getUniformLocation(this.prog, 'uLogF'),
-        uSunDir:     gl.getUniformLocation(this.prog, 'uSunDir'),
-        uPlanetUp:   gl.getUniformLocation(this.prog, 'uPlanetUp'),
-        uAtmoDay:    gl.getUniformLocation(this.prog, 'uAtmoDay'),
-        uSunLit:     gl.getUniformLocation(this.prog, 'uSunLit'),
-        uEarthDay:   gl.getUniformLocation(this.prog, 'uEarthDay'),
-        uThrustGlow: gl.getUniformLocation(this.prog, 'uThrustGlow'),
-        uEngineOff:  gl.getUniformLocation(this.prog, 'uEngineOff'),
-        uEngineCool: gl.getUniformLocation(this.prog, 'uEngineCool'),
-        uIgniteT:    gl.getUniformLocation(this.prog, 'uIgniteT'),
-        uEngVis:     gl.getUniformLocation(this.prog, 'uEngVis'),
-        uEngGear:    gl.getUniformLocation(this.prog, 'uEngGear'),
-        uGearLevel:  gl.getUniformLocation(this.prog, 'uGearLevel'),
-        uGearTint:   gl.getUniformLocation(this.prog, 'uGearTint'),
-        uRimHeat:    gl.getUniformLocation(this.prog, 'uRimHeat'),
-        uExposure:   gl.getUniformLocation(this.prog, 'uExposure'),
-        uIsExterior: gl.getUniformLocation(this.prog, 'uIsExterior'),
-        uInAtmo:     gl.getUniformLocation(this.prog, 'uInAtmo'),
-        uFlashPos:   gl.getUniformLocation(this.prog, 'uFlashPos'),
-        uFlashDir:   gl.getUniformLocation(this.prog, 'uFlashDir'),
-        uEvaRefl:    gl.getUniformLocation(this.prog, 'uEvaRefl'),
-        uReflTex:    gl.getUniformLocation(this.prog, 'uReflTex'),
-        uViewport:   gl.getUniformLocation(this.prog, 'uViewport'),
-        uReflValid:  gl.getUniformLocation(this.prog, 'uReflValid'),
-        uTime:       gl.getUniformLocation(this.prog, 'uTime')
-      };
+      const SHIP_FS_LINEAR = SHIP_FS.replace(
+        /gl_FragDepth = \(uLogF > 0\.0\)[\s\S]*?: gl_FragCoord\.z;/,
+        '// Linear depth variant: preserves full hardware Early-Z/HSR in Cockpit View 1!'
+      );
+      this.progCockpit = this._createProgram(gl, SHIP_VS, SHIP_FS_LINEAR);
+      const getShipU = (p) => ({
+        uVPRel:      gl.getUniformLocation(p, 'uVPRel'),
+        uOriginRel:  gl.getUniformLocation(p, 'uOriginRel'),
+        uBasisR:     gl.getUniformLocation(p, 'uBasisR'),
+        uBasisU:     gl.getUniformLocation(p, 'uBasisU'),
+        uBasisF:     gl.getUniformLocation(p, 'uBasisF'),
+        uScale:      gl.getUniformLocation(p, 'uScale'),
+        uLogC:       gl.getUniformLocation(p, 'uLogC'),
+        uLogF:       gl.getUniformLocation(p, 'uLogF'),
+        uSunDir:     gl.getUniformLocation(p, 'uSunDir'),
+        uPlanetUp:   gl.getUniformLocation(p, 'uPlanetUp'),
+        uAtmoDay:    gl.getUniformLocation(p, 'uAtmoDay'),
+        uSunLit:     gl.getUniformLocation(p, 'uSunLit'),
+        uEarthDay:   gl.getUniformLocation(p, 'uEarthDay'),
+        uThrustGlow: gl.getUniformLocation(p, 'uThrustGlow'),
+        uEngineOff:  gl.getUniformLocation(p, 'uEngineOff'),
+        uEngineCool: gl.getUniformLocation(p, 'uEngineCool'),
+        uIgniteT:    gl.getUniformLocation(p, 'uIgniteT'),
+        uEngVis:     gl.getUniformLocation(p, 'uEngVis'),
+        uEngGear:    gl.getUniformLocation(p, 'uEngGear'),
+        uGearLevel:  gl.getUniformLocation(p, 'uGearLevel'),
+        uGearTint:   gl.getUniformLocation(p, 'uGearTint'),
+        uRimHeat:    gl.getUniformLocation(p, 'uRimHeat'),
+        uExposure:   gl.getUniformLocation(p, 'uExposure'),
+        uIsExterior: gl.getUniformLocation(p, 'uIsExterior'),
+        uInAtmo:     gl.getUniformLocation(p, 'uInAtmo'),
+        uFlashPos:   gl.getUniformLocation(p, 'uFlashPos'),
+        uFlashDir:   gl.getUniformLocation(p, 'uFlashDir'),
+        uEvaRefl:    gl.getUniformLocation(p, 'uEvaRefl'),
+        uReflTex:    gl.getUniformLocation(p, 'uReflTex'),
+        uViewport:   gl.getUniformLocation(p, 'uViewport'),
+        uReflValid:  gl.getUniformLocation(p, 'uReflValid'),
+        uTime:       gl.getUniformLocation(p, 'uTime')
+      });
+      this.u = getShipU(this.prog);
+      this.uCockpit = getShipU(this.progCockpit);
 
       this.progPlume = this._createProgram(gl, PLUME_VS, PLUME_FS);
       this.uPlume = {
@@ -2855,7 +2880,8 @@
         uScale:     gl.getUniformLocation(this.progMfd, 'uScale'),
         uLogC:      gl.getUniformLocation(this.progMfd, 'uLogC'),
         uLogF:      gl.getUniformLocation(this.progMfd, 'uLogF'),
-        uMfdTex:    gl.getUniformLocation(this.progMfd, 'uMfdTex')
+        uMfdTex:    gl.getUniformLocation(this.progMfd, 'uMfdTex'),
+        uHoloMode:  gl.getUniformLocation(this.progMfd, 'uHoloMode')
       };
       this.progHolo = this._createProgram(gl, HOLO_VS, HOLO_FS);
       this.uHolo = {
@@ -2869,16 +2895,22 @@
         uHoloScale: gl.getUniformLocation(this.progHolo, 'uHoloScale'),
         uLogC:      gl.getUniformLocation(this.progHolo, 'uLogC'),
         uLogF:      gl.getUniformLocation(this.progHolo, 'uLogF'),
-        uTime:      gl.getUniformLocation(this.progHolo, 'uTime')
+        uTime:      gl.getUniformLocation(this.progHolo, 'uTime'),
+        uHoloTint:  gl.getUniformLocation(this.progHolo, 'uHoloTint'),
+        uHoloPulse: gl.getUniformLocation(this.progHolo, 'uHoloPulse')
       };
       this.holoSystemMesh = buildHoloSystem(gl);
       this.holoGlobeMesh  = buildHoloGlobe(gl);
       this.holoProjMesh   = buildHoloProjectile(gl);
       this.mfdMesh = buildCockpitMfdQuads(gl);
+      this.speedoHoloMesh = buildVerticalSpeedoHoloQuad(gl, false);
       this.bridgeMfdMesh = buildBridgeMfdQuads(gl);
+      this.bridgeSpeedoHoloMesh = buildVerticalSpeedoHoloQuad(gl, true);
+      const isMobMfd = (typeof window !== 'undefined' && (window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '')));
+      this._mfdScale = isMobMfd ? 1 : 2;
       this._mfdCanvas = document.createElement('canvas');
-      this._mfdCanvas.width = 1024;
-      this._mfdCanvas.height = 128;
+      this._mfdCanvas.width = 1024 * this._mfdScale;
+      this._mfdCanvas.height = 128 * this._mfdScale;
       this._mfdCtx = this._mfdCanvas.getContext('2d');
       this._mfdTex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, this._mfdTex);
@@ -2886,8 +2918,10 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      this._mfdLastT = -99;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, this._mfdCanvas.width, this._mfdCanvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      this._mfdLastMs = -9999;
+      this._mfdLastSig = '';
+      this._mfdLastDiscrete = '';
 
       this.hullMesh       = buildGideusHull(gl);
       this.evaDetailMesh  = null; // Lazy-built on first EVA Spacewalk entry (0 ms startup cost!)
@@ -2966,13 +3000,14 @@
       return p;
     }
 
-    _drawMesh(mesh, originRel, bR, bU, bF, scale) {
+    _drawMesh(mesh, originRel, bR, bU, bF, scale, uLocs) {
       const gl = this.gl;
-      gl.uniform3fv(this.u.uOriginRel, originRel);
-      gl.uniform3fv(this.u.uBasisR, bR);
-      gl.uniform3fv(this.u.uBasisU, bU);
-      gl.uniform3fv(this.u.uBasisF, bF);
-      gl.uniform1f(this.u.uScale, scale);
+      const u = uLocs || this.u;
+      gl.uniform3fv(u.uOriginRel, originRel);
+      gl.uniform3fv(u.uBasisR, bR);
+      gl.uniform3fv(u.uBasisU, bU);
+      gl.uniform3fv(u.uBasisF, bF);
+      gl.uniform1f(u.uScale, scale);
       gl.bindVertexArray(mesh.vao);
       gl.drawElements(gl.TRIANGLES, mesh.count, mesh.idxType, 0);
     }
@@ -3192,7 +3227,10 @@
         this._tmpOrigin[2] += shipU[2] * 1.58 * metersToWorld;
         this._drawMesh(this.pilotHeadMesh, this._tmpOrigin, shipR, shipU, shipF, pScale);
       }
-      if (this.bridgeMfdMesh && this._mfdTex) {
+      // Gate exterior bridge MFD + hologram draws to front-hemisphere / EVA visibility (0 wasted draws or GPU uploads in View 2 Chase!)
+      const toCamBridgeDot = -(shipRelPos[0] * shipF[0] + shipRelPos[1] * shipF[1] + shipRelPos[2] * shipF[2]);
+      const bridgeFrontVis = !!(opts.isEva || toCamBridgeDot > -15.0 * metersToWorld);
+      if (bridgeFrontVis && this.bridgeMfdMesh && this._mfdTex) {
         this._updateMfdAtlas(opts.mfdData, time);
         gl.disable(gl.CULL_FACE);
         gl.disable(gl.BLEND);
@@ -3209,11 +3247,27 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this._mfdTex);
         gl.uniform1i(this.uMfd.uMfdTex, 0);
+        gl.uniform1f(this.uMfd.uHoloMode, 0.0);
         gl.bindVertexArray(this.bridgeMfdMesh.vao);
         gl.drawElements(gl.TRIANGLES, this.bridgeMfdMesh.count, gl.UNSIGNED_SHORT, 0);
+        if (this.bridgeSpeedoHoloMesh) {
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+          gl.uniform1f(this.uMfd.uHoloMode, 1.0);
+          gl.bindVertexArray(this.bridgeSpeedoHoloMesh.vao);
+          gl.drawElements(gl.TRIANGLES, this.bridgeSpeedoHoloMesh.count, gl.UNSIGNED_SHORT, 0);
+          gl.depthMask(true);
+          gl.disable(gl.BLEND);
+        }
         gl.useProgram(this.prog);
       }
-      if (this.holoSystemMesh && this.holoGlobeMesh) {
+      if (bridgeFrontVis && this.holoSystemMesh && this.holoGlobeMesh) {
+        const mdH = opts.mfdData || {};
+        const bColH = mdH.bodyColor || [0.35, 0.95, 0.86];
+        const dmgH = Math.max(0, Math.min(1, 1.0 - ((mdH.crustPct !== undefined ? mdH.crustPct : 100) / 100)));
+        const matH = mdH.strikeMatKey || 'rock';
+        const pTint = matH === 'ice' ? [0.52, 1.15, 1.45] : (matH === 'iron' ? [1.15, 0.98, 0.78] : (matH === 'tungsten' ? [0.95, 1.12, 1.35] : (matH === 'exotic' ? [1.35, 0.45, 1.45] : [1.05, 0.88, 0.72])));
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
         gl.depthMask(false);
@@ -3230,15 +3284,22 @@
         gl.uniform1f(this.uHolo.uLogF, logF);
         gl.uniform1f(this.uHolo.uTime, time);
         // Inner-Left Bridge Console -> Glowing 3D Solar System Hologram
+        gl.uniform3f(this.uHolo.uHoloTint, 1.0, 1.0, 1.0);
+        gl.uniform1f(this.uHolo.uHoloPulse, 0.25);
         gl.uniform3f(this.uHolo.uTablePos, -4.2, -3.5, 36.4);
         gl.bindVertexArray(this.holoSystemMesh.vao);
         gl.drawElements(gl.TRIANGLES, this.holoSystemMesh.count, gl.UNSIGNED_SHORT, 0);
-        // Outer-Right Bridge Console -> Glowing 3D Planet Globe Hologram
+        // Outer-Right Bridge Console -> Glowing Live 3D Planet Globe Hologram (pin ONLY when impacted!)
+        gl.uniform3f(this.uHolo.uHoloTint, (0.55 + bColH[0] * 0.85) * (1 + dmgH * 0.45), (0.55 + bColH[1] * 0.75) * (1 - dmgH * 0.35), (0.55 + bColH[2] * 0.75) * (1 - dmgH * 0.45));
+        gl.uniform1f(this.uHolo.uHoloPulse, (mdH.impacts || 0) > 0 ? 0.65 : 0.2);
         gl.uniform3f(this.uHolo.uTablePos, 10.2, -3.3, 34.8);
         gl.bindVertexArray(this.holoGlobeMesh.vao);
-        gl.drawElements(gl.TRIANGLES, this.holoGlobeMesh.count, gl.UNSIGNED_SHORT, 0);
-        // Outer-Left Bridge Console -> Glowing 3D Projectile Hologram
+        const globeCntExt = ((mdH.impacts || 0) > 0) ? this.holoGlobeMesh.count : (this.holoGlobeMesh.baseCount || this.holoGlobeMesh.count);
+        gl.drawElements(gl.TRIANGLES, globeCntExt, gl.UNSIGNED_SHORT, 0);
+        // Outer-Left Bridge Console -> Glowing Live 3D Projectile Hologram (synced to material & armed pulse!)
         if (this.holoProjMesh) {
+          gl.uniform3f(this.uHolo.uHoloTint, pTint[0], pTint[1], pTint[2]);
+          gl.uniform1f(this.uHolo.uHoloPulse, mdH.strikeArmed ? 1.0 : 0.25);
           gl.uniform3f(this.uHolo.uTablePos, -10.2, -3.3, 34.8);
           gl.bindVertexArray(this.holoProjMesh.vao);
           gl.drawElements(gl.TRIANGLES, this.holoProjMesh.count, gl.UNSIGNED_SHORT, 0);
@@ -3680,7 +3741,12 @@
         gl.uniform1f(this.u.uScale, 1.0);
         gl.bindVertexArray(this.tetherVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.tetherVbo);
-        gl.bufferData(gl.ARRAY_BUFFER, buf, gl.DYNAMIC_DRAW);
+        if (!this._tetherVboInit) {
+          gl.bufferData(gl.ARRAY_BUFFER, buf, gl.DYNAMIC_DRAW);
+          this._tetherVboInit = true;
+        } else {
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf);
+        }
         gl.drawArrays(gl.LINE_STRIP, 0, 33);
       }
 
@@ -3774,14 +3840,27 @@
       gl.bindVertexArray(null);
     }
 
-    // ---- Render 2 Prominent Live Cockpit Displays (LEFT = SYSTEM Hologram / Struck Globe, RIGHT = PLANET TELEMETRY) into 512x128 Atlas ----
+    // ---- Render Live Cockpit & Bridge MFD Displays (Strict 120ms Throttle + Instant Discrete Flip + Zero Per-Frame Mipmap Stall!) ----
     _updateMfdAtlas(data, time) {
-      if (time >= this._mfdLastT && time - this._mfdLastT < 0.10 && this._mfdLastT > -1) return;
-      this._mfdLastT = time;
+      const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : (time * 1000);
+      const d = data || {};
+      const discrete = `${d.bodyName}|${d.unitSystem}|${d.gear || 0}|${d.gearStep || 0}|${d.impacts}|${d.strikeDiamStr}|${d.strikeSpdStr}|${d.strikeMatName}|${d.strikeAngleDeg}|${d.strikeArmed ? 1 : 0}`;
+      const sig = `${discrete}|${Math.round(d.spdMph || 0)}|${Math.round((d.mainEngGate || 0) * 10)}|${d.crustPct}|${d.oceanPct}|${d.atmoPct}|${d.corePct}`;
+      const discreteChanged = discrete !== this._mfdLastDiscrete;
+      if (!discreteChanged) {
+        if (sig === this._mfdLastSig) return;
+        if ((nowMs - (this._mfdLastMs || 0)) < 120) return;
+      }
+      this._mfdLastMs = nowMs;
+      this._mfdLastSig = sig;
+      this._mfdLastDiscrete = discrete;
       const ctx = this._mfdCtx;
       const gl = this.gl;
       if (!ctx) return;
 
+      const scM = this._mfdScale || 2;
+      ctx.save();
+      ctx.setTransform(scM, 0, 0, scM, 0, 0);
       ctx.fillStyle = '#030812';
       ctx.fillRect(0, 0, 1024, 128);
       ctx.font = 'bold 11px monospace';
@@ -3814,59 +3893,59 @@
       ctx.fillStyle = 'rgba(165,220,255,0.82)';
       ctx.fillText(`LOC · ${bName}`, 12, 108);
 
-      // --- INNER-RIGHT DISPLAY (256..512): UPPER SPEEDOMETER + ENGINE OPENINGS (y=4..90), SEPARATE LOWER GEAR BEAD BAND (y=96..124) ---
-      ctx.fillStyle = '#030b14';
-      ctx.fillRect(260, 4, 248, 86);
-      ctx.strokeStyle = 'rgba(72,210,255,0.28)';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(260, 4, 248, 86);
+      // --- INNER-RIGHT VERTICAL HOLOGRAM (256..512, y=4..90): PURE FLOATING BIG SPEED + UNITS + ENGINE OPENINGS (ZERO GLASS PANEL!) ---
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(256, 0, 256, 94);
 
       const gearIdx = Math.max(0, Math.min(5, Math.round((data && data.gear) || 0)));
       const spdMph = (data && data.spdMph) || 0;
       const gearCols = ['#94a3b8', '#22d3ee', '#3b82f6', '#a855f7', '#ec4899', '#22c55e'];
       const actCol = gearCols[gearIdx] || '#22d3ee';
 
-      // 1) BIG SPEED NUMBER on the left half with small units right next to it (no blue header text!)
-      let spdBig = '0', spdUnit = 'mph';
+      // 1) BIGGER SPEED NUMBER on the left half with small units right next to it (respects unitSystem km/h vs mph + c!)
+      const isKmU = (data && data.unitSystem === 'km');
+      const spdVal = isKmU ? (spdMph * 1.60934) : spdMph;
+      const baseUnit = isKmU ? 'km/h' : 'mph';
+      let spdBig = '0', spdUnit = baseUnit;
       if (spdMph >= 6706166) {
         spdBig = (spdMph / 670616629).toFixed(2);
         spdUnit = 'c';
-      } else if (spdMph >= 1000000) {
-        spdBig = `${(spdMph / 1000000).toFixed(1)}M`;
-        spdUnit = 'mph';
-      } else if (spdMph >= 10000) {
-        spdBig = `${Math.round(spdMph / 1000)}K`;
-        spdUnit = 'mph';
-      } else if (spdMph >= 1000) {
-        spdBig = `${(spdMph / 1000).toFixed(1)}K`;
-        spdUnit = 'mph';
+      } else if (spdVal >= 1000000) {
+        spdBig = `${(spdVal / 1000000).toFixed(1)}M`;
+        spdUnit = baseUnit;
+      } else if (spdVal >= 10000) {
+        spdBig = `${Math.round(spdVal / 1000)}K`;
+        spdUnit = baseUnit;
+      } else if (spdVal >= 1000) {
+        spdBig = `${(spdVal / 1000).toFixed(1)}K`;
+        spdUnit = baseUnit;
       } else {
-        spdBig = `${Math.round(spdMph)}`;
-        spdUnit = 'mph';
+        spdBig = `${Math.round(spdVal)}`;
+        spdUnit = baseUnit;
       }
       ctx.save();
       ctx.textBaseline = 'alphabetic';
-      ctx.font = spdBig.length >= 5 ? 'bold 26px monospace' : (spdBig.length >= 4 ? 'bold 30px monospace' : 'bold 34px monospace');
-      ctx.fillStyle = '#f0f9ff';
-      const spdX = 270, spdY = 58;
+      ctx.font = spdBig.length >= 5 ? 'bold 34px monospace' : (spdBig.length >= 4 ? 'bold 40px monospace' : 'bold 46px monospace');
+      ctx.fillStyle = '#f4fbff';
+      const spdX = 262, spdY = 66;
       ctx.fillText(spdBig, spdX, spdY);
       const spdW = ctx.measureText(spdBig).width;
-      ctx.font = 'bold 11px monospace';
-      ctx.fillStyle = 'rgba(175,215,240,0.78)';
-      ctx.fillText(spdUnit, spdX + spdW + 5, spdY);
+      ctx.font = 'bold 12px monospace';
+      ctx.fillStyle = 'rgba(180,224,250,0.88)';
+      ctx.fillText(spdUnit, spdX + spdW + 4, spdY);
       ctx.restore();
 
-      // 2) LIVE GRAPHIC OF THE REAR ENGINE OPENINGS on the right half (3 top nozzles, center pill mouth, 3 bottom nozzles!)
-      const ex0 = 446, ey0 = 47;
+      // 2) LIVE GRAPHIC OF THE REAR ENGINE OPENINGS on the right half (no dark background box — pure floating nozzle rings!)
+      const ex0 = 456, ey0 = 49;
       ctx.save();
-      // Subtle aft engine bulkhead frame
-      ctx.fillStyle = 'rgba(10,20,34,0.82)';
-      ctx.strokeStyle = 'rgba(95,180,230,0.34)';
-      ctx.lineWidth = 1.2;
-      ctx.fillRect(ex0 - 44, ey0 - 28, 88, 56);
-      ctx.strokeRect(ex0 - 44, ey0 - 28, 88, 56);
+      ctx.strokeStyle = 'rgba(110,195,245,0.26)';
+      ctx.lineWidth = 1.0;
+      ctx.strokeRect(ex0 - 40, ey0 - 27, 80, 54);
 
-      const smallOpen = gearIdx > 0 ? (0.28 + 0.72 * Math.min(1, gearIdx / 4.0)) : 0.0;
+      const effG = (data && data.effGearLvl !== undefined) ? data.effGearLvl : (spdMph < 5 ? 0 : gearIdx);
+      const mainGate = (data && data.mainEngGate !== undefined) ? data.mainEngGate : 1.0;
+      const smallOpen = effG > 0.05 ? Math.min(1.0, 0.22 + 0.78 * Math.min(1, effG / 4.0)) : 0.0;
+      const outerOpen = effG > 0.35 ? Math.min(1.0, 0.20 + 0.80 * Math.min(1, (effG - 0.25) / 3.8)) : 0.0;
       const drawNozzle = (nx, ny, openFrac) => {
         // Dark outer bore
         ctx.fillStyle = '#040912';
@@ -3883,12 +3962,12 @@
       };
       for (const ox of [-24, 0, 24]) {
         const isCtr = ox === 0;
-        const nOpen = isCtr ? smallOpen : (gearIdx >= 1 ? smallOpen : 0.0);
+        const nOpen = isCtr ? smallOpen : outerOpen;
         drawNozzle(ex0 + ox, ey0 - 16, nOpen);
         drawNozzle(ex0 + ox, ey0 + 16, nOpen);
       }
-      // Center pill engine mouth (thin ovoid slit at G4 -> full lit pill mouth at G5!)
-      const pillOpen = gearIdx >= 5 ? 1.0 : (gearIdx >= 4 ? 0.38 : 0.0);
+      // Center pill engine mouth (respects mainEngGate / exoatmosphere: thin ovoid slit at G4 -> full lit pill mouth at G5!)
+      const pillOpen = (mainGate > 0.1 && effG >= 3.1) ? Math.min(1.0, (effG >= 4.1 ? 0.55 + 0.45 * Math.min(1, effG - 4.0) : 0.32 * Math.min(1, effG - 3.0)) * mainGate) : 0.0;
       ctx.fillStyle = '#040912';
       ctx.strokeStyle = pillOpen > 0.01 ? actCol : 'rgba(110,150,185,0.36)';
       ctx.lineWidth = 1.2;
@@ -3905,10 +3984,10 @@
       }
       ctx.restore();
 
-      // 3) SEPARATE LOWER GEAR BEAD BAND (mapped onto its own lower hardware strip below the speedometer screen!)
-      ctx.fillStyle = '#040a12';
+      // 3) SEPARATE PHYSICAL LOWER DOME-LIGHT GEAR BEAD BAR (G1 small; G2-G5 identical circular physical glass dome lights!)
+      ctx.fillStyle = '#060c14';
       ctx.fillRect(260, 96, 248, 28);
-      ctx.strokeStyle = 'rgba(80,140,180,0.32)';
+      ctx.strokeStyle = 'rgba(80,140,180,0.28)';
       ctx.lineWidth = 1.1;
       ctx.strokeRect(260, 96, 248, 28);
       ctx.save();
@@ -3916,36 +3995,35 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = gearIdx > 0 ? '#ffffff' : 'rgba(165,205,235,0.78)';
       ctx.fillText(gearIdx > 0 ? `G${gearIdx}` : 'N', 274, 110);
-      const beadXs = [312, 344, 380, 420, 468];
-      const beadRs = [4.0, 5.5, 7.2, 9.0, 9.0];
+      const beadXs = [314, 348, 384, 420, 456];
+      const beadRs = [4.6, 6.8, 6.8, 6.8, 6.8];
       for (let g = 1; g <= 5; g++) {
         const bx = beadXs[g - 1];
         const by = 110;
         const rOut = beadRs[g - 1];
         const isLit = g <= gearIdx;
         const isCur = g === gearIdx;
-        ctx.fillStyle = '#050c16';
-        ctx.strokeStyle = isLit ? gearCols[g] : 'rgba(115,155,190,0.42)';
-        ctx.lineWidth = isCur ? 1.9 : 1.1;
-        if (g === 5) {
-          // G5: wide pill main engine mouth icon!
-          ctx.beginPath(); ctx.roundRect(bx - 13, by - 6.2, 26, 12.4, 6.2); ctx.fill(); ctx.stroke();
-          if (isLit) {
-            ctx.fillStyle = gearCols[5];
-            ctx.beginPath(); ctx.roundRect(bx - 10, by - 4.0, 20, 8.0, 4.0); ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath(); ctx.roundRect(bx - 7.5, by - 2.3, 15, 4.6, 2.3); ctx.fill();
-          }
+        // Dark metallic recessed bezel collar
+        ctx.fillStyle = '#090e16';
+        ctx.strokeStyle = isLit ? gearCols[g] : 'rgba(130,165,195,0.38)';
+        ctx.lineWidth = isCur ? 1.8 : 1.1;
+        ctx.beginPath(); ctx.arc(bx, by, rOut + 1.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Physical convex glass dome body
+        const domeG = ctx.createRadialGradient(bx - rOut * 0.28, by - rOut * 0.30, rOut * 0.12, bx, by, rOut);
+        if (isLit) {
+          domeG.addColorStop(0.0, '#ffffff');
+          domeG.addColorStop(0.45, gearCols[g]);
+          domeG.addColorStop(1.0, '#091420');
         } else {
-          ctx.beginPath(); ctx.arc(bx, by, rOut, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          if (isLit) {
-            const coreR = rOut * (isCur ? 0.68 : 0.56);
-            ctx.fillStyle = gearCols[g];
-            ctx.beginPath(); ctx.arc(bx, by, Math.min(rOut - 0.8, coreR + 1.0), 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath(); ctx.arc(bx, by, coreR * 0.72, 0, Math.PI * 2); ctx.fill();
-          }
+          domeG.addColorStop(0.0, 'rgba(95,125,155,0.32)');
+          domeG.addColorStop(0.65, '#0c1420');
+          domeG.addColorStop(1.0, '#050910');
         }
+        ctx.fillStyle = domeG;
+        ctx.beginPath(); ctx.arc(bx, by, rOut, 0, Math.PI * 2); ctx.fill();
+        // Crisp glass dome specular pinpoint glint on top-left crown
+        ctx.fillStyle = isLit ? 'rgba(255,255,255,0.92)' : 'rgba(210,235,255,0.34)';
+        ctx.beginPath(); ctx.arc(bx - rOut * 0.30, by - rOut * 0.32, Math.max(1.0, rOut * 0.22), 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
 
@@ -4044,6 +4122,7 @@
       ctx.fillStyle = (impN > 0 || projN > 0) ? 'rgba(255,175,145,0.88)' : 'rgba(155,245,220,0.84)';
       ctx.fillText(impN > 0 ? `PINS: ${impN} · TAP INFO` : 'NOMINAL · TAP INFO', 780, 108);
 
+      ctx.restore();
       gl.bindTexture(gl.TEXTURE_2D, this._mfdTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._mfdCanvas);
     }
@@ -4115,34 +4194,35 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.disable(gl.CULL_FACE);
 
-      gl.useProgram(this.prog);
-      gl.uniformMatrix4fv(this.u.uVPRel, false, m);
-      gl.uniform1f(this.u.uLogC, 0.0);
-      gl.uniform1f(this.u.uLogF, 0.0); // Standard linear depth
-      gl.uniform3fv(this.u.uSunDir, sunDirLocal);
-      gl.uniform3fv(this.u.uPlanetUp, planetUpLocal);
-      gl.uniform3fv(this.u.uAtmoDay, atmoDay);
-      gl.uniform1f(this.u.uSunLit, sunLit);
-      gl.uniform1f(this.u.uEarthDay, sunLit);
-      gl.uniform1f(this.u.uThrustGlow, 0.4);
-      gl.uniform1f(this.u.uEngineOff, 0.0);
-      gl.uniform1f(this.u.uEngineCool, 0.0);
-      gl.uniform1f(this.u.uIgniteT, 1.0);
-      gl.uniform3f(this.u.uEngVis, 0.0, 0.0, 0.0);
-      gl.uniform1f(this.u.uGearLevel, 0.0);
-      gl.uniform3f(this.u.uGearTint, 0.22, 0.78, 1.0);
-      gl.uniform1f(this.u.uRimHeat, 0.0);
-      gl.uniform1f(this.u.uExposure, exposure);
-      gl.uniform1f(this.u.uIsExterior, 0.0);
-      gl.uniform1f(this.u.uInAtmo, 0.0);
-      gl.uniform4f(this.u.uFlashPos, 0, 0, 0, 0);
-      gl.uniform4f(this.u.uFlashDir, 0, 0, 1, 1);
-      gl.uniform1f(this.u.uTime, time);
+      const uC = this.uCockpit;
+      gl.useProgram(this.progCockpit);
+      gl.uniformMatrix4fv(uC.uVPRel, false, m);
+      gl.uniform1f(uC.uLogC, 0.0);
+      gl.uniform1f(uC.uLogF, 0.0); // Standard linear depth (Early-Z active!)
+      gl.uniform3fv(uC.uSunDir, sunDirLocal);
+      gl.uniform3fv(uC.uPlanetUp, planetUpLocal);
+      gl.uniform3fv(uC.uAtmoDay, atmoDay);
+      gl.uniform1f(uC.uSunLit, sunLit);
+      gl.uniform1f(uC.uEarthDay, sunLit);
+      gl.uniform1f(uC.uThrustGlow, 0.4);
+      gl.uniform1f(uC.uEngineOff, 0.0);
+      gl.uniform1f(uC.uEngineCool, 0.0);
+      gl.uniform1f(uC.uIgniteT, 1.0);
+      gl.uniform3f(uC.uEngVis, 0.0, 0.0, 0.0);
+      gl.uniform1f(uC.uGearLevel, 0.0);
+      gl.uniform3f(uC.uGearTint, 0.22, 0.78, 1.0);
+      gl.uniform1f(uC.uRimHeat, 0.0);
+      gl.uniform1f(uC.uExposure, exposure);
+      gl.uniform1f(uC.uIsExterior, 0.0);
+      gl.uniform1f(uC.uInAtmo, 0.0);
+      gl.uniform4f(uC.uFlashPos, 0, 0, 0, 0);
+      gl.uniform4f(uC.uFlashDir, 0, 0, 1, 1);
+      gl.uniform1f(uC.uTime, time);
 
-      // Camera offset in cockpit meters: pulled further back so pilot is QUITE SMALL (true 120x120x300ft monolith scale!)
-      // and overhead ceiling brow frames the very top of the viewport for a sleek widescreen cinema feel!
-      const camY = isMobile ? 0.96 : 1.14;
-      const camZ = isMobile ? -1.85 : -2.55;
+      // Camera offset in cockpit meters: adaptive on narrow/portrait screens so inner consoles & holograms stay framed!
+      const isPortrait = aspect < 0.85;
+      const camY = isPortrait ? 1.06 : (isMobile ? 0.96 : 1.14);
+      const camZ = isPortrait ? -2.95 : (isMobile ? -2.15 : -2.55);
 
       // 1. Tier 1: Observation Bridge / Cockpit Shell (banks INTO turns: left turn tilts room LEFT, while pilot keeps outward momentum!)
       const shX = (swayX || 0) * 0.056;
@@ -4170,10 +4250,10 @@
       // 0.9. 3D Ship Windshield Glass Pane drawn strictly BEFORE the cockpit interior (scratches sit on the ship's glass, NEVER over pilot/consoles/brow!)
       if (this.cockpitGlassMesh && !(opts.thermal)) {
         gl.depthMask(false);
-        this._drawMesh(this.cockpitGlassMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0);
+        this._drawMesh(this.cockpitGlassMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0, uC);
         gl.depthMask(true);
       }
-      this._drawMesh(this.cockpitMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0);
+      this._drawMesh(this.cockpitMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0, uC);
 
       // 1B. Live Diegetic MFD Screens + Flat Glass Holo-Table Surface (1 draw call!)
       this._updateMfdAtlas(opts.mfdData, time);
@@ -4189,10 +4269,25 @@
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this._mfdTex);
       gl.uniform1i(this.uMfd.uMfdTex, 0);
+      gl.uniform1f(this.uMfd.uHoloMode, 0.0);
       gl.bindVertexArray(this.mfdMesh.vao);
       gl.drawElements(gl.TRIANGLES, this.mfdMesh.count, gl.UNSIGNED_SHORT, 0);
+      // 1B-2. Floating Vertical Hologram Pane for Speed + Units + Engine Openings (rises vertically above Inner-Right Console!)
+      if (this.speedoHoloMesh) {
+        gl.depthMask(false);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(this.uMfd.uHoloMode, 1.0);
+        gl.bindVertexArray(this.speedoHoloMesh.vao);
+        gl.drawElements(gl.TRIANGLES, this.speedoHoloMesh.count, gl.UNSIGNED_SHORT, 0);
+        gl.depthMask(true);
+      }
 
-      // 1C. Dual Simultaneous 3D Tabletop Holograms: Inner-Left SOLAR SYSTEM MAP + Far-Right GLOBE VIEW (with 3D Impact Pin!)
+      // 1C. Live Volumetric 3D Tabletop Holograms (Solar System, Planet Globe with real-impact pin, Material-Synced Projectile!)
+      const mdC = opts.mfdData || {};
+      const bColC = mdC.bodyColor || [0.35, 0.95, 0.86];
+      const dmgC = Math.max(0, Math.min(1, 1.0 - ((mdC.crustPct !== undefined ? mdC.crustPct : 100) / 100)));
+      const matC = mdC.strikeMatKey || 'rock';
+      const pTintC = matC === 'ice' ? [0.52, 1.15, 1.45] : (matC === 'iron' ? [1.15, 0.98, 0.78] : (matC === 'tungsten' ? [0.95, 1.12, 1.35] : (matC === 'exotic' ? [1.35, 0.45, 1.45] : [1.05, 0.88, 0.72])));
       gl.depthMask(false);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.useProgram(this.progHolo);
@@ -4207,22 +4302,29 @@
       gl.uniform1f(this.uHolo.uLogF, 0.0);
       gl.uniform1f(this.uHolo.uTime, time);
       // 1) Inner-Left Flat Glass Table -> 3D Solar System Map
+      gl.uniform3f(this.uHolo.uHoloTint, 1.0, 1.0, 1.0);
+      gl.uniform1f(this.uHolo.uHoloPulse, 0.25);
       gl.uniform3f(this.uHolo.uTablePos, -0.64, 0.28, 0.44);
       gl.bindVertexArray(this.holoSystemMesh.vao);
       gl.drawElements(gl.TRIANGLES, this.holoSystemMesh.count, gl.UNSIGNED_SHORT, 0);
-      // 2) Outer-Right Flat Glass Table -> 3D Planet Globe View (simultaneously visible on widescreen!)
+      // 2) Outer-Right Flat Glass Table -> Live 3D Planet Globe (impact pin ONLY when impacts > 0!)
+      gl.uniform3f(this.uHolo.uHoloTint, (0.55 + bColC[0] * 0.85) * (1 + dmgC * 0.45), (0.55 + bColC[1] * 0.75) * (1 - dmgC * 0.35), (0.55 + bColC[2] * 0.75) * (1 - dmgC * 0.45));
+      gl.uniform1f(this.uHolo.uHoloPulse, (mdC.impacts || 0) > 0 ? 0.65 : 0.2);
       gl.uniform3f(this.uHolo.uTablePos,  1.42, 0.26, 0.25);
       gl.bindVertexArray(this.holoGlobeMesh.vao);
-      gl.drawElements(gl.TRIANGLES, this.holoGlobeMesh.count, gl.UNSIGNED_SHORT, 0);
-      // 3) Outer-Left Strike Table -> 3D Projectile Hologram!
+      const globeCntC = ((mdC.impacts || 0) > 0) ? this.holoGlobeMesh.count : (this.holoGlobeMesh.baseCount || this.holoGlobeMesh.count);
+      gl.drawElements(gl.TRIANGLES, globeCntC, gl.UNSIGNED_SHORT, 0);
+      // 3) Outer-Left Strike Table -> Live 3D Projectile Hologram (material-tinted + armed pulse!)
       if (this.holoProjMesh) {
+        gl.uniform3f(this.uHolo.uHoloTint, pTintC[0], pTintC[1], pTintC[2]);
+        gl.uniform1f(this.uHolo.uHoloPulse, mdC.strikeArmed ? 1.0 : 0.25);
         gl.uniform3f(this.uHolo.uTablePos, -1.42, 0.30, 0.25);
         gl.bindVertexArray(this.holoProjMesh.vao);
         gl.drawElements(gl.TRIANGLES, this.holoProjMesh.count, gl.UNSIGNED_SHORT, 0);
       }
       gl.depthMask(true);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(this.prog);
+      gl.useProgram(this.progCockpit);
 
       // 2. Tier 2A/2B: Seatbelt-Pinned Pilot (hips bolted to settled seat cushion; torso & phase-lagged head sway!)
       const cR = Math.cos(swayRoll), sR = Math.sin(swayRoll);
@@ -4234,7 +4336,7 @@
       this._tmpOrigin[0] = hipX;
       this._tmpOrigin[1] = hipY;
       this._tmpOrigin[2] = hipZ;
-      this._drawMesh(this.pilotTorsoMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0);
+      this._drawMesh(this.pilotTorsoMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0, uC);
 
       // Neck & Solid Black Orbular Helmet mounted at top of tilted torso with independent phase-lagged secondary spring!
       const neckX = hipX + this._tmpU[0] * 0.36;
@@ -4250,7 +4352,7 @@
       this._tmpOrigin[0] = neckX;
       this._tmpOrigin[1] = neckY;
       this._tmpOrigin[2] = neckZ;
-      this._drawMesh(this.pilotHeadMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0);
+      this._drawMesh(this.pilotHeadMesh, this._tmpOrigin, this._tmpR, this._tmpU, this._tmpF, 1.0, uC);
 
       // (Top-left slack cockpit cables are now drawn ultra-cheap & crisp in 2D canvas overlay!)
       gl.bindVertexArray(null);

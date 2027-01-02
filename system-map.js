@@ -50,7 +50,9 @@
     focusedBodyKey = bodyKey || null;
     btnBack?.classList.toggle('hidden', !focusedBodyKey);
     if (btnSelect) {
-      btnSelect.classList.toggle('hidden', !(mapMode === 'pick' && focusedBodyKey));
+      const data = window.__globastrikeGetMapData?.();
+      const isCur = !!(data && focusedBodyKey && data.currentBodyKey === focusedBodyKey);
+      btnSelect.classList.toggle('hidden', !focusedBodyKey || isCur);
     }
     hoveredKey = null;
     hoverTip?.classList.add('hidden');
@@ -743,14 +745,15 @@
     // 3. Render REAL 3D WebGL2 Hologram Planet + Rings + Moons with Hardware Depth!
     renderHoloModels3D(detailItems, nowSec);
 
-    // In Target World picker mode, allow clicking the central 3D planet itself to select & visit it immediately!
-    if (mapMode === 'pick') {
+    // Allow clicking the central 3D planet itself in BOTH System Map & Target World modes to warp (with confirmation modal)!
+    {
       const pCenter = proj(0, 0, 0);
       if (pCenter) {
+        const isCurCenter = data.currentBodyKey === b.key;
         hitNodes.push({
           key: b.key, name: b.name, x: pCenter.sx, y: pCenter.sy,
           r: Math.max(24, planetR * pCenter.sc),
-          meta: `Click to select ${b.name}`,
+          meta: isCurCenter ? `Current World · ${b.name}` : `Click to warp to ${b.name}`,
           isDirectPick: true
         });
       }
@@ -772,8 +775,8 @@
       ctx.fillStyle = isHov ? '#ffffff' : 'rgba(196, 238, 255, 0.82)';
       ctx.fillText(m.name, pm.sx, pm.sy + mR + 13);
       hitNodes.push({
-        key: m.key, name: m.name, x: pm.sx, y: pm.sy, r: Math.max(15, mR + 9),
-        meta: `${m.subtitle} · ${m.sites.length} strike${m.sites.length === 1 ? '' : 's'} · Click to inspect`
+        key: m.key, name: m.name, parent: b.key, x: pm.sx, y: pm.sy, r: Math.max(15, mR + 9),
+        meta: `${m.subtitle} · ${m.sites.length} strike${m.sites.length === 1 ? '' : 's'} · Click to warp`
       });
     }
 
@@ -958,7 +961,7 @@
   function requestWarpConfirm(destKey) {
     if (!destKey) return;
     const data = window.__globastrikeGetMapData?.();
-    const curKey = data && data.currentKey;
+    const curKey = data && (data.currentBodyKey || data.currentKey);
     if (destKey === curKey) {
       closeMap();
       return;
@@ -1045,11 +1048,16 @@
   btnClose?.addEventListener('click', closeMap);
   window.addEventListener('resize', () => { if (open) resize(); }, { passive: true });
   window.addEventListener('keydown', (e) => {
-    if (open && e.key === 'Escape') {
+    if (!open) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!confirmModal.classList.contains('hidden')) closeWarpConfirm();
       else closeMap();
+    } else if (e.key === 'Enter' && !confirmModal.classList.contains('hidden') && pendingWarpKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      btnConfirmGo?.click();
     }
   }, true);
 

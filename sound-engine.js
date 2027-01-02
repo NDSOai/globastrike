@@ -173,10 +173,6 @@
 
   const STORAGE_KEY = 'globastrike_sound_studio_v1';
 
-  function cloneData(obj) {
-    return Object.assign({}, obj);
-  }
-
   class SoundPresetStore {
     static get STORAGE_KEY() { return STORAGE_KEY; }
     static get ENGINE_FACTORY() { return ENGINE_FACTORY_PRESETS; }
@@ -1888,7 +1884,14 @@
           this._warpActive = false;
         }
         if (this._evaJetGain) {
-          this._evaJetGain.gain.setTargetAtTime(0.0001, now, 0.05);
+          this._evaJetGain.gain.setTargetAtTime(0.0001, now, 0.03);
+          const stopAt = now + 0.12;
+          try { if (this._evaJetSrc) this._evaJetSrc.stop(stopAt); } catch (_) {}
+          try { if (this._evaJetLfo) this._evaJetLfo.stop(stopAt); } catch (_) {}
+          this._evaJetSrc = null;
+          this._evaJetLfo = null;
+          this._evaJetBp = null;
+          this._evaJetGain = null;
         }
         if (this._evaBodyGain) {
           this._evaBodyGain.gain.setTargetAtTime(0.0001, now, 0.05);
@@ -2949,75 +2952,6 @@
       } catch (_) {}
     }
 
-    // Organic sand/grit/ash pelting against cockpit canopy & titanium hull inside dust coronas & shockwaves
-    playDustPatter(intensity = 0.5) {
-      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
-      try {
-        const ctx = this.ctx, now = ctx.currentTime;
-        const dest = this.nodes.master;
-        const inten = Math.max(0.12, Math.min(1.0, intensity));
-        const buf = this.fractureBuf || this.hissBuf || this.noiseBuf;
-        if (!buf) return;
-        let outNode = dest;
-        let panner = null;
-        if (typeof ctx.createStereoPanner === 'function') {
-          panner = ctx.createStereoPanner();
-          panner.pan.setValueAtTime((Math.random() - 0.5) * 1.1, now);
-          panner.connect(dest);
-          outNode = panner;
-        }
-        // Crisp glass/metal grit tick (2.2-5.4 kHz bandpass, 12-26ms)
-        const src = ctx.createBufferSource();
-        src.buffer = buf; src.loop = true;
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(2200 + Math.random() * 3200, now);
-        bp.Q.setValueAtTime(1.6 + Math.random() * 1.4, now);
-        const dur = 0.012 + Math.random() * 0.018;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0005, now);
-        g.gain.linearRampToValueAtTime((0.055 + Math.random() * 0.065) * inten, now + 0.0018);
-        g.gain.exponentialRampToValueAtTime(0.0004, now + dur);
-        src.connect(bp).connect(g).connect(outNode);
-        src.start(now, Math.random() * 1.5, dur + 0.01);
-        this._autoDisconnect(src, bp, g);
-
-        // Occasional heavier pebble/gravel/metallic clink against titanium outer hull (~45% chance)
-        if (Math.random() < 0.40 + inten * 0.32) {
-          const s2 = ctx.createBufferSource();
-          s2.buffer = buf; s2.loop = true;
-          const bp2 = ctx.createBiquadFilter();
-          bp2.type = 'bandpass';
-          bp2.frequency.setValueAtTime(480 + Math.random() * 640, now);
-          bp2.Q.setValueAtTime(1.8 + Math.random() * 1.4, now);
-          const d2 = 0.022 + Math.random() * 0.026;
-          const g2 = ctx.createGain();
-          g2.gain.setValueAtTime(0.0005, now);
-          g2.gain.linearRampToValueAtTime((0.058 + Math.random() * 0.055) * inten, now + 0.0020);
-          g2.gain.exponentialRampToValueAtTime(0.0004, now + d2);
-          s2.connect(bp2).connect(g2).connect(outNode);
-          s2.start(now, Math.random() * 1.5, d2 + 0.01);
-          this._autoDisconnect(s2, bp2, g2);
-          // Crisp resonant titanium-hull micro-ping on heavier debris impacts
-          if (inten > 0.30 && Math.random() < 0.42) {
-            const oPing = ctx.createOscillator();
-            oPing.type = 'triangle';
-            const fP = 920 + Math.random() * 1150;
-            oPing.frequency.setValueAtTime(fP, now);
-            oPing.frequency.exponentialRampToValueAtTime(fP * 0.78, now + 0.048);
-            const gPing = ctx.createGain();
-            gPing.gain.setValueAtTime(0.0004, now);
-            gPing.gain.linearRampToValueAtTime((0.024 + Math.random() * 0.026) * inten, now + 0.0015);
-            gPing.gain.exponentialRampToValueAtTime(0.0004, now + 0.055);
-            oPing.connect(gPing).connect(outNode);
-            oPing.start(now); oPing.stop(now + 0.06);
-            this._autoDisconnect(oPing, gPing);
-          }
-        }
-        if (panner) setTimeout(() => { try { panner.disconnect(); } catch (_) {} }, 120);
-      } catch (_) {}
-    }
-
     // Heavy 4-Layer Cinema Star Wars Twin Laser Cannon (impactBus + waveshaper + hissBuf/fractureBuf + cabinReverb, zero bird chirp!)
     playDrillLaser(side = 0) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
@@ -3355,31 +3289,6 @@
       } catch (_) {}
     }
 
-    // Crisp, quiet upward avionics unlock tick when climbing unlocks the next gear (G2 -> G3 -> G4 -> G5)
-    playGearUnlock() {
-      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
-      try {
-        const ctx = this.ctx, now = ctx.currentTime;
-        if (this._lastUnlockAudioT && now - this._lastUnlockAudioT < 0.45) return;
-        this._lastUnlockAudioT = now;
-        const dest = this.nodes.uiBus || this.nodes.master;
-        const freqs = [740, 1110];
-        for (let i = 0; i < 2; i++) {
-          const t0 = now + i * 0.042;
-          const o = ctx.createOscillator();
-          o.type = 'sine';
-          o.frequency.setValueAtTime(freqs[i], t0);
-          const g = ctx.createGain();
-          g.gain.setValueAtTime(0.0006, t0);
-          g.gain.linearRampToValueAtTime(0.028, t0 + 0.007);
-          g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.075);
-          o.connect(g).connect(dest);
-          o.start(t0); o.stop(t0 + 0.085);
-          this._autoDisconnect(o, g);
-        }
-      } catch (_) {}
-    }
-
     // Precision chronograph click + fixed-pitch cockpit telemetry tick for Strike Countdown (3, 2, 1, 0=INBOUND!)
     playCountdownTick(step) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
@@ -3615,47 +3524,6 @@
       } catch (_) {}
     }
 
-    // Soft upward thruster-cushion sweep when Terrain-Following Skim-Orbit engages (zero impact clunk!)
-    playSkimSweep(urgency = 0.5) {
-      if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
-      try {
-        const ctx = this.ctx, now = ctx.currentTime;
-        if (now - this._lastSkimT < 0.65) return;
-        this._lastSkimT = now;
-        const u = Math.max(0.25, Math.min(1.0, urgency || 0.5));
-
-        const osc = ctx.createOscillator();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(62, now);
-        osc.frequency.exponentialRampToValueAtTime(98, now + 0.24);
-        const og = ctx.createGain();
-        og.gain.setValueAtTime(0.0008, now);
-        og.gain.linearRampToValueAtTime(0.055 * u, now + 0.045);
-        og.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-        osc.connect(og).connect(this.nodes.flightBus);
-        osc.start(now); osc.stop(now + 0.30);
-        this._autoDisconnect(osc, og);
-
-        if (this.hissBuf) {
-          const src = ctx.createBufferSource();
-          src.buffer = this.hissBuf;
-          const bp = ctx.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(340, now);
-          bp.frequency.exponentialRampToValueAtTime(920, now + 0.24);
-          bp.Q.value = 1.4;
-          const hg = ctx.createGain();
-          hg.gain.setValueAtTime(0.0006, now);
-          hg.gain.linearRampToValueAtTime(0.036 * u, now + 0.040);
-          hg.gain.exponentialRampToValueAtTime(0.0006, now + 0.26);
-          src.connect(bp).connect(hg).connect(this.nodes.master);
-          hg.connect(this.nodes.cabinReverb);
-          src.start(now); src.stop(now + 0.28);
-          this._autoDisconnect(src, bp, hg);
-        }
-      } catch (_) {}
-    }
-
     // Interplanetary Warp Drop-Out / Planetary Arrival Resonant Chime!
     playWarpArrival(bodyKind = 'terrestrial') {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
@@ -3801,172 +3669,43 @@
       } catch (_) {}
     }
 
-    // Cinematic Multi-Stage Dorsal Wing-Blade Deployment (Bay Unlatch -> 5 Modal Titanium Knife-Draws in Stereo -> Structural Spar Lockup!)
+    // Super subtle, fast pneumatic-mechanical "thpt" when dorsal glider wings flick out or tuck in (~55 ms)
     playWingBlades(extending = true) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
         const busOut = this.nodes.master;
-        this._duckFlightForImpact(0.22, 0.04, 0.52);
 
-        // STAGE 0: Heavy Magnetic/Pneumatic Dorsal Bay Unlatch (deep hull clunk + brief nitrogen release hiss)
-        {
-          const clunk = ctx.createOscillator();
-          clunk.type = 'triangle';
-          clunk.frequency.setValueAtTime(extending ? 112 : 96, now);
-          clunk.frequency.exponentialRampToValueAtTime(36, now + 0.075);
-          const cg = ctx.createGain();
-          cg.gain.setValueAtTime(0.001, now);
-          cg.gain.linearRampToValueAtTime(0.26, now + 0.004);
-          cg.gain.exponentialRampToValueAtTime(0.0008, now + 0.088);
-          clunk.connect(cg).connect(busOut);
-          clunk.start(now); clunk.stop(now + 0.095);
-          this._autoDisconnect(clunk, cg);
-
-          if (this.noiseBuf) {
-            const vent = ctx.createBufferSource();
-            vent.buffer = this.noiseBuf;
-            const vBp = ctx.createBiquadFilter();
-            vBp.type = 'bandpass';
-            vBp.Q.value = 1.6;
-            vBp.frequency.setValueAtTime(extending ? 1750 : 1200, now);
-            vBp.frequency.exponentialRampToValueAtTime(520, now + 0.085);
-            const vg = ctx.createGain();
-            vg.gain.setValueAtTime(0.001, now);
-            vg.gain.linearRampToValueAtTime(0.16, now + 0.006);
-            vg.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
-            vent.connect(vBp).connect(vg).connect(busOut);
-            vent.start(now, Math.random() * 0.4, 0.10);
-            this._autoDisconnect(vent, vBp, vg);
-          }
-        }
-
-        // STAGE 1 & 2: 5 Interlocking Heavy Titanium Blades Drawn in Succession (accelerating fan-out / heavy draw-in!)
-        // True physical Chladni cantilever blade modes (1.00x, 2.31x, 4.17x) excited by resonant steel-on-steel friction!
-        const times = extending
-          ? [0.042, 0.114, 0.178, 0.236, 0.288]  // Accelerating switchblade/fan whip open
-          : [0.035, 0.108, 0.192, 0.282, 0.378]; // Decelerating heavy hydraulic draw-in
-        const roots = extending
-          ? [188, 214, 246, 282, 326]
-          : [315, 274, 238, 206, 178];
-        const pans  = [-0.28, 0.24, -0.20, 0.18, 0.0]; // Subtle L/R stereo alternation across dorsal tracks!
-
-        for (let k = 0; k < 5; k++) {
-          const t0 = now + times[k];
-          const f0 = roots[k];
-          const isLast = (k === 4);
-          const dur = isLast ? 0.34 : 0.24;
-
-          const bladeOut = ctx.createGain();
-          bladeOut.gain.value = 1.0;
-          if (typeof ctx.createStereoPanner === 'function') {
-            const pan = ctx.createStereoPanner();
-            pan.pan.value = pans[k];
-            bladeOut.connect(pan).connect(busOut);
-            if (this.nodes.cabinReverb) pan.connect(this.nodes.cabinReverb);
-            this._autoDisconnect(bladeOut, pan);
-          } else {
-            bladeOut.connect(busOut);
-            if (this.nodes.cabinReverb) bladeOut.connect(this.nodes.cabinReverb);
-            this._autoDisconnect(bladeOut);
-          }
-
-          if (this.noiseBuf) {
-            // A) Deep Resonant Steel-on-Steel Scabbard Draw (high-Q sweeping friction body)
-            const s1 = ctx.createBufferSource();
-            s1.buffer = this.noiseBuf;
-            const bp1 = ctx.createBiquadFilter();
-            bp1.type = 'bandpass';
-            bp1.Q.value = 8.5;
-            bp1.frequency.setValueAtTime(extending ? (f0 * 2.15) : (f0 * 4.85), t0);
-            bp1.frequency.exponentialRampToValueAtTime(extending ? (f0 * 5.20) : (f0 * 1.95), t0 + dur * 0.78);
-            const g1 = ctx.createGain();
-            g1.gain.setValueAtTime(0.0008, t0);
-            g1.gain.linearRampToValueAtTime(isLast ? 0.30 : 0.22, t0 + 0.016);
-            g1.gain.exponentialRampToValueAtTime(0.0006, t0 + dur);
-            s1.connect(bp1).connect(g1).connect(bladeOut);
-            s1.start(t0, Math.random() * 0.5, dur + 0.03);
-            this._autoDisconnect(s1, bp1, g1);
-
-            // B) Cold Bowed-Steel Edge Sing (narrow Q=14 high-harmonic metallic whisper as blade edge clears the slot!)
-            const s2 = ctx.createBufferSource();
-            s2.buffer = this.noiseBuf;
-            const bp2 = ctx.createBiquadFilter();
-            bp2.type = 'bandpass';
-            bp2.Q.value = 14.0;
-            bp2.frequency.setValueAtTime(extending ? (2100 + k * 280) : (3600 - k * 320), t0);
-            bp2.frequency.exponentialRampToValueAtTime(extending ? (3900 + k * 310) : (1850 - k * 160), t0 + dur * 0.70);
-            const g2 = ctx.createGain();
-            g2.gain.setValueAtTime(0.0006, t0);
-            g2.gain.linearRampToValueAtTime(isLast ? 0.17 : 0.12, t0 + 0.022);
-            g2.gain.exponentialRampToValueAtTime(0.0005, t0 + dur * 0.88);
-            s2.connect(bp2).connect(g2).connect(bladeOut);
-            s2.start(t0, Math.random() * 0.6, dur + 0.02);
-            this._autoDisconnect(s2, bp2, g2);
-
-            // C) Low Armored-Track Weight (110-220 Hz mechanical slide torque)
-            const s3 = ctx.createBufferSource();
-            s3.buffer = this.noiseBuf;
-            const bp3 = ctx.createBiquadFilter();
-            bp3.type = 'bandpass';
-            bp3.Q.value = 2.6;
-            bp3.frequency.setValueAtTime(extending ? 135 : 195, t0);
-            bp3.frequency.exponentialRampToValueAtTime(extending ? 220 : 110, t0 + dur * 0.65);
-            const g3 = ctx.createGain();
-            g3.gain.setValueAtTime(0.0008, t0);
-            g3.gain.linearRampToValueAtTime(0.19, t0 + 0.012);
-            g3.gain.exponentialRampToValueAtTime(0.0006, t0 + dur * 0.70);
-            s3.connect(bp3).connect(g3).connect(bladeOut);
-            s3.start(t0, Math.random() * 0.5, dur);
-            this._autoDisconnect(s3, bp3, g3);
-          }
-
-          // D) Physical Inharmonic Titanium Cantilever Modal Bank (1.00x body, 2.31x bend, 4.17x edge ping!)
-          const modeRatios = [1.0, 2.31, 4.17];
-          const modeGains  = [isLast ? 0.11 : 0.075, isLast ? 0.068 : 0.045, isLast ? 0.036 : 0.024];
-          const modeDecays = [dur * 1.05, dur * 0.78, dur * 0.52];
-          for (let m = 0; m < 3; m++) {
-            const mo = ctx.createOscillator();
-            mo.type = 'sine';
-            const mf = f0 * modeRatios[m];
-            mo.frequency.setValueAtTime(mf * (extending ? 0.94 : 1.05), t0);
-            mo.frequency.exponentialRampToValueAtTime(mf * (extending ? 1.08 : 0.90), t0 + modeDecays[m] * 0.75);
-            const mg = ctx.createGain();
-            mg.gain.setValueAtTime(0.0005, t0);
-            mg.gain.linearRampToValueAtTime(modeGains[m], t0 + 0.012);
-            mg.gain.exponentialRampToValueAtTime(0.0004, t0 + modeDecays[m]);
-            mo.connect(mg).connect(bladeOut);
-            mo.start(t0); mo.stop(t0 + modeDecays[m] + 0.02);
-            this._autoDisconnect(mo, mg);
-          }
-        }
-
-        // STAGE 3: Final Structural Wing-Spar Double-Bolt Lockup (crisp steel pin snap + deep dorsal spine thump!)
-        const tLock = now + (extending ? 0.345 : 0.445);
-        const pin = ctx.createOscillator();
-        pin.type = 'triangle';
-        pin.frequency.setValueAtTime(extending ? 1080 : 820, tLock);
-        pin.frequency.exponentialRampToValueAtTime(340, tLock + 0.022);
-        const pg = ctx.createGain();
-        pg.gain.setValueAtTime(0.001, tLock);
-        pg.gain.linearRampToValueAtTime(0.20, tLock + 0.002);
-        pg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.030);
-        pin.connect(pg).connect(busOut);
-        if (this.nodes.cabinReverb) pg.connect(this.nodes.cabinReverb);
-        pin.start(tLock); pin.stop(tLock + 0.035);
-        this._autoDisconnect(pin, pg);
-
-        const thump = ctx.createOscillator();
-        thump.type = 'sine';
-        thump.frequency.setValueAtTime(extending ? 76 : 64, tLock + 0.022);
-        thump.frequency.exponentialRampToValueAtTime(28, tLock + 0.19);
+        // 1. Soft muted micro-thump ("th-")
+        const th = ctx.createOscillator();
+        th.type = 'triangle';
+        th.frequency.setValueAtTime(extending ? 155 : 125, now);
+        th.frequency.exponentialRampToValueAtTime(52, now + 0.032);
         const tg = ctx.createGain();
-        tg.gain.setValueAtTime(0.001, tLock + 0.022);
-        tg.gain.linearRampToValueAtTime(0.30, tLock + 0.028);
-        tg.gain.exponentialRampToValueAtTime(0.0008, tLock + 0.21);
-        thump.connect(tg).connect(busOut);
-        thump.start(tLock + 0.022); thump.stop(tLock + 0.22);
-        this._autoDisconnect(thump, tg);
+        tg.gain.setValueAtTime(0.0008, now);
+        tg.gain.linearRampToValueAtTime(0.075, now + 0.003);
+        tg.gain.exponentialRampToValueAtTime(0.0005, now + 0.042);
+        th.connect(tg).connect(busOut);
+        th.start(now); th.stop(now + 0.048);
+        this._autoDisconnect(th, tg);
+
+        // 2. Crisp short filtered air-flick ("-pt")
+        if (this.noiseBuf) {
+          const puff = ctx.createBufferSource();
+          puff.buffer = this.noiseBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.value = 1.9;
+          bp.frequency.setValueAtTime(extending ? 1650 : 1280, now + 0.006);
+          bp.frequency.exponentialRampToValueAtTime(extending ? 760 : 540, now + 0.052);
+          const pg = ctx.createGain();
+          pg.gain.setValueAtTime(0.0005, now + 0.006);
+          pg.gain.linearRampToValueAtTime(0.085, now + 0.011);
+          pg.gain.exponentialRampToValueAtTime(0.0004, now + 0.056);
+          puff.connect(bp).connect(pg).connect(busOut);
+          puff.start(now + 0.006, Math.random() * 0.5, 0.060);
+          this._autoDisconnect(puff, bp, pg);
+        }
       } catch (_) {}
     }
 

@@ -97,7 +97,7 @@
         "featureList": [
           "Real-time 3D WebGL2 planetary asteroid impact physics and crater excavation",
           "Playable Sun, all eight Solar System planets, major moons, asteroid belt, and 3D planetary rings",
-          "Globe, Cutaway, Slice, and Horizon interior cross-section views with seismic P and S waves",
+          "Globe, Cutaway, and Slice interior cross-section views with seismic P and S waves",
           "6-DOF Survey Mode atmospheric, orbital, and interplanetary flight with physical shockwave buffeting and procedural Web Audio",
           "Customizable impactor diameter, speed, material, shape, countdown, and oblique entry angle",
           "Thermal FLIR view, ocean displacement cavities, crustal fracturing, and Wilson condensation domes"
@@ -136,7 +136,7 @@
             "name": "What is the difference between Overview and Survey Mode in GlobaStrike?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Overview Mode provides Globe, Cutaway, Slice, and Horizon views for inspecting planetary layers and confirming targeted strikes from space. Survey Mode places you inside a 6-DOF survey craft so you can fly over forests, mountains, oceans, craters, clouds, and rings and call strikes from surface or orbital altitudes."
+              "text": "Overview Mode provides Globe, Cutaway, and Slice views for inspecting planetary layers and confirming targeted strikes from space. Survey Mode places you inside a 6-DOF survey craft so you can fly over forests, mountains, oceans, craters, clouds, and rings and call strikes from surface or orbital altitudes."
             }
           },
           {
@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=112" />
+  <link rel="stylesheet" href="style.css?v=117" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -1172,12 +1172,16 @@
                   <tr><td>Boost</td><td><kbd>Space</kbd></td></tr>
                   <tr><td>Stop / Hover</td><td><kbd>X</kbd></td></tr>
                   <tr><td>Flatten Horizon</td><td><kbd>L</kbd></td></tr>
-                  <tr><td>Aim / Strike</td><td><kbd>F</kbd> &middot; <kbd>Enter</kbd></td></tr>
+                  <tr><td>Camera View (1st / Cockpit / Ext)</td><td><kbd>V</kbd></td></tr>
+                  <tr><td>EVA Spacewalk / Go Inside</td><td><kbd>E</kbd></td></tr>
+                  <tr><td>EVA Flashlight / Arm Strike</td><td><kbd>F</kbd> &middot; <kbd>Enter</kbd></td></tr>
                   <tr class="ct-group"><th colspan="2">Overview &amp; System</th></tr>
                   <tr><td>Orbit / Zoom / Aim</td><td>Drag &middot; Scroll &middot; Click</td></tr>
                   <tr><td>Move Sun</td><td><kbd>Shift</kbd>+Drag</td></tr>
-                  <tr><td>Pause / Reset</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
+                  <tr><td>Pause / Reset Craft or World</td><td><kbd>Space</kbd> &middot; <kbd>R</kbd></td></tr>
                   <tr><td>Audio / HUD / Menu</td><td><kbd>M</kbd> &middot; <kbd>H</kbd> &middot; <kbd>P</kbd>/<kbd>Esc</kbd></td></tr>
+                  <tr class="ct-group"><th colspan="2">Asteroid Field Drill</th></tr>
+                  <tr><td>Fire Lasers / Switch View / Exit</td><td><kbd>Space</kbd> / Click &middot; <kbd>V</kbd> &middot; <kbd>Esc</kbd></td></tr>
                 </tbody>
               </table>
               <table id="controlsMobileTable" class="controls-table hidden" aria-label="Mobile Touch Controls">
@@ -1467,7 +1471,7 @@
       <h2>About GlobaStrike</h2>
       <p>GlobaStrike is a free, browser-based 3D WebGL2 solar system impact physics and 6-DOF flight simulator. Customize impactor diameter, velocity, entry angle, shape, and material across the Sun, all eight planets, Saturn's and Uranus's 3D rings, the Asteroid Belt, and major planetary moons.</p>
       <h2>Modes &amp; Features</h2>
-      <p>Use Overview Mode (Globe, Cutaway, Slice, and Horizon views) to inspect interior planetary layers, seismic P and S waves, and confirm targeted impacts. Enter Survey Mode to fly freely from tree-line altitude through clouds, atmospheres, craters, and interplanetary space, or switch to Thermal FLIR view.</p>
+      <p>Use Overview Mode (Globe, Cutaway, and Slice views) to inspect interior planetary layers, seismic P and S waves, and confirm targeted impacts. Enter Survey Mode to fly freely from tree-line altitude through clouds, atmospheres, craters, and interplanetary space, or switch to Thermal FLIR view.</p>
       <h2>Frequently Asked Questions</h2>
       <h3>What is GlobaStrike?</h3>
       <p>GlobaStrike (globastrike.com) is a free real-time 3D WebGL2 solar system asteroid impact physics and atmospheric flight simulator that runs directly in desktop and mobile browsers with no downloads.</p>
@@ -1491,9 +1495,9 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=38"></script>
-  <script src="ship-craft.js?v=85"></script>
-  <script src="sim.js?v=359"></script>
-  <script src="system-map.js?v=17"></script>
+  <script src="sound-engine.js?v=41"></script>
+  <script src="ship-craft.js?v=92"></script>
+  <script src="sim.js?v=367"></script>
+  <script src="system-map.js?v=18"></script>
 </body>
 </html>
