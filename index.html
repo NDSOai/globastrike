@@ -164,7 +164,7 @@
     .splash-overlay:not(.is-ready) .splash-reveal { opacity: 0; visibility: hidden; pointer-events: none; }
     .splash-logo { display: block; width: clamp(240px, 32vw, 376px); max-width: 86vw; height: auto; aspect-ratio: 720 / 57; object-fit: contain; }
   </style>
-  <link rel="stylesheet" href="style.css?v=108" />
+  <link rel="stylesheet" href="style.css?v=112" />
   <!-- Google Analytics 4 (Measurement ID G-P4F1V7J55D · auto-disabled on localhost/dev) -->
   <script>
     (function () {
@@ -702,7 +702,7 @@
             </button>
           </div>
 
-          <span class="dock-divider" aria-hidden="true"></span>
+          <span id="surveyDockCamDiv" class="dock-divider" aria-hidden="true"></span>
           <button id="btnShipCamView" class="dock-btn dock-icon-only ship-cam-btn" type="button" title="Camera View: First Person (V)" aria-label="Cycle Camera View">
             <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" />
@@ -712,14 +712,9 @@
           <button id="btnEvaToggle" class="dock-btn eva-toggle-btn hidden" type="button" title="Exit Ship for Zero-G Spacewalk (E)">
             <span id="evaToggleLabel">EVA</span>
           </button>
-          <button id="btnEvaLight" class="dock-btn dock-icon-only eva-light-btn hidden" type="button" title="EVA Suit Flashlight (F)" aria-label="Toggle EVA Flashlight">
-            <svg class="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18 6 6 18" />
-              <path d="M15 3l6 6-3 3-6-6 3-3z" />
-              <path d="M3 21l3-3" />
-              <path d="M19 3l2-1" />
-              <path d="M21 5l1-2" />
-            </svg>
+          <span id="evaDockDiv" class="dock-divider hidden" aria-hidden="true"></span>
+          <button id="btnEvaLight" class="dock-btn eva-light-btn hidden" type="button" title="EVA Suit Flashlight (F)" aria-label="Toggle EVA Flashlight">
+            <span id="evaLightLabel">Light</span>
           </button>
 
           <!-- Integrated Mobile/Tablet Roll & Level Cluster (Unified Single-Pill Flight Deck Bar!) -->
@@ -1343,18 +1338,19 @@
     <!-- In-Engine 3D Orbital Asteroid & Satellite Drill HUD (overlays real WebGL2 Survey flight!) -->
     <div id="drillHud" class="drill-hud hidden" aria-label="USC Gideus Orbital Laser Drill">
       <div class="drill-hud-top">
-        <div class="ast-hud-pill glass-pill-group">
-          <span class="ast-stat"><span>SCORE</span><strong id="drillScore">0</strong></span>
-          <span class="ast-sep"></span>
-          <span class="ast-stat"><span>BEST</span><strong id="drillBest">0</strong></span>
-          <span class="ast-sep"></span>
-          <span class="ast-stat"><span>SECTOR</span><strong id="drillWave">1</strong></span>
-          <span class="ast-sep"></span>
-          <span class="ast-stat"><span>HULL</span><strong id="drillHull">3/3</strong></span>
-          <span class="ast-sep"></span>
-          <span class="ast-stat"><span>CLEARED</span><strong id="drillLeft">0</strong></span>
+        <div class="drill-score-stack">
+          <strong id="drillScore" class="drill-score-big">0</strong>
+          <div class="drill-best-sub">BEST <span id="drillBest">0</span></div>
         </div>
-        <button id="btnDrillExit" class="g-icon-btn sysmap-close-x" type="button" title="Exit Drill (Esc)" aria-label="Exit Drill">
+      </div>
+      <div class="drill-top-actions">
+        <button id="btnDrillView" class="g-icon-btn drill-action-btn" type="button" title="Switch Camera View (V)" aria-label="Switch Camera View">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+        <button id="btnDrillExit" class="g-icon-btn sysmap-close-x drill-action-btn" type="button" title="Exit Drill (Esc)" aria-label="Exit Drill">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -1374,7 +1370,6 @@
         </div>
       </div>
       <button id="btnDrillFire" class="touch-roll-btn drill-fire-fab" type="button" aria-label="Fire Laser Cannons">FIRE</button>
-      <div class="ast-hint drill-hint">Space / Click: Fire Lasers &middot; Arrows / Drag: Steer &middot; W/S: Throttle &middot; Esc: Exit</div>
     </div>
 
     <div id="transitionCurtain" class="transition-curtain" aria-hidden="true">
@@ -1496,9 +1491,9 @@
     </div>
   </noscript>
 
-  <script src="sound-engine.js?v=36"></script>
-  <script src="ship-craft.js?v=69"></script>
-  <script src="sim.js?v=330"></script>
-  <script src="system-map.js?v=16"></script>
+  <script src="sound-engine.js?v=38"></script>
+  <script src="ship-craft.js?v=85"></script>
+  <script src="sim.js?v=359"></script>
+  <script src="system-map.js?v=17"></script>
 </body>
 </html>

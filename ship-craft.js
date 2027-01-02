@@ -532,6 +532,9 @@
     uniform vec4 uFlashPos;     // xyz = EVA short-range flashlight pos (cam-rel), w = intensity [0..1]
     uniform vec4 uFlashDir;     // xyz = EVA flashlight unit dir, w = short-range radius in world units
     uniform vec4 uEvaRefl;      // xyz = EVA astronaut position in ship-local meters (for front black-glass reflection!), w = 1 if EVA
+    uniform sampler2D uReflTex; // Real live planar-mirror FBO texture (sky, planet, clouds, Sun & EVA astronaut!)
+    uniform vec2 uViewport;     // Main canvas framebuffer size in pixels
+    uniform float uReflValid;   // 1.0 when real planar mirror FBO is active for this frame
     uniform float uTime;
     uniform float uLogC;
     uniform float uLogF;
@@ -816,8 +819,8 @@
             }
           }
         }
-        if (alpha < 0.96) {
-          // Huge 10ft thick slanted viewing-deck glass slab: semi-transparent tinted obsidian so the lit bridge interior is visible!
+        if (alpha < 0.65) {
+          // Huge 10ft thick slanted viewing-deck glass slab: semi-transparent mirror glass so the lit bridge interior is visible!
           vec2 uvG = vLocalPos.xy;
           float gFW = max(posFW, 1e-5);
           const mat2 RG1 = mat2(0.9272, 0.3746, -0.3746, 0.9272);
@@ -915,36 +918,79 @@
             }
           }
 
-          // Crisp mirror-glass Fresnel curve (high silver-chrome highlight reflection + prominent bright hairline scratches, NO murky obsidian slab!)
-          float mirrorW = mix(0.76, 1.00, fresG);
-          float reflLuma = clamp(length(mirrorScene) * 0.34, 0.0, 0.34);
-          col = vec3(0.012, 0.016, 0.022)
-              + mirrorScene * mirrorW
-              + sunMirror
-              + vec3(0.96, 1.00, 1.08) * pow(ndhG, 92.0) * 0.52 * uSunLit
-              + markCol * gMark * (0.44 + 0.64 * max(uSunLit, uEarthDay * 0.75) + flGlint * 1.85);
-          // Highlights-only mirror alpha: gleaming mirror where bright highlights/grazing/scratches appear, clear enough straight-on for bridge consoles!
-          alpha = clamp(0.56 + fresG * 0.36 + reflLuma + atmoLimb * 0.12 + gMark * 0.16, 0.56, 0.96);
+          // Crisp mirror-glass Fresnel curve: REAL pixel-perfect planar mirror FBO when active (EVA), procedural fallback otherwise!
+          // One-way mirror / transmitted-light contrast effect: shining the EVA flashlight into the glass cuts local reflection & lowers opacity so you can peer inside!
+          float beamCut = clamp(flGlint * 0.88, 0.0, 0.88);
+          if (uReflValid > 0.5) {
+            vec2 rUV = gl_FragCoord.xy / max(vec2(1.0), uViewport);
+            // Tiny heavy-cast glass wave micro-distortion (keeps reflection crystal-clear & razor sharp!)
+            rUV += vec2(wU, wV) * 0.0035;
+            vec3 realRefl = texture(uReflTex, clamp(rUV, 0.002, 0.998)).rgb;
+            float rLuma = dot(realRefl, vec3(0.2126, 0.7152, 0.0722));
+            // Highlights-only black glass: dark space stays transparent for bridge consoles; sunlit Earth, clouds, Sun, stars & EVA astronaut reflect crystal clear!
+            float hiGate = smoothstep(0.006, 0.065, rLuma);
+            float mirrorW = mix(0.88, 1.00, fresG) * (1.0 - beamCut * 0.78);
+            col = vec3(0.008, 0.011, 0.016)
+                + realRefl * hiGate * mirrorW
+                + sunMirror * 0.35 * (1.0 - beamCut * 0.55)
+                + vec3(0.96, 1.00, 1.08) * pow(ndhG, 92.0) * 0.42 * uSunLit
+                + markCol * gMark * (0.36 + 0.56 * max(uSunLit, uEarthDay * 0.75) + flGlint * 1.85);
+            float baseAlpha = clamp(0.46 + fresG * 0.38 + clamp(rLuma * 1.25, 0.0, 0.50) * (1.0 - beamCut * 0.72) + gMark * 0.14, 0.46, 0.97);
+            alpha = clamp(baseAlpha * (1.0 - beamCut * 0.52) + gMark * flGlint * 0.22, 0.18, 0.97);
+          } else {
+            float mirrorW = mix(0.76, 1.00, fresG) * (1.0 - beamCut * 0.78);
+            float reflLuma = clamp(length(mirrorScene) * 0.34, 0.0, 0.34);
+            col = vec3(0.012, 0.016, 0.022)
+                + mirrorScene * mirrorW
+                + sunMirror * (1.0 - beamCut * 0.55)
+                + vec3(0.96, 1.00, 1.08) * pow(ndhG, 92.0) * 0.52 * uSunLit
+                + markCol * gMark * (0.44 + 0.64 * max(uSunLit, uEarthDay * 0.75) + flGlint * 1.85);
+            float baseAlpha = clamp(0.56 + fresG * 0.36 + reflLuma * (1.0 - beamCut * 0.72) + atmoLimb * 0.12 + gMark * 0.16, 0.56, 0.96);
+            alpha = clamp(baseAlpha * (1.0 - beamCut * 0.52) + gMark * flGlint * 0.22, 0.20, 0.96);
+          }
+        } else if (alpha < 0.96) {
+          // Smooth vertical gradient orb helmet (EVA / exterior): 100% pitch-black on top -> ~60% black smoked sunglasses tint at bottom!
+          float gradTopE = clamp((alpha - 0.66) / 0.295, 0.0, 1.0);
+          vec3 visBase = mix(vec3(0.014, 0.018, 0.026), vec3(0.004, 0.005, 0.007), gradTopE);
+          float visSpec = pow(max(0.0, dot(N, H)), mix(140.0, 48.0, gradTopE)) * mix(1.15, 0.35, gradTopE) * uSunLit;
+          float visFres = pow(f1, 2.8);
+          col = visBase + vec3(0.75, 0.85, 0.98) * (visSpec + visFres * mix(0.24, 0.12, gradTopE) * max(uSunLit, uEarthDay * 0.6));
+          alpha = clamp(mix(0.60, 1.00, gradTopE) + visFres * 0.14 * (1.0 - gradTopE), 0.60, 1.00);
         }
-      } else if (alpha < 0.96) {
+      } else if (alpha < 0.65) {
         // COCKPIT INSIDE WINDSHIELD GLASS (3D ship-locked pane strictly BEHIND pilot, consoles, ceiling brow & cables — NEVER a camera lens overlay!)
-        vec2 uvI = vLocalPos.xy * 1.45;
+        // High-frequency tiny hairline micro-scratches (scaled to monumental 50x100ft window -> delicate tiny hairlines, NOT giant streaks!)
+        vec2 uvI = vLocalPos.xy * 6.5;
         float iFW = max(length(fwidth(uvI)), 1e-4);
         const mat2 RI1 = mat2(0.9272, 0.3746, -0.3746, 0.9272);
         const mat2 RI2 = mat2(0.7986,-0.6018,  0.6018, 0.7986);
-        vec3 iSc1 = microScratchLayer(RI1 * uvI, 0.52, 0.009, 0.42, 17.3, iFW);
-        vec3 iSc2 = microScratchLayer(RI2 * uvI, 1.75, 0.0035, 0.44, 49.1, iFW);
-        vec4 iPk  = microPockLayer(uvI, 1.15, 0.007, 0.024, 0.28, 31.7, iFW);
-        float iMark = clamp(iSc1.x * 0.82 + iSc2.x * 0.86 + iPk.y * 0.62 + iPk.x * 0.35, 0.0, 1.0);
-        // Subtle light-reactive glint from Sun & Earth glow (delicate, clearly readable without cluttering the view!)
+        vec3 iSc1 = microScratchLayer(RI1 * uvI, 0.62, 0.0026, 0.34, 17.3, iFW);
+        vec3 iSc2 = microScratchLayer(RI2 * uvI, 1.95, 0.0012, 0.38, 49.1, iFW);
+        vec4 iPk  = microPockLayer(uvI, 1.35, 0.0032, 0.010, 0.22, 31.7, iFW);
+        float iMark = clamp(iSc1.x * 0.78 + iSc2.x * 0.84 + iPk.y * 0.55 + iPk.x * 0.30, 0.0, 1.0);
+        // Subtle light-reactive glint from Sun & Earth glow (tiny delicate hairlines, never distracting!)
         float sunForward = smoothstep(-0.25, 0.85, L.z) * uSunLit;
-        float lightDrive = 0.26 + 0.38 * uEarthDay + 0.52 * sunForward;
+        float lightDrive = 0.22 + 0.34 * uEarthDay + 0.48 * sunForward;
         vec3 scCol = mix(vec3(0.76, 0.86, 0.96), vec3(1.00, 0.97, 0.92), sunForward * 0.65);
         // Faint corner/edge glass sheen only near the outer perimeter of the huge viewing pane
-        float edgeHaze = smoothstep(0.62, 1.18, length(vec2(vLocalPos.x * 0.26, (vLocalPos.y - 1.25) * 0.85))) * 0.045 * (0.35 + 0.65 * max(uSunLit, uEarthDay));
-        col = scCol * (0.78 + 0.32 * lightDrive);
-        alpha = clamp(iMark * 0.26 * lightDrive + edgeHaze, 0.0, 0.34);
+        float edgeHaze = smoothstep(0.62, 1.18, length(vec2(vLocalPos.x * 0.26, (vLocalPos.y - 1.25) * 0.85))) * 0.035 * (0.35 + 0.65 * max(uSunLit, uEarthDay));
+        // Automotive-style dark sapphire-blue UV tint gradient band along the top of the windshield!
+        float uvTopBand = smoothstep(1.68, 2.38, vLocalPos.y);
+        vec3 uvTintCol = vec3(0.015, 0.055, 0.135);
+        float scAlpha = clamp(iMark * 0.20 * lightDrive + edgeHaze, 0.0, 0.26);
+        float uvAlpha = uvTopBand * uvTopBand * 0.48;
+        col = mix(uvTintCol, scCol * (0.76 + 0.30 * lightDrive), clamp(scAlpha / max(0.001, scAlpha + uvAlpha), 0.0, 1.0));
+        alpha = clamp(scAlpha + uvAlpha * (1.0 - scAlpha), 0.0, 0.62);
         if (alpha < 0.004) discard;
+      } else if (alpha < 0.96) {
+        // COCKPIT PILOT ORB HELMET: smooth vertical gradient from 100% opaque black on top -> ~60% black smoked sunglasses tint at bottom!
+        float gradTopC = clamp((alpha - 0.66) / 0.295, 0.0, 1.0);
+        float sunThroughV = smoothstep(-0.10, 0.55, L.z) * uSunLit;
+        float visSpecC = pow(max(0.0, dot(N, H)), mix(120.0, 42.0, gradTopC)) * mix(0.95, 0.28, gradTopC) * sunThroughV;
+        float visFresC = pow(f1, 2.8);
+        vec3 baseC = mix(vec3(0.012, 0.016, 0.024), vec3(0.004, 0.005, 0.007), gradTopC);
+        col = baseC + vec3(0.72, 0.84, 0.96) * (visSpecC + visFresC * mix(0.18, 0.08, gradTopC) * (0.45 + 0.85 * sunThroughV));
+        alpha = clamp(mix(0.60, 1.00, gradTopC) + visFresC * 0.14 * (1.0 - gradTopC), 0.60, 1.00);
       } else {
         // COCKPIT INTERIOR: Soft, moody silhouette with a readable touch of interior bounce from windshield & consoles!
         float sunThroughWin = smoothstep(0.05, 0.45, L.z) * uSunLit;
@@ -1550,6 +1596,64 @@
     return { vao, count: indices.length };
   }
 
+  // ---- Build 3D Tabletop Hologram: Current Projectile / Asteroid Impactor (Outer-Left Strike Console!) ----
+  function buildHoloProjectile(gl) {
+    const verts = [];
+    const indices = [];
+    let vc = 0;
+    const R = 0.062, segs = 14, rings = 9;
+    const base = vc;
+    for (let j = 0; j <= rings; j++) {
+      const th = (j / rings) * Math.PI;
+      const st = Math.sin(th), ct = Math.cos(th);
+      for (let i = 0; i <= segs; i++) {
+        const ph = (i / segs) * Math.PI * 2;
+        const dx = Math.cos(ph) * st, dy = ct, dz = Math.sin(ph) * st;
+        // Faceted organic asteroid lumpiness
+        const lump = 1.0 + 0.16 * Math.sin(dx * 5.2 + dy * 3.7) * Math.cos(dz * 4.8) + 0.09 * Math.sin(dy * 8.1 - dx * 6.3);
+        const rr = R * lump;
+        verts.push(dx * rr * 1.12, 0.025 + dy * rr * 0.90, dz * rr * 1.04,
+          1.00, 0.56, 0.28, 0.34, 0, 0, 0, 2);
+        vc++;
+      }
+    }
+    const strideS = segs + 1;
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < segs; i++) {
+        const a = base + j * strideS + i, b = a + strideS;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    // Crisp glowing target lock ring orbiting the holographic projectile
+    const ringSegs = 28, rIn = 0.088, rOut = 0.094;
+    const rBase = vc;
+    for (let i = 0; i <= ringSegs; i++) {
+      const a = (i / ringSegs) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      verts.push(ca * rIn,  0.025, sa * rIn,  1.0, 0.72, 0.38, 0.42, 0, 0, 0, 2);
+      verts.push(ca * rOut, 0.025, sa * rOut, 1.0, 0.72, 0.38, 0.42, 0, 0, 0, 2);
+      vc += 2;
+    }
+    for (let i = 0; i < ringSegs; i++) {
+      const k = rBase + i * 2;
+      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    const stride = 11 * 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 28);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: indices.length };
+  }
+
   // ---- 1-Draw-Call Live Diegetic Cockpit MFD Screen Shader (MAP / GLOBE / STRIKE / TELEMETRY!) ----
   const MFD_VS = `#version 300 es
     precision highp float;
@@ -1879,21 +1983,21 @@
     mb.addBox(  0.0,   0.0, 31.8, 33.0, 33.0, 0.8, brWall, brMat, 0);
     mb.addBox(  0.0,  -2.5, 32.3,  5.4,  8.4, 0.4, brDesk, brMat, 0);
     mb.addBox(  0.0,  -2.5, 32.55, 4.0,  7.2, 0.2, [0.020, 0.024, 0.032], brMat, 0);
-    // Main observation bridge deck floor (stayed strictly behind downward-slanted front glass zFrontAt(-8.2)=40.1!)
-    mb.addBox(  0.0,  -8.6, 35.6, 33.0,  1.0,  7.6, brDeck, brMat, 0);
-    mb.addBox(  0.0,  -7.8, 35.8, 22.0,  0.5,  6.2, brDesk, brMat, 0);
+    // Main observation bridge deck floor (stayed strictly behind downward-slanted front glass zFrontAt(-8.6)=38.86!)
+    mb.addBox(  0.0,  -8.6, 34.4, 33.0,  1.0,  6.2, brDeck, brMat, 0);
+    mb.addBox(  0.0,  -7.8, 34.8, 22.0,  0.5,  5.4, brDesk, brMat, 0);
     // Side architectural bridge ribs & overhead overhanging canopy ceiling beam + dim cool cove strip
     for (const px of [-13.0, 13.0]) {
       mb.addBox(px, 2.5, 34.4, 1.4, 21.0, 2.0, brDesk, brMat, 0);
     }
     mb.addBox(  0.0,  16.4, 37.8, 32.4,  1.4,  2.2, brDesk, brMat, 0);
     mb.addBox(  0.0,  15.5, 37.8, 20.0,  0.20, 0.35, [0.32, 0.64, 0.92], coveMat, 0);
-    // 4 Ergonomically Angled Cockpit Console Wings (dark glass bezels topped by LIVE functioning bridge MFD screens!)
+    // 4 Ergonomically Angled Cockpit Console Wings (strictly behind downward-slanted front glass zFrontAt(-6.0)=39.37 -> zero glass poke-through!)
     const wingSpecs = [
-      [-10.2, -5.8, 36.2, 4.6, 2.2, 2.6, 0.0, -0.34],
-      [ -4.2, -6.0, 37.8, 4.8, 2.0, 2.6, 0.0, -0.14],
-      [  4.2, -6.0, 37.8, 4.8, 2.0, 2.6, 0.0,  0.14],
-      [ 10.2, -5.8, 36.2, 4.6, 2.2, 2.6, 0.0,  0.34]
+      [-10.2, -5.8, 34.8, 4.6, 2.2, 2.6, 0.0, -0.34],
+      [ -4.2, -6.0, 36.4, 4.8, 2.0, 2.6, 0.0, -0.14],
+      [  4.2, -6.0, 36.4, 4.8, 2.0, 2.6, 0.0,  0.14],
+      [ 10.2, -5.8, 34.8, 4.6, 2.2, 2.6, 0.0,  0.34]
     ];
     const scrBezel = [0.018, 0.022, 0.030];
     for (const [wx, wy, wz, sw, sh, sd, rx, ry] of wingSpecs) {
@@ -1983,7 +2087,7 @@
     const ny = slant / hyp;
     const nz = (2.0 * hh) / hyp;
     const col = [0.006, 0.009, 0.014];
-    const mat = [0.24, 0.08, 0.0, 0.93];
+    const mat = [0.24, 0.08, 0.0, 0.50];
     const hwIn = 15.85, hhIn = 15.85, chIn = 1.45;
     const ringXY = [
       [ hwIn - chIn,  hhIn], [ hwIn,  hhIn - chIn],
@@ -2075,45 +2179,71 @@
     }
   }
 
+  function addTwoToneOrbHelmet(mb, cx, cy, cz, r, stacks, slices, topCol, topMat, botCol, botMat) {
+    // Perfect spherical orb helmet with a SMOOTH vertical sunglasses gradient:
+    // - Top of orb: 100% opaque jet-black (encoded at vMat.a = 0.955 -> alpha = 1.00 in SHIP_FS)
+    // - Bottom of orb: ~60% black dark smoked tint (encoded at vMat.a = 0.66 -> alpha = 0.60 in SHIP_FS)
+    const rings = [];
+    for (let i = 0; i <= stacks; i++) {
+      const phi = (i / stacks) * Math.PI; // 0 = top pole, PI = bottom pole
+      const sy = Math.cos(phi), sr = Math.sin(phi); // sy = +1 at top, -1 at bottom
+      const t = Math.max(0, Math.min(1, (sy + 0.42) / 0.84));
+      const topGrad = t * t * (3 - 2 * t); // smoothstep(-0.42, +0.42, sy)
+      const cr = botCol[0] + (topCol[0] - botCol[0]) * topGrad;
+      const cg = botCol[1] + (topCol[1] - botCol[1]) * topGrad;
+      const cb = botCol[2] + (topCol[2] - botCol[2]) * topGrad;
+      const m0 = botMat[0] + (topMat[0] - botMat[0]) * topGrad;
+      const m1 = botMat[1] + (topMat[1] - botMat[1]) * topGrad;
+      const encAlpha = 0.66 + 0.295 * topGrad; // strictly inside [0.65, 0.96) helmet gradient band (zero hard seam!)
+      const ring = [];
+      for (let j = 0; j <= slices; j++) {
+        const th = (j / slices) * Math.PI * 2;
+        const nx = sr * Math.cos(th), ny = sy, nz = sr * Math.sin(th);
+        ring.push(mb.addVertex(cx + nx * r, cy + ny * r, cz + nz * r, nx, ny, nz, cr, cg, cb, m0, m1, 0.0, encAlpha));
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < stacks; i++) {
+      for (let j = 0; j < slices; j++) {
+        const a = rings[i][j], b = rings[i + 1][j], c = rings[i + 1][j + 1], d = rings[i][j + 1];
+        if (i > 0) mb.addTri(a, d, b);
+        if (i < stacks - 1) mb.addTri(b, d, c);
+      }
+    }
+  }
+
   function addPilotNeckAndHelmet(mb, ox, oy, oz) {
     // Local origin = neck base (y = 0 -> NECK_Y = 0.36 on torso)
-    // Neck collar + sculpted slightly-human head inside a two-tone helmet:
-    // - TOP half: 100% opaque obsidian-black armored shell (always totally obscured even in direct sunlight!)
-    // - BOTTOM half: super-serious dark-tinted wraparound sunglasses visor over a sculpted human jaw/chin silhouette!
+    // Sculpted Edenbridge human head INSIDE a perfect round ORB helmet:
+    // - Top half of orb: 100% opaque jet-black shell (always totally obscured even in direct sunlight!)
+    // - Bottom half of orb: deeply tinted smoked sunglasses visor subtly revealing the Edenbridge head in direct light!
     const collarCol = [0.075, 0.080, 0.092];
     const collarMat = [0.42, 0.54, 0.0, 1.0];
-    const jawCol    = [0.032, 0.030, 0.034]; // Dark-shadowed human jaw/chin subtly readable only under direct sunlight
-    const jawMat    = [0.10, 0.72, 0.0, 1.0];
-    const topHelmC  = [0.006, 0.007, 0.009]; // 100% opaque pure matte/satin black crown (always obscured!)
-    const topHelmM  = [0.14, 0.28, 0.0, 1.0];
-    const visorTint = [0.018, 0.024, 0.036]; // Deep dark smoked sunglasses lower visor (glossy dark tint!)
-    const visorMat  = [0.64, 0.055, 0.0, 1.0];
+    const headCol   = [0.055, 0.050, 0.052]; // Edenbridge sculpted head silhouette inside the orb
+    const headMat   = [0.10, 0.76, 0.0, 1.0];
+    const topOrbCol = [0.006, 0.007, 0.009]; // 100% opaque matte/satin black upper orb
+    const topOrbMat = [0.16, 0.22, 0.0, 1.0];
+    const botOrbCol = [0.014, 0.018, 0.026]; // Deep smoked sunglasses lower orb (alpha 0.82 -> sunglasses branch)
+    const botOrbMat = [0.68, 0.055, 0.0, 0.82];
 
     mb.addCylinder(ox, oy + 0.020, oz - 0.002, 0.068, 0.064, 0.050, 14, 'y', collarCol, collarMat);
-    const hy = oy + 0.132;
+    const hy = oy + 0.127; // Exact Edenbridge HEAD_Y = 0.127 above neck base
 
-    // 1. Subtle sculpted human lower-face / jaw / neck silhouette inside lower visor
+    // 1. Sculpted Edenbridge human head INSIDE the orb (cranium, temples, cheekbones, jaw & chin!)
     mb.addLoft([
-      { y:  0.004, hx: 0.072, hzF: 0.088, hzB: 0.082, z: -0.002, col: jawCol, mat: jawMat },
-      { y: -0.026, hx: 0.068, hzF: 0.088, hzB: 0.072, z:  0.003, col: jawCol, mat: jawMat },
-      { y: -0.062, hx: 0.054, hzF: 0.078, hzB: 0.052, z:  0.012, col: jawCol, mat: jawMat },
-      { y: -0.094, hx: 0.034, hzF: 0.052, hzB: 0.030, z:  0.026, col: jawCol, mat: jawMat }
-    ], { sides: 12, sq: 2.2, ox, oy: hy, oz });
+      { y:  0.118, hx: 0.034, hzF: 0.040, hzB: 0.040, z: -0.008 },
+      { y:  0.104, hx: 0.060, hzF: 0.071, hzB: 0.068, z: -0.006 },
+      { y:  0.078, hx: 0.073, hzF: 0.086, hzB: 0.084, z: -0.004 },
+      { y:  0.034, hx: 0.076, hzF: 0.092, hzB: 0.088, z: -0.002 },
+      { y:  0.010, hx: 0.075, hzF: 0.091, hzB: 0.084, z: -0.001 },
+      { y: -0.018, hx: 0.072, hzF: 0.092, hzB: 0.074, z:  0.002 },
+      { y: -0.048, hx: 0.062, hzF: 0.085, hzB: 0.058, z:  0.008 },
+      { y: -0.078, hx: 0.048, hzF: 0.072, hzB: 0.038, z:  0.020 },
+      { y: -0.102, hx: 0.024, hzF: 0.030, hzB: 0.020, z:  0.052 }
+    ], { sides: 12, sq: 2.2, col: headCol, mat: headMat, ox, oy: hy, oz });
 
-    // 2. Human-proportioned Sleek Astronaut Helmet (taller oval cranium + tapered cheekbones/jaw, NOT a plain sphere!):
-    //    Upper crown (y >= 0.004) = 100% opaque pure black; Lower visor band (y < 0.004) = glossy dark-tinted sunglasses!
-    mb.addLoft([
-      { y:  0.148, hx: 0.038, hzF: 0.044, hzB: 0.048, z: -0.006, col: topHelmC,  mat: topHelmM },
-      { y:  0.128, hx: 0.086, hzF: 0.098, hzB: 0.104, z: -0.005, col: topHelmC,  mat: topHelmM },
-      { y:  0.086, hx: 0.118, hzF: 0.132, hzB: 0.136, z: -0.003, col: topHelmC,  mat: topHelmM },
-      { y:  0.036, hx: 0.124, hzF: 0.142, hzB: 0.138, z:  0.000, col: topHelmC,  mat: topHelmM },
-      { y:  0.006, hx: 0.122, hzF: 0.140, hzB: 0.134, z:  0.002, col: topHelmC,  mat: topHelmM },
-      // Crisp sunglasses brow split -> deeply tinted glossy smoked visor over lower face & jaw!
-      { y: -0.002, hx: 0.119, hzF: 0.137, hzB: 0.128, z:  0.004, col: visorTint, mat: visorMat },
-      { y: -0.044, hx: 0.108, hzF: 0.128, hzB: 0.112, z:  0.009, col: visorTint, mat: visorMat },
-      { y: -0.084, hx: 0.086, hzF: 0.106, hzB: 0.084, z:  0.015, col: visorTint, mat: visorMat },
-      { y: -0.114, hx: 0.062, hzF: 0.072, hzB: 0.062, z:  0.006, col: collarCol, mat: collarMat }
-    ], { sides: 16, sq: 2.15, ox, oy: hy, oz });
+    // 2. Perfect Round ORB Helmet: 100% opaque black upper hemisphere + dark smoked sunglasses lower hemisphere!
+    addTwoToneOrbHelmet(mb, ox, hy + 0.018, oz + 0.004, 0.146, 16, 22, topOrbCol, topOrbMat, botOrbCol, botOrbMat);
   }
 
   function addPilotUpperBody(mb, ox, oy, oz) {
@@ -2192,30 +2322,23 @@
       mb.addRotatedBox(px, py, pz, pw, ph, 0.08, tiltX, yawY, dashDark, metalMat);
       addOnPanel(px, py, pz, tiltX, yawY, 0, ph * 0.48, 0.052, pw, 0.020, 0.055, bezelDark, metalMat);
       if (isPrimary) {
-        // Large recessed display bezel for the prominent SYSTEM (left) and TELEMETRY (right) screens!
-        addOnPanel(px, py, pz, tiltX, yawY, 0, 0.01, 0.044, pw * 0.84, ph * 0.72, 0.012, bezelDark, metalMat);
-        // Subtle row of micro-buttons & dim status LEDs along the bottom rim of each display
-        for (let b = 0; b < 7; b++) {
-          const bu = ((b / 6) - 0.5) * (pw * 0.76);
-          const rv = hDet(seedB + b * 4.3);
-          const lCol = rv < 0.22 ? redGlow : (rv < 0.50 ? amberGlow : (rv < 0.78 ? greenGlow : cyanGlow));
-          addOnPanel(px, py, pz, tiltX, yawY, bu, -ph * 0.39, 0.045, 0.028, 0.012, 0.008, lCol, rv > 0.4 ? ledMat : dimLedMat);
+        if (p === 1) {
+          // Inner-Right Console: Upper Speedometer Screen bezel + separate lower Gear Bead Band housing underneath!
+          addOnPanel(px, py, pz, tiltX, yawY, 0,  0.028, 0.044, pw * 0.84, ph * 0.58, 0.012, bezelDark, metalMat);
+          addOnPanel(px, py, pz, tiltX, yawY, 0, -0.118, 0.044, pw * 0.84, ph * 0.19, 0.014, bezelDark, metalMat);
+        } else {
+          // Large recessed display bezel for the other cockpit screens (clean minimalist bezel — zero colorful LED clutter!)
+          addOnPanel(px, py, pz, tiltX, yawY, 0, 0.01, 0.044, pw * 0.84, ph * 0.72, 0.012, bezelDark, metalMat);
         }
       } else {
-        // Compact tactile switchboard & rotary dials on low center desk & widescreen outer wings
-        const cols = p === 2 ? 7 : 9;
-        const rows = p === 2 ? 2 : 3;
+        // Compact neutral dark-metallic tactile switches & rotary dials on low center desk
+        const cols = 7;
+        const rows = 2;
         for (let r = 0; r < rows; r++) {
-          const rv = ((r / Math.max(1, rows - 1)) - 0.5) * (ph * 0.62);
+          const rv = ((r / Math.max(1, rows - 1)) - 0.5) * (ph * 0.58);
           for (let c = 0; c < cols; c++) {
-            const cu = ((c / Math.max(1, cols - 1)) - 0.5) * (pw * 0.84);
-            const h = hDet(seedB + r * 13.7 + c * 6.1);
-            if (h < 0.32) {
-              const lCol = h < 0.08 ? redGlow : (h < 0.18 ? amberGlow : (h < 0.25 ? greenGlow : cyanGlow));
-              addOnPanel(px, py, pz, tiltX, yawY, cu, rv, 0.044, 0.028, 0.014, 0.007, lCol, dimLedMat);
-            } else {
-              addOnPanel(px, py, pz, tiltX, yawY, cu, rv, 0.048, 0.018, 0.018, 0.016, knobGray, metalMat);
-            }
+            const cu = ((c / Math.max(1, cols - 1)) - 0.5) * (pw * 0.80);
+            addOnPanel(px, py, pz, tiltX, yawY, cu, rv, 0.048, 0.018, 0.018, 0.014, knobGray, metalMat);
           }
         }
       }
@@ -2243,15 +2366,16 @@
     const verts = [];
     const indices = [];
     const quads = [
-      { px: -0.64, py: 0.145, pz: 0.44, tiltX: 1.32, yawY: -0.22, hw: 0.275, hh: 0.138, u0: 0.00, u1: 0.25 }, // 0: INNER-LEFT SYSTEM MAP HOLO-TABLE
-      { px:  0.64, py: 0.21,  pz: 0.44, tiltX: 0.64, yawY:  0.34, hw: 0.265, hh: 0.112, u0: 0.25, u1: 0.50 }, // 1: INNER-RIGHT TELEMETRY
-      { px: -1.42, py: 0.19,  pz: 0.25, tiltX: 0.62, yawY: -0.46, hw: 0.310, hh: 0.098, u0: 0.50, u1: 0.75 }, // 2: OUTER-LEFT TARGETING
-      { px:  1.42, py: 0.145, pz: 0.25, tiltX: 1.32, yawY:  0.36, hw: 0.305, hh: 0.138, u0: 0.75, u1: 1.00 }  // 3: OUTER-RIGHT GLOBE VIEW HOLO-TABLE
+      { px: -0.64, py: 0.145, pz: 0.44, tiltX: 1.32, yawY: -0.22, hw: 0.275, hh: 0.138, vOff:  0.010, u0: 0.00, u1: 0.25, vTop: 0.00, vBot: 1.00 }, // 0: INNER-LEFT SYSTEM MAP HOLO-TABLE
+      { px:  0.64, py: 0.21,  pz: 0.44, tiltX: 0.64, yawY:  0.34, hw: 0.265, hh: 0.090, vOff:  0.028, u0: 0.25, u1: 0.50, vTop: 0.03, vBot: 0.70 }, // 1: INNER-RIGHT SPEEDOMETER + ENGINE OPENINGS
+      { px: -1.42, py: 0.19,  pz: 0.25, tiltX: 0.62, yawY: -0.46, hw: 0.310, hh: 0.098, vOff:  0.010, u0: 0.50, u1: 0.75, vTop: 0.00, vBot: 1.00 }, // 2: OUTER-LEFT TARGETING
+      { px:  1.42, py: 0.145, pz: 0.25, tiltX: 1.32, yawY:  0.36, hw: 0.305, hh: 0.138, vOff:  0.010, u0: 0.75, u1: 1.00, vTop: 0.00, vBot: 1.00 }, // 3: OUTER-RIGHT GLOBE VIEW HOLO-TABLE
+      { px:  0.64, py: 0.21,  pz: 0.44, tiltX: 0.64, yawY:  0.34, hw: 0.265, hh: 0.026, vOff: -0.118, u0: 0.25, u1: 0.50, vTop: 0.75, vBot: 0.97 }  // 4: SEPARATE LOWER GEAR BEAD BAND
     ];
     const wOff = 0.056;
     for (let q = 0; q < quads.length; q++) {
-      const { px, py, pz, tiltX, yawY, hw, hh, u0, u1 } = quads[q];
-      const v = 0.01;
+      const { px, py, pz, tiltX, yawY, hw, hh, vOff, u0, u1, vTop, vBot } = quads[q];
+      const v = vOff;
       const cX = Math.cos(tiltX), sX = Math.sin(tiltX);
       const cY = Math.cos(yawY),  sY = Math.sin(yawY);
       const xform = (lu, lv) => {
@@ -2266,10 +2390,10 @@
       const pTR = xform( hw, v + hh);
       const pTL = xform(-hw, v + hh);
       const base = q * 4;
-      verts.push(pBL[0], pBL[1], pBL[2], u0, 1.0);
-      verts.push(pBR[0], pBR[1], pBR[2], u1, 1.0);
-      verts.push(pTR[0], pTR[1], pTR[2], u1, 0.0);
-      verts.push(pTL[0], pTL[1], pTL[2], u0, 0.0);
+      verts.push(pBL[0], pBL[1], pBL[2], u0, vBot);
+      verts.push(pBR[0], pBR[1], pBR[2], u1, vBot);
+      verts.push(pTR[0], pTR[1], pTR[2], u1, vTop);
+      verts.push(pTL[0], pTL[1], pTL[2], u0, vTop);
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     const vao = gl.createVertexArray();
@@ -2292,10 +2416,10 @@
     const indices = [];
     // Match exact wingSpecs console desk tops in buildGideusHull, tilted gently upward so live Targeting / System / Telemetry / Globe screens read clearly from outside!
     const quads = [
-      { px: -10.2, py: -4.55, pz: 36.38, tiltX: 1.22, yawY: -0.34, hw: 1.85, hh: 0.92, u0: 0.50, u1: 0.75 }, // Outer-Left: TARGETING
-      { px:  -4.2, py: -4.75, pz: 37.98, tiltX: 1.22, yawY: -0.14, hw: 1.92, hh: 0.92, u0: 0.00, u1: 0.25 }, // Inner-Left: SYSTEM MAP
-      { px:   4.2, py: -4.75, pz: 37.98, tiltX: 1.22, yawY:  0.14, hw: 1.92, hh: 0.92, u0: 0.25, u1: 0.50 }, // Inner-Right: TELEMETRY
-      { px:  10.2, py: -4.55, pz: 36.38, tiltX: 1.22, yawY:  0.34, hw: 1.85, hh: 0.92, u0: 0.75, u1: 1.00 }  // Outer-Right: GLOBE VIEW
+      { px: -10.2, py: -4.55, pz: 34.98, tiltX: 1.22, yawY: -0.34, hw: 1.85, hh: 0.92, u0: 0.50, u1: 0.75 }, // Outer-Left: STRIKE
+      { px:  -4.2, py: -4.75, pz: 36.58, tiltX: 1.22, yawY: -0.14, hw: 1.92, hh: 0.92, u0: 0.00, u1: 0.25 }, // Inner-Left: SYSTEM MAP
+      { px:   4.2, py: -4.75, pz: 36.58, tiltX: 1.22, yawY:  0.14, hw: 1.92, hh: 0.92, u0: 0.25, u1: 0.50 }, // Inner-Right: SHIP HOLO
+      { px:  10.2, py: -4.55, pz: 34.98, tiltX: 1.22, yawY:  0.34, hw: 1.85, hh: 0.92, u0: 0.75, u1: 1.00 }  // Outer-Right: GLOBE VIEW
     ];
     for (let q = 0; q < quads.length; q++) {
       const { px, py, pz, tiltX, yawY, hw, hh, u0, u1 } = quads[q];
@@ -2563,24 +2687,29 @@
       mb.addCylinder(j[0], j[1], j[2], 0.014, 0.014, 0.022, 8, 'z', holeBlack, holeMat);
     }
 
-    // 2. Separate Articulated Human-Contoured Two-Tone Helmet Head + Flexible Neck Collar (matches cockpit pilot 1:1!)
+    // 2. Separate Articulated Two-Tone ORB Helmet with Sculpted Edenbridge Head Inside (matches cockpit pilot 1:1!)
     const hmb = new MeshBuilder();
-    const topHelmE = [0.006, 0.007, 0.009];
-    const topMatE  = [0.14, 0.28, 0.0, 1.0];
-    const visTintE = [0.018, 0.024, 0.036];
-    const visMatE  = [0.64, 0.055, 0.0, 1.0];
+    const headColE = [0.055, 0.050, 0.052];
+    const headMatE = [0.10, 0.76, 0.0, 1.0];
+    const topOrbE  = [0.006, 0.007, 0.009];
+    const topMatE  = [0.16, 0.22, 0.0, 1.0];
+    const botOrbE  = [0.014, 0.018, 0.026];
+    const botMatE  = [0.68, 0.055, 0.0, 0.82];
     hmb.addSphere(0, 0.015, 0.002, 0.060, 0.050, 0.058, 6, 8, suitSoft, suitMat);
+    // Edenbridge sculpted human head inside the orb
     hmb.addLoft([
-      { y:  0.290, hx: 0.038, hzF: 0.044, hzB: 0.048, z:  0.006, col: topHelmE, mat: topMatE },
-      { y:  0.268, hx: 0.086, hzF: 0.098, hzB: 0.104, z:  0.007, col: topHelmE, mat: topMatE },
-      { y:  0.224, hx: 0.118, hzF: 0.132, hzB: 0.136, z:  0.009, col: topHelmE, mat: topMatE },
-      { y:  0.172, hx: 0.124, hzF: 0.142, hzB: 0.138, z:  0.012, col: topHelmE, mat: topMatE },
-      { y:  0.144, hx: 0.121, hzF: 0.139, hzB: 0.133, z:  0.013, col: topHelmE, mat: topMatE },
-      { y:  0.136, hx: 0.118, hzF: 0.136, hzB: 0.126, z:  0.015, col: visTintE, mat: visMatE },
-      { y:  0.094, hx: 0.106, hzF: 0.126, hzB: 0.110, z:  0.020, col: visTintE, mat: visMatE },
-      { y:  0.054, hx: 0.084, hzF: 0.104, hzB: 0.082, z:  0.024, col: visTintE, mat: visMatE },
-      { y:  0.026, hx: 0.060, hzF: 0.070, hzB: 0.060, z:  0.014, col: suitSoft, mat: suitMat }
-    ], { sides: 12, sq: 2.15 });
+      { y:  0.118, hx: 0.034, hzF: 0.040, hzB: 0.040, z: -0.008 },
+      { y:  0.104, hx: 0.060, hzF: 0.071, hzB: 0.068, z: -0.006 },
+      { y:  0.078, hx: 0.073, hzF: 0.086, hzB: 0.084, z: -0.004 },
+      { y:  0.034, hx: 0.076, hzF: 0.092, hzB: 0.088, z: -0.002 },
+      { y:  0.010, hx: 0.075, hzF: 0.091, hzB: 0.084, z: -0.001 },
+      { y: -0.018, hx: 0.072, hzF: 0.092, hzB: 0.074, z:  0.002 },
+      { y: -0.048, hx: 0.062, hzF: 0.085, hzB: 0.058, z:  0.008 },
+      { y: -0.078, hx: 0.048, hzF: 0.072, hzB: 0.038, z:  0.020 },
+      { y: -0.102, hx: 0.024, hzF: 0.030, hzB: 0.020, z:  0.052 }
+    ], { sides: 10, sq: 2.2, col: headColE, mat: headMatE, ox: 0, oy: 0.138, oz: 0.008 });
+    // Perfect spherical two-tone orb helmet: opaque black top + smoked sunglasses lower half
+    addTwoToneOrbHelmet(hmb, 0, 0.155, 0.012, 0.146, 12, 16, topOrbE, topMatE, botOrbE, botMatE);
     const head = hmb.upload(gl);
 
     // 3. Anatomical Blended Zero-G Limbs (defined elbows & knees with smooth spherical joint caps + organic mittens & boots!)
@@ -2656,6 +2785,9 @@
         uFlashPos:   gl.getUniformLocation(this.prog, 'uFlashPos'),
         uFlashDir:   gl.getUniformLocation(this.prog, 'uFlashDir'),
         uEvaRefl:    gl.getUniformLocation(this.prog, 'uEvaRefl'),
+        uReflTex:    gl.getUniformLocation(this.prog, 'uReflTex'),
+        uViewport:   gl.getUniformLocation(this.prog, 'uViewport'),
+        uReflValid:  gl.getUniformLocation(this.prog, 'uReflValid'),
         uTime:       gl.getUniformLocation(this.prog, 'uTime')
       };
 
@@ -2741,6 +2873,7 @@
       };
       this.holoSystemMesh = buildHoloSystem(gl);
       this.holoGlobeMesh  = buildHoloGlobe(gl);
+      this.holoProjMesh   = buildHoloProjectile(gl);
       this.mfdMesh = buildCockpitMfdQuads(gl);
       this.bridgeMfdMesh = buildBridgeMfdQuads(gl);
       this._mfdCanvas = document.createElement('canvas');
@@ -3097,18 +3230,35 @@
         gl.uniform1f(this.uHolo.uLogF, logF);
         gl.uniform1f(this.uHolo.uTime, time);
         // Inner-Left Bridge Console -> Glowing 3D Solar System Hologram
-        gl.uniform3f(this.uHolo.uTablePos, -4.2, -3.5, 37.8);
+        gl.uniform3f(this.uHolo.uTablePos, -4.2, -3.5, 36.4);
         gl.bindVertexArray(this.holoSystemMesh.vao);
         gl.drawElements(gl.TRIANGLES, this.holoSystemMesh.count, gl.UNSIGNED_SHORT, 0);
         // Outer-Right Bridge Console -> Glowing 3D Planet Globe Hologram
-        gl.uniform3f(this.uHolo.uTablePos, 10.2, -3.3, 36.2);
+        gl.uniform3f(this.uHolo.uTablePos, 10.2, -3.3, 34.8);
         gl.bindVertexArray(this.holoGlobeMesh.vao);
         gl.drawElements(gl.TRIANGLES, this.holoGlobeMesh.count, gl.UNSIGNED_SHORT, 0);
+        // Outer-Left Bridge Console -> Glowing 3D Projectile Hologram
+        if (this.holoProjMesh) {
+          gl.uniform3f(this.uHolo.uTablePos, -10.2, -3.3, 34.8);
+          gl.bindVertexArray(this.holoProjMesh.vao);
+          gl.drawElements(gl.TRIANGLES, this.holoProjMesh.count, gl.UNSIGNED_SHORT, 0);
+        }
         gl.depthMask(true);
         gl.useProgram(this.prog);
       }
 
-      // 2B. Separate Transparent Smoked Front Glass Slab (depthMask=false, CULL_FACE=BACK -> zero slicing or double-blending!)
+      // 2B. Separate Transparent Mirror Front Glass Slab (depthMask=false, CULL_FACE=BACK -> pixel-perfect planar mirror FBO!)
+      if (opts.reflTex && opts.viewportW > 0 && opts.viewportH > 0) {
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, opts.reflTex);
+        gl.uniform1i(this.u.uReflTex, 5);
+        gl.uniform2f(this.u.uViewport, opts.viewportW, opts.viewportH);
+        gl.uniform1f(this.u.uReflValid, 1.0);
+        gl.activeTexture(gl.TEXTURE0);
+      } else {
+        gl.uniform2f(this.u.uViewport, opts.viewportW || 1, opts.viewportH || 1);
+        gl.uniform1f(this.u.uReflValid, 0.0);
+      }
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -3404,6 +3554,8 @@
       gl.uniform1f(this.u.uRimHeat, 0.0);
       gl.uniform1f(this.u.uExposure, exposure);
       gl.uniform1f(this.u.uIsExterior, 1.0);
+      gl.uniform1f(this.u.uHullTex, 0.0);
+      gl.uniform1f(this.u.uReflValid, 0.0);
       gl.uniform1f(this.u.uInAtmo, 0.0);
       gl.uniform4f(this.u.uFlashPos, 0, 0, 0, 0);
       gl.uniform4f(this.u.uFlashDir, 0, 0, 1, 1);
@@ -3479,8 +3631,8 @@
       drawAttachedPart(this.evaParts.legL, -0.080, -0.022, -0.005,  sFwd * 0.40 - sUp * 0.22 + idleR * 0.8, sLat * 0.34 - idleL * 0.45);
       drawAttachedPart(this.evaParts.legR,  0.080, -0.022, -0.005,  sFwd * 0.36 - sUp * 0.18 - idleL * 0.8, sLat * 0.34 + idleR * 0.45);
 
-      // 3D Weightless Microgravity Umbilical Tether — anchored cleanly to wobbled torso waist, trailing OFFSCREEN!
-      {
+      // 3D Weightless Microgravity Umbilical Tether — sleek black glossy fishing-line cable (omitted in mirror reflection pass!)
+      if (!opts.skipTether) {
         const bx = bO[0] + (bU[0] * 0.12 - bF[0] * 0.14) * metersToWorld;
         const by = bO[1] + (bU[1] * 0.12 - bF[1] * 0.14) * metersToWorld;
         const bz = bO[2] + (bU[2] * 0.12 - bF[2] * 0.14) * metersToWorld;
@@ -3510,12 +3662,16 @@
           buf[o + 0] = bx + dx * t + n1x * w1 + n2x * w2;
           buf[o + 1] = by + dy * t + n1y * w1 + n2y * w2;
           buf[o + 2] = bz + dz * t + n1z * w1 + n2z * w2;
-          buf[o + 3] = n2x; buf[o + 4] = n2y; buf[o + 5] = n2z;
-          const isBand = (i % 4 === 0);
-          buf[o + 6] = isBand ? 0.36 : 0.18;
-          buf[o + 7] = isBand ? 0.38 : 0.19;
-          buf[o + 8] = isBand ? 0.42 : 0.21;
-          buf[o + 9] = 0.25; buf[o + 10] = 0.55; buf[o + 11] = 0.10; buf[o + 12] = 1.0;
+          // Gently twisted cylindrical normal along the line so occasional curved segments catch tiny crisp glints of light like black fishing line!
+          const twistA = t * 14.0 + time * 0.45;
+          const cTw = Math.cos(twistA), sTw = Math.sin(twistA);
+          buf[o + 3] = n1x * cTw + n2x * sTw;
+          buf[o + 4] = n1y * cTw + n2y * sTw;
+          buf[o + 5] = n1z * cTw + n2z * sTw;
+          buf[o + 6] = 0.012;
+          buf[o + 7] = 0.014;
+          buf[o + 8] = 0.018;
+          buf[o + 9] = 0.74; buf[o + 10] = 0.11; buf[o + 11] = 0.0; buf[o + 12] = 1.0;
         }
         gl.uniform3f(this.u.uOriginRel, 0, 0, 0);
         gl.uniform3f(this.u.uBasisR, 1, 0, 0);
@@ -3654,101 +3810,276 @@
       ctx.fillStyle = padSys + '0.24)';
       ctx.beginPath(); ctx.ellipse(hx, hy, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#64dcff';
-      ctx.fillText('SYSTEM MAP · NAV', 12, 10);
+      ctx.fillText('SYSTEM · TAP GLOBE VIEW', 12, 10);
       ctx.fillStyle = 'rgba(165,220,255,0.82)';
-      ctx.fillText(`DEST · ${bName}`, 12, 108);
+      ctx.fillText(`LOC · ${bName}`, 12, 108);
 
-      // --- RIGHT DISPLAY (256..512): PLANET TELEMETRY (Horizontal Bar Layout per Sketch!) ---
-      ctx.strokeStyle = 'rgba(70,185,255,0.16)';
-      ctx.strokeRect(260, 4, 248, 120);
-      ctx.fillStyle = '#62d4ff';
-      ctx.fillText(`TELEMETRY · ${bName}`, 268, 10);
+      // --- INNER-RIGHT DISPLAY (256..512): UPPER SPEEDOMETER + ENGINE OPENINGS (y=4..90), SEPARATE LOWER GEAR BEAD BAND (y=96..124) ---
+      ctx.fillStyle = '#030b14';
+      ctx.fillRect(260, 4, 248, 86);
+      ctx.strokeStyle = 'rgba(72,210,255,0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(260, 4, 248, 86);
 
-      const oceanPct = (data && data.oceanPct !== undefined) ? data.oceanPct : 100;
-      const atmoN = Math.max(0, Math.min(1, (data && data.atmo) || 0));
-      const altMi = (data && data.altMi) || 0;
+      const gearIdx = Math.max(0, Math.min(5, Math.round((data && data.gear) || 0)));
       const spdMph = (data && data.spdMph) || 0;
-      const heatN = Math.max(0, Math.min(1, (data && data.heat) || 0));
-      const mfdSpdStr = spdMph >= 6706166 ? `${(spdMph / 670616629).toFixed(2)} c`
-        : (spdMph >= 1000000 ? `${(spdMph / 1000000).toFixed(1)}M mph`
-        : (spdMph >= 1000 ? `${(spdMph / 1000).toFixed(0)}k mph` : `${Math.round(spdMph)} mph`));
-      const bars = [
-        ['OCEAN', Math.max(0, Math.min(1, oceanPct / 100)), '#38bdf8', `${Math.round(oceanPct)}%`],
-        ['ATMO ', atmoN, '#60a5fa', `${Math.round(atmoN * 100)}%`],
-        ['ALT  ', Math.min(1, altMi / 900), '#4ade80', altMi >= 10 ? `${Math.round(altMi)} mi` : `${altMi.toFixed(1)} mi`],
-        ['VEL  ', Math.min(1, Math.log10(1 + spdMph) / 8.13), '#34d399', mfdSpdStr],
-        ['TEMP ', Math.max(0.08, heatN), heatN > 0.5 ? '#f87171' : '#fbbf24', `${Math.round((data && data.tempF) || 0)}°F`]
-      ];
-      for (let i = 0; i < bars.length; i++) {
-        const [lbl, frac, col, valStr] = bars[i];
-        const by = 29 + i * 19;
-        ctx.fillStyle = 'rgba(175,212,245,0.78)';
-        ctx.fillText(lbl, 268, by);
-        ctx.fillStyle = 'rgba(35,58,86,0.55)';
-        ctx.fillRect(316, by + 2, 126, 7);
-        ctx.fillStyle = col;
-        ctx.fillRect(316, by + 2, Math.max(3, Math.round(126 * frac)), 7);
-        ctx.fillStyle = 'rgba(215,238,255,0.88)';
-        ctx.fillText(valStr, 448, by);
-      }
+      const gearCols = ['#94a3b8', '#22d3ee', '#3b82f6', '#a855f7', '#ec4899', '#22c55e'];
+      const actCol = gearCols[gearIdx] || '#22d3ee';
 
-      // --- OUTER-LEFT DISPLAY (512..768): STRIKE TARGETING ---
-      const tgtHot = (projN > 0 || impN > 0);
+      // 1) BIG SPEED NUMBER on the left half with small units right next to it (no blue header text!)
+      let spdBig = '0', spdUnit = 'mph';
+      if (spdMph >= 6706166) {
+        spdBig = (spdMph / 670616629).toFixed(2);
+        spdUnit = 'c';
+      } else if (spdMph >= 1000000) {
+        spdBig = `${(spdMph / 1000000).toFixed(1)}M`;
+        spdUnit = 'mph';
+      } else if (spdMph >= 10000) {
+        spdBig = `${Math.round(spdMph / 1000)}K`;
+        spdUnit = 'mph';
+      } else if (spdMph >= 1000) {
+        spdBig = `${(spdMph / 1000).toFixed(1)}K`;
+        spdUnit = 'mph';
+      } else {
+        spdBig = `${Math.round(spdMph)}`;
+        spdUnit = 'mph';
+      }
+      ctx.save();
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = spdBig.length >= 5 ? 'bold 26px monospace' : (spdBig.length >= 4 ? 'bold 30px monospace' : 'bold 34px monospace');
+      ctx.fillStyle = '#f0f9ff';
+      const spdX = 270, spdY = 58;
+      ctx.fillText(spdBig, spdX, spdY);
+      const spdW = ctx.measureText(spdBig).width;
+      ctx.font = 'bold 11px monospace';
+      ctx.fillStyle = 'rgba(175,215,240,0.78)';
+      ctx.fillText(spdUnit, spdX + spdW + 5, spdY);
+      ctx.restore();
+
+      // 2) LIVE GRAPHIC OF THE REAR ENGINE OPENINGS on the right half (3 top nozzles, center pill mouth, 3 bottom nozzles!)
+      const ex0 = 446, ey0 = 47;
+      ctx.save();
+      // Subtle aft engine bulkhead frame
+      ctx.fillStyle = 'rgba(10,20,34,0.82)';
+      ctx.strokeStyle = 'rgba(95,180,230,0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(ex0 - 44, ey0 - 28, 88, 56);
+      ctx.strokeRect(ex0 - 44, ey0 - 28, 88, 56);
+
+      const smallOpen = gearIdx > 0 ? (0.28 + 0.72 * Math.min(1, gearIdx / 4.0)) : 0.0;
+      const drawNozzle = (nx, ny, openFrac) => {
+        // Dark outer bore
+        ctx.fillStyle = '#040912';
+        ctx.strokeStyle = openFrac > 0.01 ? actCol : 'rgba(110,150,185,0.38)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(nx, ny, 7.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (openFrac > 0.01) {
+          // Dilating gear-tinted outer iris + white-hot core
+          ctx.fillStyle = actCol;
+          ctx.beginPath(); ctx.arc(nx, ny, 1.8 + 4.4 * openFrac, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(nx, ny, 1.0 + 2.6 * openFrac, 0, Math.PI * 2); ctx.fill();
+        }
+      };
+      for (const ox of [-24, 0, 24]) {
+        const isCtr = ox === 0;
+        const nOpen = isCtr ? smallOpen : (gearIdx >= 1 ? smallOpen : 0.0);
+        drawNozzle(ex0 + ox, ey0 - 16, nOpen);
+        drawNozzle(ex0 + ox, ey0 + 16, nOpen);
+      }
+      // Center pill engine mouth (thin ovoid slit at G4 -> full lit pill mouth at G5!)
+      const pillOpen = gearIdx >= 5 ? 1.0 : (gearIdx >= 4 ? 0.38 : 0.0);
+      ctx.fillStyle = '#040912';
+      ctx.strokeStyle = pillOpen > 0.01 ? actCol : 'rgba(110,150,185,0.36)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(ex0 - 26, ey0 - 5.5, 52, 11, 5.5);
+      ctx.fill(); ctx.stroke();
+      if (pillOpen > 0.01) {
+        const rxP = 14 + 10 * pillOpen;
+        const ryP = 1.6 + 3.2 * pillOpen;
+        ctx.fillStyle = actCol;
+        ctx.beginPath(); ctx.ellipse(ex0, ey0, rxP, ryP, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.ellipse(ex0, ey0, rxP * 0.72, ryP * 0.65, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      // 3) SEPARATE LOWER GEAR BEAD BAND (mapped onto its own lower hardware strip below the speedometer screen!)
+      ctx.fillStyle = '#040a12';
+      ctx.fillRect(260, 96, 248, 28);
+      ctx.strokeStyle = 'rgba(80,140,180,0.32)';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(260, 96, 248, 28);
+      ctx.save();
+      ctx.font = 'bold 12px monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = gearIdx > 0 ? '#ffffff' : 'rgba(165,205,235,0.78)';
+      ctx.fillText(gearIdx > 0 ? `G${gearIdx}` : 'N', 274, 110);
+      const beadXs = [312, 344, 380, 420, 468];
+      const beadRs = [4.0, 5.5, 7.2, 9.0, 9.0];
+      for (let g = 1; g <= 5; g++) {
+        const bx = beadXs[g - 1];
+        const by = 110;
+        const rOut = beadRs[g - 1];
+        const isLit = g <= gearIdx;
+        const isCur = g === gearIdx;
+        ctx.fillStyle = '#050c16';
+        ctx.strokeStyle = isLit ? gearCols[g] : 'rgba(115,155,190,0.42)';
+        ctx.lineWidth = isCur ? 1.9 : 1.1;
+        if (g === 5) {
+          // G5: wide pill main engine mouth icon!
+          ctx.beginPath(); ctx.roundRect(bx - 13, by - 6.2, 26, 12.4, 6.2); ctx.fill(); ctx.stroke();
+          if (isLit) {
+            ctx.fillStyle = gearCols[5];
+            ctx.beginPath(); ctx.roundRect(bx - 10, by - 4.0, 20, 8.0, 4.0); ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.roundRect(bx - 7.5, by - 2.3, 15, 4.6, 2.3); ctx.fill();
+          }
+        } else {
+          ctx.beginPath(); ctx.arc(bx, by, rOut, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          if (isLit) {
+            const coreR = rOut * (isCur ? 0.68 : 0.56);
+            ctx.fillStyle = gearCols[g];
+            ctx.beginPath(); ctx.arc(bx, by, Math.min(rOut - 0.8, coreR + 1.0), 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.arc(bx, by, coreR * 0.72, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+
+      // --- OUTER-LEFT DISPLAY (512..768): REAL LIVE STRIKE OPTIONS (Tappable -> Opens Holographic Strike Menu!) ---
+      const tgtHot = (projN > 0 || impN > 0 || !!(data && data.strikeArmed));
       const tgtRgb = tgtHot ? '#ff7654' : '#38bdf8';
-      ctx.strokeStyle = tgtHot ? 'rgba(255,118,84,0.28)' : 'rgba(72,195,255,0.22)';
+      ctx.fillStyle = '#040a14';
+      ctx.fillRect(516, 4, 248, 120);
+      ctx.strokeStyle = tgtHot ? 'rgba(255,118,84,0.38)' : 'rgba(72,195,255,0.28)';
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(516, 4, 248, 120);
       ctx.fillStyle = tgtRgb;
-      ctx.fillText('TARGETING', 524, 10);
-      // Crisp targeting reticle + range rings on left half
-      const tx0 = 588, ty0 = 66;
-      ctx.strokeStyle = tgtHot ? 'rgba(255,118,84,0.52)' : 'rgba(85,205,255,0.44)';
-      ctx.lineWidth = 1.2;
-      for (const rr of [14, 28, 40]) {
-        ctx.beginPath(); ctx.arc(tx0, ty0, rr, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(tx0 - 46, ty0); ctx.lineTo(tx0 - 18, ty0);
-      ctx.moveTo(tx0 + 18, ty0); ctx.lineTo(tx0 + 46, ty0);
-      ctx.moveTo(tx0, ty0 - 44); ctx.lineTo(tx0, ty0 - 18);
-      ctx.moveTo(tx0, ty0 + 18); ctx.lineTo(tx0, ty0 + 44);
-      ctx.stroke();
-      ctx.fillStyle = tgtHot ? '#ff5c3a' : '#64dcff';
-      ctx.beginPath(); ctx.arc(tx0, ty0, 3.0, 0, Math.PI * 2); ctx.fill();
-      // Right-side ballistic arc & status readout
-      ctx.strokeStyle = tgtHot ? '#ff7654' : 'rgba(95,205,255,0.55)';
-      ctx.beginPath();
-      ctx.moveTo(656, 36); ctx.quadraticCurveTo(706, 26, 742, 86);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(205,232,255,0.86)';
-      ctx.fillText(projN > 0 ? `INBOUND: ${projN}` : (impN > 0 ? `STRIKES: ${impN}` : 'LOCK READY'), 654, 96);
-      ctx.fillStyle = 'rgba(155,215,255,0.80)';
-      ctx.fillText(`TGT · ${bName}`, 524, 108);
+      ctx.fillText('STRIKE · TAP MENU', 524, 10);
 
-      // --- OUTER-RIGHT FLAT GLASS HOLO-TABLE (768..1024): GLOBE VIEW (3D Planet + Impact Pins!) ---
+      const sDiam = (data && data.strikeDiamStr) || '7.5 mi';
+      const sSpd  = (data && data.strikeSpdStr)  || '12.4 mi/s';
+      const sMat  = ((data && data.strikeMatName) || 'ROCK').toUpperCase().slice(0, 9);
+      const sAng  = (data && data.strikeAngleDeg !== undefined) ? `${Math.round(data.strikeAngleDeg)}°` : '55°';
+
+      const optRows = [
+        ['SIZE',  sDiam, 524, 30],
+        ['SPEED', sSpd,  642, 30],
+        ['MAT',   sMat,  524, 58],
+        ['ANGLE', sAng,  642, 58]
+      ];
+      for (const [kLbl, vLbl, ox, oy] of optRows) {
+        ctx.fillStyle = 'rgba(22,42,66,0.65)';
+        ctx.fillRect(ox, oy, 110, 22);
+        ctx.strokeStyle = 'rgba(72,195,255,0.24)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(ox, oy, 110, 22);
+        ctx.fillStyle = 'rgba(140,200,240,0.72)';
+        ctx.fillText(kLbl, ox + 5, oy + 5);
+        ctx.fillStyle = '#eaf6ff';
+        ctx.fillText(vLbl, ox + 46, oy + 5);
+      }
+      // Bottom action bar inside Strike screen
+      ctx.fillStyle = tgtHot ? 'rgba(255,100,66,0.26)' : 'rgba(56,189,248,0.18)';
+      ctx.fillRect(524, 90, 232, 24);
+      ctx.strokeStyle = tgtHot ? 'rgba(255,118,84,0.68)' : 'rgba(72,205,255,0.52)';
+      ctx.strokeRect(524, 90, 232, 24);
+      ctx.fillStyle = tgtHot ? '#ffd2c2' : '#9be8ff';
+      const stTxt = projN > 0 ? `INBOUND: ${projN}  ·  TAP MENU`
+        : ((data && data.strikeArmed) ? 'TARGET LOCKED  ·  TAP MENU' : 'OPEN STRIKE HOLOGRAM');
+      ctx.fillText(stTxt, 544, 97);
+
+      // --- OUTER-RIGHT FLAT GLASS HOLO-TABLE (768..1024): GLOBE + LIVE TELEMETRY + IMPACT PINS (Tap -> Telemetry Drawer!) ---
       const padG = (impN > 0 || projN > 0) ? 'rgba(255,115,82,' : 'rgba(72,225,185,';
       ctx.fillStyle = (impN > 0 || projN > 0) ? '#09060c' : '#040e12';
       ctx.fillRect(772, 4, 248, 120);
-      ctx.strokeStyle = padG + '0.28)';
+      ctx.strokeStyle = padG + '0.32)';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(772, 4, 248, 120);
-      ctx.strokeStyle = padG + '0.10)';
-      ctx.lineWidth = 1;
-      for (let gx = 800; gx < 1020; gx += 32) { ctx.beginPath(); ctx.moveTo(gx, 6); ctx.lineTo(gx, 122); ctx.stroke(); }
-      for (let gy = 32; gy < 122; gy += 32) { ctx.beginPath(); ctx.moveTo(774, gy); ctx.lineTo(1018, gy); ctx.stroke(); }
-      const gx0 = 896, gy0 = 64;
-      for (const rr of [16, 34, 52]) {
-        ctx.strokeStyle = padG + (rr === 16 ? '0.58)' : '0.24)');
-        ctx.beginPath(); ctx.ellipse(gx0, gy0, rr * 1.45, rr * 0.92, 0, 0, Math.PI * 2); ctx.stroke();
+      // Left half: Holo-globe ring base + live impact pin markers
+      const gx0 = 834, gy0 = 64;
+      for (const rr of [14, 28, 42]) {
+        ctx.strokeStyle = padG + (rr === 14 ? '0.55)' : '0.22)');
+        ctx.beginPath(); ctx.ellipse(gx0, gy0, rr * 1.15, rr * 0.80, 0, 0, Math.PI * 2); ctx.stroke();
       }
-      ctx.fillStyle = padG + '0.24)';
-      ctx.beginPath(); ctx.ellipse(gx0, gy0, 16, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = padG + '0.22)';
+      ctx.beginPath(); ctx.ellipse(gx0, gy0, 14, 10, 0, 0, Math.PI * 2); ctx.fill();
+      if (impN > 0) {
+        const pinCnt = Math.min(6, impN);
+        for (let pi = 0; pi < pinCnt; pi++) {
+          const pa = pi * 1.35 + 0.4;
+          const pr = 10 + (pi % 3) * 9;
+          ctx.fillStyle = '#ff6b4a';
+          ctx.beginPath(); ctx.arc(gx0 + Math.cos(pa) * pr, gy0 + Math.sin(pa) * pr * 0.72, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
       ctx.fillStyle = (impN > 0 || projN > 0) ? '#ff8466' : '#52e8c0';
-      ctx.fillText(`GLOBE · ${bName}`, 780, 10);
-      ctx.fillStyle = (impN > 0 || projN > 0) ? 'rgba(255,175,145,0.85)' : 'rgba(155,245,220,0.82)';
-      ctx.fillText(impN > 0 ? `PINS: ${impN}` : 'SURFACE NOMINAL', 780, 108);
+      ctx.fillText(`TELEMETRY · ${bName}`, 780, 10);
+      // Right half: Live planetary telemetry bars (CRUST, OCEAN, ATMO, CORE)
+      const tCrust = (data && data.crustPct !== undefined) ? data.crustPct : 100;
+      const tOcean = (data && data.oceanPct !== undefined) ? data.oceanPct : 100;
+      const tAtmo  = (data && data.atmoPct  !== undefined) ? data.atmoPct  : 100;
+      const tCore  = (data && data.corePct  !== undefined) ? data.corePct  : 100;
+      const tRows = [
+        ['CRST', tCrust, '#f59e0b'],
+        ['OCN ', tOcean, '#38bdf8'],
+        ['ATMO', tAtmo,  '#60a5fa'],
+        ['CORE', tCore,  '#fb7185']
+      ];
+      for (let ti = 0; ti < tRows.length; ti++) {
+        const [tl, tv, tc] = tRows[ti];
+        const ty = 28 + ti * 19;
+        ctx.fillStyle = 'rgba(180,225,245,0.78)';
+        ctx.fillText(tl, 892, ty);
+        ctx.fillStyle = 'rgba(28,50,70,0.60)';
+        ctx.fillRect(928, ty + 2, 54, 7);
+        ctx.fillStyle = tc;
+        ctx.fillRect(928, ty + 2, Math.max(2, Math.round(54 * Math.max(0, Math.min(1, tv / 100)))), 7);
+        ctx.fillStyle = '#dff6ff';
+        ctx.fillText(`${Math.round(tv)}%`, 986, ty);
+      }
+      ctx.fillStyle = (impN > 0 || projN > 0) ? 'rgba(255,175,145,0.88)' : 'rgba(155,245,220,0.84)';
+      ctx.fillText(impN > 0 ? `PINS: ${impN} · TAP INFO` : 'NOMINAL · TAP INFO', 780, 108);
 
       gl.bindTexture(gl.TEXTURE_2D, this._mfdTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._mfdCanvas);
+    }
+
+    // ---- Screen-Space Hit-Test for Tappable Cockpit Panels & Holograms (View 1) ----
+    pickCockpitPanel(ndcX, ndcY) {
+      const m = this._vpCockpit;
+      const o = this._lastCockpitOrigin, bR = this._lastCockpitR, bU = this._lastCockpitU, bF = this._lastCockpitF;
+      if (!m || !o || !bR || !bU || !bF) return null;
+      const panels = [
+        { key: 'system', px: -0.64, py: 0.22, pz: 0.44, rx: 0.38, ry: 0.26 },
+        { key: 'ship',   px:  0.64, py: 0.21, pz: 0.44, rx: 0.36, ry: 0.22 },
+        { key: 'strike', px: -1.42, py: 0.19, pz: 0.25, rx: 0.42, ry: 0.22 },
+        { key: 'globe',  px:  1.42, py: 0.22, pz: 0.25, rx: 0.40, ry: 0.26 }
+      ];
+      const proj = (lx, ly, lz) => {
+        const wx = o[0] + bR[0] * lx + bU[0] * ly + bF[0] * lz;
+        const wy = o[1] + bR[1] * lx + bU[1] * ly + bF[1] * lz;
+        const wz = o[2] + bR[2] * lx + bU[2] * ly + bF[2] * lz;
+        const cx = m[0] * wx + m[4] * wy + m[8]  * wz + m[12];
+        const cy = m[1] * wx + m[5] * wy + m[9]  * wz + m[13];
+        const cw = m[3] * wx + m[7] * wy + m[11] * wz + m[15];
+        return cw > 0.05 ? [cx / cw, cy / cw] : null;
+      };
+      for (const p of panels) {
+        const c = proj(p.px, p.py, p.pz);
+        const r = proj(p.px + p.rx, p.py, p.pz);
+        const u = proj(p.px, p.py + p.ry, p.pz);
+        if (!c || !r || !u) continue;
+        const halfW = Math.max(0.11, Math.abs(r[0] - c[0]) * 1.15);
+        const halfH = Math.max(0.10, Math.abs(u[1] - c[1]) * 1.25);
+        if (Math.abs(ndcX - c[0]) <= halfW && Math.abs(ndcY - c[1]) <= halfH) {
+          return p.key;
+        }
+      }
+      return null;
     }
 
     // ---- Draw View 1: Cockpit Interior Overlay (Behind-the-Seat Pilot + Seat + Live MFDs!) ----
@@ -3825,6 +4156,17 @@
       this._tmpR[0] = cSR;        this._tmpR[1] = sSR;        this._tmpR[2] = 0;
       this._tmpU[0] = -sSR * cSP; this._tmpU[1] = cSR * cSP;  this._tmpU[2] = sSP;
       this._tmpF[0] = sSR * sSP;  this._tmpF[1] = -cSR * sSP; this._tmpF[2] = cSP;
+      // Cache cockpit basis for interactive panel tap hit-testing (pickCockpitPanel)
+      if (!this._lastCockpitOrigin) {
+        this._lastCockpitOrigin = new Float32Array(3);
+        this._lastCockpitR = new Float32Array(3);
+        this._lastCockpitU = new Float32Array(3);
+        this._lastCockpitF = new Float32Array(3);
+      }
+      this._lastCockpitOrigin.set(this._tmpOrigin);
+      this._lastCockpitR.set(this._tmpR);
+      this._lastCockpitU.set(this._tmpU);
+      this._lastCockpitF.set(this._tmpF);
       // 0.9. 3D Ship Windshield Glass Pane drawn strictly BEFORE the cockpit interior (scratches sit on the ship's glass, NEVER over pilot/consoles/brow!)
       if (this.cockpitGlassMesh && !(opts.thermal)) {
         gl.depthMask(false);
@@ -3872,6 +4214,12 @@
       gl.uniform3f(this.uHolo.uTablePos,  1.42, 0.26, 0.25);
       gl.bindVertexArray(this.holoGlobeMesh.vao);
       gl.drawElements(gl.TRIANGLES, this.holoGlobeMesh.count, gl.UNSIGNED_SHORT, 0);
+      // 3) Outer-Left Strike Table -> 3D Projectile Hologram!
+      if (this.holoProjMesh) {
+        gl.uniform3f(this.uHolo.uTablePos, -1.42, 0.30, 0.25);
+        gl.bindVertexArray(this.holoProjMesh.vao);
+        gl.drawElements(gl.TRIANGLES, this.holoProjMesh.count, gl.UNSIGNED_SHORT, 0);
+      }
       gl.depthMask(true);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(this.prog);

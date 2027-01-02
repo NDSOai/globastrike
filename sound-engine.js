@@ -1897,78 +1897,84 @@
       } catch (_) {}
     }
 
-    // ---- Studio-Mixed Cold-Gas EVA Jetpack Hisses (Airy Nitrogen Hiss + Suit-Conducted Valve Body + Solenoid Onset Tick!) ----
+    // ---- Personal EVA Jetpack Thrusters: Same Shock-Cell Crackle & Flutter Voice as Ship Stabilizers, High-Passed (Not Bassy!) ----
     updateEvaJetpack(mainLvl = 0, rcsLvl = 0) {
       if (!this.enabled || !this.ctx || !this.nodes || this.ctx.state !== 'running') return;
       try {
         const ctx = this.ctx, now = ctx.currentTime;
-        if (!this._evaJetGain && this.noiseBuf) {
-          // Layer 1: Wide airy cold-gas nitrogen hiss (650 Hz HPF -> wide 2.0–3.2 kHz BPF, clearly audible on laptop & headphones!)
+        const rBuf = this.rocketBuf || this.noiseBuf;
+        if (!this._evaJetGain && rBuf) {
+          // Layer 1: Same rocketBuf shock-cell crackle & combustion burble as the ship's stabilizers, pitched up & high-passed at 420 Hz (zero bass!)
           const src = ctx.createBufferSource();
-          src.buffer = this.noiseBuf;
+          src.buffer = rBuf;
           src.loop = true;
+          src.playbackRate.value = 1.65;
           const hp = ctx.createBiquadFilter();
           hp.type = 'highpass';
-          hp.frequency.value = 650;
+          hp.frequency.value = 380;
+          hp.Q.value = 0.707;
           const bp = ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.value = 2200;
-          bp.Q.value = 0.60;
+          bp.frequency.value = 980;
+          bp.Q.value = 0.80;
+          // Gentle combustion flutter matching the ship's stabilizer character (16.5 Hz)
+          const flMod = ctx.createGain();
+          flMod.gain.value = 0.88;
+          const flLfo = ctx.createOscillator();
+          flLfo.type = 'sine';
+          flLfo.frequency.value = 16.5;
+          const flAmt = ctx.createGain();
+          flAmt.gain.value = 0.14;
+          flLfo.connect(flAmt).connect(flMod.gain);
+          flLfo.start(now);
+          // Warm miniature chamber saturation -> 1.65 kHz vacuum-muted suit-conducted rolloff (quiet & muted in space, still audible)
+          const shaper = ctx.createWaveShaper();
+          const cLen = 512, curve = new Float32Array(cLen);
+          for (let i = 0; i < cLen; i++) {
+            const x = (i * 2) / cLen - 1;
+            curve[i] = Math.tanh(x * 1.45) * 0.90;
+          }
+          shaper.curve = curve;
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 1650;
+          lp.Q.value = 0.65;
           const g = ctx.createGain();
           g.gain.value = 0.0001;
-          src.connect(hp).connect(bp).connect(g).connect(this.nodes.master);
-          if (this.nodes.cabinReverb) g.connect(this.nodes.cabinReverb);
+          src.connect(hp).connect(bp).connect(flMod).connect(shaper).connect(lp).connect(g).connect(this.nodes.master);
           src.start(now);
           this._evaJetSrc = src;
           this._evaJetBp = bp;
           this._evaJetGain = g;
-
-          // Layer 2: Warm suit/helmet-conducted pressurized gas valve body (160–420 Hz low-passed whoosh!)
-          const bSrc = ctx.createBufferSource();
-          bSrc.buffer = this.noiseBuf;
-          bSrc.loop = true;
-          const bLp = ctx.createBiquadFilter();
-          bLp.type = 'lowpass';
-          bLp.frequency.value = 380;
-          bLp.Q.value = 1.0;
-          const bg = ctx.createGain();
-          bg.gain.value = 0.0001;
-          bSrc.connect(bLp).connect(bg).connect(this.nodes.master);
-          bSrc.start(now, 0.37);
-          this._evaBodySrc = bSrc;
-          this._evaBodyLp = bLp;
-          this._evaBodyGain = bg;
+          this._evaJetLfo = flLfo;
         }
         if (!this._evaJetGain) return;
         const m = Math.max(0, Math.min(1, mainLvl));
         const r = Math.max(0, Math.min(1, rcsLvl));
         const firing = (m > 0.03 || r > 0.03);
-        // Subtle crisp solenoid valve activation puff when thruster engages (debounced 110 ms)
-        if (firing && !this._evaWasFiring && (now - (this._lastEvaValveT || -99)) > 0.11) {
+        // Subtle vacuum-muted suit-conducted solenoid valve tick when thruster engages (debounced 100 ms)
+        if (firing && !this._evaWasFiring && (now - (this._lastEvaValveT || -99)) > 0.10) {
           this._lastEvaValveT = now;
           const vOsc = ctx.createOscillator();
           vOsc.type = 'triangle';
-          vOsc.frequency.setValueAtTime(m > r ? 290 : 420, now);
-          vOsc.frequency.exponentialRampToValueAtTime(115, now + 0.024);
+          vOsc.frequency.setValueAtTime(m > r ? 480 : 600, now);
+          vOsc.frequency.exponentialRampToValueAtTime(260, now + 0.018);
           const vg = ctx.createGain();
-          vg.gain.setValueAtTime(0.001, now);
-          vg.gain.linearRampToValueAtTime(0.11, now + 0.002);
-          vg.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+          vg.gain.setValueAtTime(0.0005, now);
+          vg.gain.linearRampToValueAtTime(0.018, now + 0.002);
+          vg.gain.exponentialRampToValueAtTime(0.0004, now + 0.022);
           vOsc.connect(vg).connect(this.nodes.master);
-          vOsc.start(now); vOsc.stop(now + 0.032);
+          vOsc.start(now); vOsc.stop(now + 0.026);
           this._autoDisconnect(vOsc, vg);
         }
         this._evaWasFiring = firing;
 
-        const targetHiss = firing ? Math.min(0.42, 0.0001 + m * 0.36 + r * 0.26) : 0.0001;
-        const targetBody = firing ? Math.min(0.28, 0.0001 + m * 0.24 + r * 0.13) : 0.0001;
-        const targetFreq = (m > r) ? 1950 : 3050; // Main aft rockets = fuller pressurized hiss; radial puffs = crisp airy tsss!
-        this._evaJetBp.frequency.setTargetAtTime(targetFreq, now, 0.035);
-        this._evaJetGain.gain.setTargetAtTime(targetHiss, now, (firing ? 0.022 : 0.050));
-        if (this._evaBodyGain) {
-          this._evaBodyLp.frequency.setTargetAtTime(m > r ? 420 : 310, now, 0.04);
-          this._evaBodyGain.gain.setTargetAtTime(targetBody, now, (firing ? 0.024 : 0.055));
-        }
+        const targetGain = firing ? Math.min(0.095, 0.0001 + m * 0.082 + r * 0.058) : 0.0001;
+        const targetFreq = (m > r) ? 920 : 1280;
+        const targetRate = (m > r) ? 1.48 : 1.78;
+        this._evaJetBp.frequency.setTargetAtTime(targetFreq, now, 0.030);
+        if (this._evaJetSrc) this._evaJetSrc.playbackRate.setTargetAtTime(targetRate, now, 0.030);
+        this._evaJetGain.gain.setTargetAtTime(targetGain, now, (firing ? 0.025 : 0.050));
       } catch (_) {}
     }
 

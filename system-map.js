@@ -930,22 +930,75 @@
     }
   });
 
+  // ---- Warp Confirmation Modal inside Solar System Map ----
+  let pendingWarpKey = null;
+  const confirmModal = document.createElement('div');
+  confirmModal.id = 'sysMapConfirmModal';
+  confirmModal.className = 'sysmap-confirm-modal hidden';
+  confirmModal.innerHTML = `
+    <div class="sysmap-confirm-card">
+      <div class="sysmap-confirm-eyebrow">WARP NAVIGATION</div>
+      <h3 id="sysMapConfirmTitle">Warp to Destination?</h3>
+      <p id="sysMapConfirmDesc">Engage interplanetary warp transit to this world?</p>
+      <div class="sysmap-confirm-actions">
+        <button id="btnSysMapConfirmCancel" type="button" class="sysmap-btn-ghost">Cancel</button>
+        <button id="btnSysMapConfirmGo" type="button" class="sysmap-btn-warp">Warp</button>
+      </div>
+    </div>`;
+  overlay.appendChild(confirmModal);
+  const confirmTitleEl = confirmModal.querySelector('#sysMapConfirmTitle');
+  const confirmDescEl  = confirmModal.querySelector('#sysMapConfirmDesc');
+  const btnConfirmCancel = confirmModal.querySelector('#btnSysMapConfirmCancel');
+  const btnConfirmGo     = confirmModal.querySelector('#btnSysMapConfirmGo');
+
+  function closeWarpConfirm() {
+    pendingWarpKey = null;
+    confirmModal.classList.add('hidden');
+  }
+  function requestWarpConfirm(destKey) {
+    if (!destKey) return;
+    const data = window.__globastrikeGetMapData?.();
+    const curKey = data && data.currentKey;
+    if (destKey === curKey) {
+      closeMap();
+      return;
+    }
+    const bodyObj = data && data.bodies ? data.bodies.find(x => x.key === destKey) : null;
+    const bName = bodyObj ? bodyObj.name : destKey.toUpperCase();
+    pendingWarpKey = destKey;
+    if (confirmTitleEl) confirmTitleEl.textContent = `Warp to ${bName}?`;
+    if (confirmDescEl) confirmDescEl.textContent = `Engage warp transit to ${bName}?`;
+    confirmModal.classList.remove('hidden');
+  }
+  btnConfirmCancel?.addEventListener('click', () => {
+    window.__globastrikeSound?.playUiSound?.('cancel');
+    closeWarpConfirm();
+  });
+  btnConfirmGo?.addEventListener('click', () => {
+    const dest = pendingWarpKey;
+    closeWarpConfirm();
+    if (dest) {
+      window.__globastrikeSound?.playUiSound?.('confirm');
+      window.__globastrikeSelectBody?.(dest);
+      closeMap();
+    }
+  });
+
   const endPtr = (e) => {
     activePointers.delete(e.pointerId);
     if (!dragging) return;
     dragging = false;
+    if (!confirmModal.classList.contains('hidden')) return;
     if (dragMoved < 7 && e.type === 'pointerup') {
       const node = pickNode(e.clientX, e.clientY);
       if (node) {
         window.__globastrikeSound?.playUiSound?.('click');
-        if (mapMode === 'pick') {
-          const data = window.__globastrikeGetMapData?.();
-          const hasMoons = !!(data && data.bodies.some(x => x.parent === node.key));
-          if (node.isDirectPick || focusedBodyKey || !hasMoons) {
-            window.__globastrikeSelectBody?.(node.key);
-            closeMap();
-            return;
-          }
+        const data = window.__globastrikeGetMapData?.();
+        const hasMoons = !!(data && data.bodies.some(x => x.parent === node.key));
+        // Allow warping from ALL Solar System Maps (with confirmation modal before proceeding!)
+        if (node.isDirectPick || focusedBodyKey === node.key || (focusedBodyKey && node.parent === focusedBodyKey) || (mapMode === 'pick' && !hasMoons)) {
+          requestWarpConfirm(node.key);
+          return;
         }
         setView(node.key);
       }
@@ -955,7 +1008,7 @@
   canvas.addEventListener('pointercancel', endPtr);
 
   canvas.addEventListener('wheel', (e) => {
-    if (!open) return;
+    if (!open || !confirmModal.classList.contains('hidden')) return;
     e.preventDefault();
     tgtZoom = Math.max(0.55, Math.min(2.4, tgtZoom * (e.deltaY > 0 ? 0.90 : 1.11)));
   }, { passive: false });
@@ -964,6 +1017,7 @@
     if (open) return;
     open = true;
     mapMode = mode === 'pick' ? 'pick' : 'map';
+    closeWarpConfirm();
     overlay.classList.remove('hidden');
     resize();
     setView(initialBodyKey);
@@ -975,6 +1029,7 @@
     open = false;
     dragging = false;
     activePointers.clear();
+    closeWarpConfirm();
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     overlay.classList.add('hidden');
     hoverTip?.classList.add('hidden');
@@ -984,14 +1039,18 @@
   btnSelect?.addEventListener('click', () => {
     if (focusedBodyKey) {
       window.__globastrikeSound?.playUiSound?.('click');
-      window.__globastrikeSelectBody?.(focusedBodyKey);
-      closeMap();
+      requestWarpConfirm(focusedBodyKey);
     }
   });
   btnClose?.addEventListener('click', closeMap);
   window.addEventListener('resize', () => { if (open) resize(); }, { passive: true });
   window.addEventListener('keydown', (e) => {
-    if (open && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMap(); }
+    if (open && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!confirmModal.classList.contains('hidden')) closeWarpConfirm();
+      else closeMap();
+    }
   }, true);
 
   window.__globastrikeOpenSystemMap = openMap;
